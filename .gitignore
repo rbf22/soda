@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+
+# Data / artifacts (large)
+data/
+*.bin
+*.idx
+*.npy
+*.pt
+*.pth
+*.safetensors
+runs/
+
+# Results (raw logs may be committed later per run; keep checkpoints out)
+results/**/*.pt
+results/**/checkpoints/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

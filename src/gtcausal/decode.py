@@ -1,0 +1,127 @@
+"""Incremental decoding for the causal GTFormer LM (SODA).
+
+Per layer we keep a binary-counter (Fenwick) stack of summary nodes. Appending a
+token is a binary increment with carries; the prefix context for token ``t`` is a
+left fold of the stack, oldest/largest first, matching ``top_down_prefix`` exactly
+(``test_decode_equivalence`` verifies bit-for-bit agreement within tolerance).
+
+With ``use_expander=True`` we additionally keep every node per level (O(T) state),
+since the causal back-pointer can reference any earlier node at the same level.
+"""
+from __future__ import annotations
+
+from typing import Dict, List, Optional, Tuple
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+from .backpointer import get_backpointer
+from .model import GTCausalLM
+from .tree import next_power_of_two
+
+
+class _LayerState:
+    __slots__ = ("stack", "nodes", "prev_x", "use_expander")
+
+    def __init__(self, use_expander: bool):
+        self.stack: List[Tuple[int, Optional[int], torch.Tensor]] = []  # (level, idx, S) oldest first
+        self.nodes: Optional[Dict[int, List[torch.Tensor]]] = {} if use_expander else None
+        self.prev_x: Optional[torch.Tensor] = None
+        self.use_expander = use_expander
+
+
+class GTCausalDecoder:
+    """Reference step-by-step decoder. Not optimized (intended for correctness tests)."""
+
+    def __init__(self, model: GTCausalLM):
+        self.model = model
+        self.config = model.config
+
+    def _bp_tables(self, T_pad: int) -> Dict[int, torch.Tensor]:
+        tables: Dict[int, torch.Tensor] = {}
+        if not self.config.use_expander:
+            return tables
+        for lvl in range(T_pad.bit_length()):
+            n = T_pad >> lvl
+            tables[lvl] = get_backpointer(lvl, n, self.config.seed, self.config.expander_mode)
+        return tables
+
+    def _expand(self, layer, st: _LayerState, lvl: int, idx: int, h: torch.Tensor, bp_tables) -> torch.Tensor:
+        if idx == 0:
+            return h  # no earlier node
+        bp = int(bp_tables[lvl][idx].item())
+        src = st.nodes[lvl][bp]
+        return layer._expander(lvl, h, src)
+
+    def _step_layer(self, layer, st: _LayerState, x: torch.Tensor, bp_tables) -> torch.Tensor:
+        cfg = self.config
+        x_in = x
+
+        # leaf (LEFT-neighbour shift; zero at t=0) -- applied to pre-norm'd input
+        xn = layer.norm1(x)
+        if cfg.use_shift:
+            prev = st.prev_x if st.prev_x is not None else torch.zeros_like(xn)
+            h = torch.cat([prev, xn], dim=-1)
+        else:
+            h = xn
+        u = layer.leaf.w2(F.gelu(layer.leaf.w1(layer.leaf.norm(h))))
+
+        # prefix context: left fold over the Fenwick stack, oldest/largest first
+        P = torch.zeros_like(u)
+        for lvl, _idx, S in st.stack:
+            P = layer._merge(lvl + 1, P, S)
+
+        tree_out = layer.tok_out(u.unsqueeze(1), P.unsqueeze(1)).squeeze(1)
+        x = x_in + tree_out
+        if layer.swiglu is not None:
+            x = x + layer.swiglu(layer.norm2(x))
+
+        # update state: save (normalized) layer input, push leaf, carry
+        st.prev_x = xn
+        self._push(layer, st, u, bp_tables)
+        return x
+
+    def _push(self, layer, st: _LayerState, u: torch.Tensor, bp_tables) -> None:
+        if st.nodes is not None:
+            idx0 = len(st.nodes.get(0, []))
+            st.nodes.setdefault(0, []).append(u)
+        else:
+            idx0 = None
+        st.stack.append((0, idx0, u))
+
+        while len(st.stack) >= 2 and st.stack[-1][0] == st.stack[-2][0]:
+            lvl, idx_r, right = st.stack.pop()
+            _lvl, idx_l, left = st.stack.pop()
+            assert _lvl == lvl
+            if st.nodes is not None:
+                left = self._expand(layer, st, lvl, idx_l, left, bp_tables)
+                right = self._expand(layer, st, lvl, idx_r, right, bp_tables)
+            parent = layer._merge(lvl + 1, left, right)
+            if st.nodes is not None:
+                pidx = len(st.nodes.get(lvl + 1, []))
+                st.nodes.setdefault(lvl + 1, []).append(parent)
+            else:
+                pidx = None
+            st.stack.append((lvl + 1, pidx, parent))
+
+    @torch.no_grad()
+    def decode(self, input_ids: torch.Tensor) -> torch.Tensor:
+        model = self.model
+        B, T = input_ids.shape
+        T_pad = next_power_of_two(T)
+        bp_tables = self._bp_tables(T_pad)
+        states = [_LayerState(self.config.use_expander) for _ in range(model.config.n_layers)]
+
+        logits = []
+        for t in range(T):
+            x = model.emb(input_ids[:, t])
+            for li, layer in enumerate(model.layers):
+                x = self._step_layer(layer, states[li], x, bp_tables)
+            logits.append(model.lm_head(model.norm(x)))
+        return torch.stack(logits, dim=1)
+
+
+def decode_logits(model: GTCausalLM, input_ids: torch.Tensor) -> torch.Tensor:
+    """Run the reference decoder over a full sequence and return logits ``[B, T, V]``."""
+    return GTCausalDecoder(model).decode(input_ids)

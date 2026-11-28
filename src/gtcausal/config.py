@@ -1,0 +1,48 @@
+"""Configuration for the causal GTFormer LM (SODA project).
+
+Clean-room implementation from `gtformer_causal_implementation_spec.md` (Rev 3).
+"""
+from dataclasses import dataclass, field
+
+
+@dataclass
+class GTCausalConfig:
+    # --- token / model ---
+    vocab_size: int = 50304
+    d_model: int = 768
+    n_layers: int = 12
+    max_train_len: int = 2048
+
+    # --- tree mixing ---
+    gate_form: str = "A"                 # "A" | "B" | "concat_mlp"
+    merge_mlp: bool = False              # add an MLP after each merge (LM extension)
+    share_across_levels: bool = True     # reuse merge/expander weights across tree levels
+    use_shift: bool = True               # leaf-level, LEFT neighbour shift
+    use_expander: bool = False           # off by default (paper's best variant had none)
+    expander_mode: str = "hash_back"     # "hash_back" | "pow2_skip"
+    b_exp_init: float = -4.0
+    b_override_init: float = 0.2
+    level_embedding: bool = False        # optional level embedding (ablation; see docs)
+    seed: int = 0
+
+    # --- MLP widths ---
+    leaf_mlp_hidden: int = 0             # 0 => default = 4 * d_model (paper-style 2D -> 4D -> D)
+    gate_mlp_hidden: int = 0             # 0 => default = 4 * d_model (token-output gate/update MLPs)
+    merge_mlp_ratio: int = 4             # hidden multiplier for the per-merge MLP
+    mlp_ratio: float = 4.0               # token-wise SwiGLU ratio
+
+    # --- LM extension toggles ---
+    swiglu_mlp: bool = True              # token-wise SwiGLU between layers (spec 4.3)
+
+    # --- norm ---
+    norm_eps: float = 1e-5
+
+    def __post_init__(self):
+        if self.gate_form not in ("A", "B", "concat_mlp"):
+            raise ValueError(f"unknown gate_form: {self.gate_form}")
+        if self.expander_mode not in ("hash_back", "pow2_skip"):
+            raise ValueError(f"unknown expander_mode: {self.expander_mode}")
+        if self.leaf_mlp_hidden == 0:
+            self.leaf_mlp_hidden = 4 * self.d_model
+        if self.gate_mlp_hidden == 0:
+            self.gate_mlp_hidden = 4 * self.d_model

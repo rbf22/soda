@@ -1,0 +1,120 @@
+"""Causal per-token GTFormer language model (SODA).
+
+Stacked ``TreeMixerLayer`` blocks: each is a tree-mixer (leaf shift -> bottom-up
+contraction -> prefix broadcast -> per-token gated update) followed by a token-wise
+SwiGLU MLP, pre-norm residual (spec §4.2–§4.3).
+"""
+from __future__ import annotations
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+from .config import GTCausalConfig
+from .tree import (
+    Expander,
+    LeafShift,
+    RMSNorm,
+    SwiGLU,
+    TokenOutput,
+    bottom_up,
+    make_merge,
+    next_power_of_two,
+    top_down_prefix,
+)
+
+
+class TreeMixerLayer(nn.Module):
+    def __init__(self, config: GTCausalConfig):
+        super().__init__()
+        d = config.d_model
+        self.config = config
+        self.norm1 = RMSNorm(d, eps=config.norm_eps)
+        self.leaf = LeafShift(d, config.leaf_mlp_hidden, use_shift=config.use_shift, eps=config.norm_eps)
+
+        if config.share_across_levels:
+            self.merge = make_merge(config)
+            self.expander = Expander(d, config.b_exp_init) if config.use_expander else None
+        else:
+            # per-level weights (ablation); depth = log2(max_train_len)
+            Lmax = max(1, (config.max_train_len - 1).bit_length())
+            self.merge = nn.ModuleList([make_merge(config) for _ in range(Lmax + 1)])
+            self.expander = nn.ModuleList(
+                [Expander(d, config.b_exp_init) for _ in range(Lmax)] if config.use_expander else []
+            )
+            self.use_expander = config.use_expander
+
+        self.tok_out = TokenOutput(d, config.gate_mlp_hidden)
+        self.norm2 = RMSNorm(d, eps=config.norm_eps)
+        self.swiglu = SwiGLU(d, config.mlp_ratio) if config.swiglu_mlp else None
+
+    def _merge(self, level: int, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+        if self.config.share_across_levels:
+            return self.merge(level, a, b)
+        return self.merge[level](level, a, b)
+
+    def _expander(self, level: int, h: torch.Tensor, src: torch.Tensor) -> torch.Tensor:
+        if self.config.share_across_levels:
+            return self.expander(h, src)
+        return self.expander[level](h, src)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        B, T, D = x.shape
+        T_pad = next_power_of_two(T)
+        L = T_pad.bit_length() - 1  # T_pad = 2**L
+        if T != T_pad:
+            x = F.pad(x, (0, 0, 0, T_pad - T))
+
+        u = self.leaf(self.norm1(x))
+
+        # bottom-up summaries (with optional expander at each level)
+        S = [u]
+        for l in range(1, L + 1):
+            h = S[l - 1]
+            if self.config.use_expander:
+                n = h.shape[1]
+                bp = self._backpointer(l - 1, n).to(h.device)
+                valid = bp >= 0
+                src = h[:, bp.clamp(min=0)]
+                h = torch.where(valid[None, :, None], self._expander(l - 1, h, src), h)
+            S.append(self._merge(l, h[:, 0::2], h[:, 1::2]))
+
+        P = top_down_prefix(S, self._merge, L)
+        tree_out = self.tok_out(u, P)
+        x = x + tree_out
+
+        if self.swiglu is not None:
+            x = x + self.swiglu(self.norm2(x))
+
+        if T != T_pad:
+            x = x[:, :T]
+        return x
+
+    def _backpointer(self, level: int, n: int) -> torch.Tensor:
+        from .backpointer import get_backpointer
+
+        return get_backpointer(level, n, self.config.seed, self.config.expander_mode)
+
+
+class GTCausalLM(nn.Module):
+    def __init__(self, config: GTCausalConfig):
+        super().__init__()
+        self.config = config
+        self.emb = nn.Embedding(config.vocab_size, config.d_model)
+        self.layers = nn.ModuleList([TreeMixerLayer(config) for _ in range(config.n_layers)])
+        self.norm = RMSNorm(config.d_model, eps=config.norm_eps)
+        self.lm_head = nn.Linear(config.d_model, config.vocab_size, bias=False)
+        # weight tying
+        self.lm_head.weight = self.emb.weight
+
+    def forward(self, input_ids: torch.Tensor) -> torch.Tensor:
+        B, T = input_ids.shape
+        T_pad = next_power_of_two(T)
+        if T != T_pad:
+            input_ids = F.pad(input_ids, (0, T_pad - T), value=0)
+        x = self.emb(input_ids)
+        for layer in self.layers:
+            x = layer(x)
+        x = self.norm(x)
+        logits = self.lm_head(x)
+        return logits[:, :T]

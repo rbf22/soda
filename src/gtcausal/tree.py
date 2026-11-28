@@ -1,0 +1,247 @@
+"""Tree message-passing primitives for the causal GTFormer LM (SODA).
+
+Clean-room from the spec (§4.1–§4.2). All merge/expander/leaf weights are shared
+across tree levels inside a layer (``share_across_levels``); each *layer* has its
+own set of weights.
+"""
+from __future__ import annotations
+
+import math
+from typing import List, Optional
+
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+from .backpointer import fenwick_blocks, get_backpointer
+
+
+def next_power_of_two(n: int) -> int:
+    if n <= 1:
+        return 1
+    return 1 << (n - 1).bit_length()
+
+
+def interleave(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+    """Interleave two ``[B, N, D]`` tensors into ``[B, 2N, D]`` (a even, b odd)."""
+    return torch.stack([a, b], dim=2).reshape(a.shape[0], 2 * a.shape[1], a.shape[2])
+
+
+class RMSNorm(nn.Module):
+    def __init__(self, d: int, eps: float = 1e-5):
+        super().__init__()
+        self.weight = nn.Parameter(torch.ones(d))
+        self.eps = eps
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        dtype = x.dtype
+        x = x.float()
+        norm = x * torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + self.eps)
+        return (norm * self.weight.to(norm.dtype)).to(dtype)
+
+
+class SwiGLU(nn.Module):
+    def __init__(self, d: int, ratio: float = 4.0):
+        super().__init__()
+        hidden = int(ratio * d)
+        self.w1 = nn.Linear(d, hidden, bias=False)
+        self.w2 = nn.Linear(d, hidden, bias=False)
+        self.w3 = nn.Linear(hidden, d, bias=False)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.w3(F.silu(self.w1(x)) * self.w2(x))
+
+
+def _mlp(d_in: int, d_hidden: int, d_out: int, bias: bool = True) -> nn.Sequential:
+    return nn.Sequential(nn.Linear(d_in, d_hidden, bias=bias), nn.GELU(), nn.Linear(d_hidden, d_out, bias=bias))
+
+
+# --------------------------------------------------------------------------
+# Merge (contraction) variants
+# --------------------------------------------------------------------------
+class MergeA(nn.Module):
+    """Form A: ``alpha = sigmoid(Wg[a||b] + bg)``; parent = ``alpha*a + (1-alpha)*b``."""
+
+    def __init__(self, d: int, merge_mlp: bool = False, mlp_ratio: int = 4):
+        super().__init__()
+        self.w_g = nn.Linear(2 * d, d)
+        self.merge_mlp = merge_mlp
+        if merge_mlp:
+            self.norm = RMSNorm(d)
+            self.mlp = SwiGLU(d, ratio=mlp_ratio)
+
+    def forward(self, level: int, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+        alpha = torch.sigmoid(self.w_g(torch.cat([a, b], dim=-1)))
+        parent = alpha * a + (1.0 - alpha) * b
+        if self.merge_mlp:
+            parent = parent + self.mlp(self.norm(parent))
+        return parent
+
+
+class MergeB(nn.Module):
+    """Form B ("salience"): ``g = sigmoid((sR(b)-sL(a))/sqrt(d) + tanh(Wc[a||b]) + b_override)``.
+
+    parent = ``g*b + (1-g)*a``, ``b_override`` init +0.2 (recency prior).
+    """
+
+    def __init__(self, d: int, b_override_init: float = 0.2, merge_mlp: bool = False, mlp_ratio: int = 4):
+        super().__init__()
+        self.s_L = nn.Linear(d, 1, bias=False)
+        self.s_R = nn.Linear(d, 1, bias=False)
+        self.w_c = nn.Linear(2 * d, d)
+        self.b_override = nn.Parameter(torch.full((d,), b_override_init))
+        self.inv_sqrt_d = 1.0 / math.sqrt(d)
+        self.merge_mlp = merge_mlp
+        if merge_mlp:
+            self.norm = RMSNorm(d)
+            self.mlp = SwiGLU(d, ratio=mlp_ratio)
+
+    def forward(self, level: int, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+        salience = (self.s_R(b) - self.s_L(a)) * self.inv_sqrt_d  # [..., 1]
+        cross = torch.tanh(self.w_c(torch.cat([a, b], dim=-1)))     # [..., d]
+        g = torch.sigmoid(salience + cross + self.b_override)
+        parent = g * b + (1.0 - g) * a
+        if self.merge_mlp:
+            parent = parent + self.mlp(self.norm(parent))
+        return parent
+
+
+class MergeConcatMLP(nn.Module):
+    """Non-convex "Unbounded" merge: parent = MLP(cat[a, b])."""
+
+    def __init__(self, d: int, mlp_ratio: int = 4):
+        super().__init__()
+        self.mlp = _mlp(2 * d, int(mlp_ratio * d), d)
+
+    def forward(self, level: int, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+        return self.mlp(torch.cat([a, b], dim=-1))
+
+
+def make_merge(config) -> nn.Module:
+    d = config.d_model
+    if config.gate_form == "A":
+        return MergeA(d, merge_mlp=config.merge_mlp, mlp_ratio=config.merge_mlp_ratio)
+    if config.gate_form == "B":
+        return MergeB(
+            d,
+            b_override_init=config.b_override_init,
+            merge_mlp=config.merge_mlp,
+            mlp_ratio=config.merge_mlp_ratio,
+        )
+    return MergeConcatMLP(d, mlp_ratio=config.merge_mlp_ratio)
+
+
+# --------------------------------------------------------------------------
+# Expander (causal back-pointer shortcut)
+# --------------------------------------------------------------------------
+class Expander(nn.Module):
+    """``h_j = h_j + sigmoid(W_exp[h_j||h_pi(j)] + b_exp) * V_exp h_pi(j)``, ``b_exp=-4``."""
+
+    def __init__(self, d: int, b_exp_init: float = -4.0):
+        super().__init__()
+        self.w_exp = nn.Linear(2 * d, d)
+        self.v_exp = nn.Linear(d, d, bias=False)
+        self.b_exp = nn.Parameter(torch.full((d,), b_exp_init))
+
+    def forward(self, h: torch.Tensor, src: torch.Tensor) -> torch.Tensor:
+        gate = torch.sigmoid(self.w_exp(torch.cat([h, src], dim=-1)) + self.b_exp)
+        return h + gate * self.v_exp(src)
+
+
+# --------------------------------------------------------------------------
+# Leaf shift
+# --------------------------------------------------------------------------
+class LeafShift(nn.Module):
+    """``u_i = W2 GELU(W1 LN(cat[e(x_{i-1}), e(x_i)]))`` (LEFT neighbour; zero at i=0)."""
+
+    def __init__(self, d: int, hidden: int, use_shift: bool = True, eps: float = 1e-5):
+        super().__init__()
+        self.use_shift = use_shift
+        d_in = 2 * d if use_shift else d
+        self.norm = RMSNorm(d_in, eps=eps)
+        self.w1 = nn.Linear(d_in, hidden)
+        self.w2 = nn.Linear(hidden, d)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if self.use_shift:
+            x_prev = F.pad(x[:, :-1], (0, 0, 1, 0))
+            h = torch.cat([x_prev, x], dim=-1)
+        else:
+            h = x
+        return self.w2(F.gelu(self.w1(self.norm(h))))
+
+
+# --------------------------------------------------------------------------
+# Per-token output (causal analog of paper Eqs. 12-13, no global softmax)
+# --------------------------------------------------------------------------
+class TokenOutput(nn.Module):
+    """``z = u * (Wtd P)``; ``gamma = sigmoid(MLPgate(cat[u, WtdP, z]))``; ``out = u + gamma * MLPupd(...)``."""
+
+    def __init__(self, d: int, hidden: int):
+        super().__init__()
+        self.w_td = nn.Linear(d, d, bias=False)
+        self.mlp_gate = _mlp(3 * d, hidden, d)
+        self.mlp_upd = _mlp(3 * d, hidden, d)
+
+    def forward(self, u: torch.Tensor, P: torch.Tensor) -> torch.Tensor:
+        wtdP = self.w_td(P)
+        z = u * wtdP
+        cat = torch.cat([u, wtdP, z], dim=-1)
+        gamma = torch.sigmoid(self.mlp_gate(cat))
+        upd = self.mlp_upd(cat)
+        return u + gamma * upd
+
+
+# --------------------------------------------------------------------------
+# Tree folding (shared across levels within a layer)
+# --------------------------------------------------------------------------
+def bottom_up(
+    u: torch.Tensor,
+    merge: nn.Module,
+    expander: Optional[nn.Module],
+    seed: int,
+    expander_mode: str,
+    L: int,
+) -> List[torch.Tensor]:
+    """Returns ``S[0..L]`` where ``S[l]`` spans ``[B, T>>l, D]`` (T = 2**L)."""
+    S: List[torch.Tensor] = [u]
+    for l in range(1, L + 1):
+        h = S[l - 1]
+        if expander is not None:
+            n = h.shape[1]
+            bp = get_backpointer(l - 1, n, seed, expander_mode).to(h.device)
+            valid = bp >= 0
+            src = h[:, bp.clamp(min=0)]
+            expanded = expander(h, src)
+            h = torch.where(valid[None, :, None], expanded, h)
+        parent = merge(l, h[:, 0::2], h[:, 1::2])
+        S.append(parent)
+    return S
+
+
+def top_down_prefix(S: List[torch.Tensor], merge: nn.Module, L: int) -> torch.Tensor:
+    """Prefix context of everything strictly BEFORE each leaf, ``[B, T, D]``."""
+    B = S[0].shape[0]
+    D = S[0].shape[-1]
+    P = torch.zeros(B, 1, D, device=S[0].device, dtype=S[0].dtype)  # empty prefix
+    for l in range(L, 0, -1):
+        right = merge(l, P, S[l - 1][:, 0::2])
+        P = interleave(P, right)
+    return P
+
+
+def fenwick_prefix(
+    u: torch.Tensor,
+    S: List[torch.Tensor],
+    merge: nn.Module,
+    t: int,
+) -> torch.Tensor:
+    """Reference fold of the prefix for leaf ``t`` from the Fenwick blocks (decode path).
+
+    Left fold over ``fenwick_blocks(t)``, oldest first, matching :func:`top_down_prefix`.
+    """
+    D = u.shape[-1]
+    P = torch.zeros(u.shape[0], D, device=u.device, dtype=u.dtype)
+    for k, j in fenwick_blocks(t):
+        P = merge(k + 1, P, S[k][:, j])
+    return P
