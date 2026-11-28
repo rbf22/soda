@@ -1,0 +1,74 @@
+[
+  {
+    "model": "paper",
+    "task": "counting",
+    "params": 389056,
+    "acc_train": 0.245,
+    "acc_eval": 0.255,
+    "chance": 0.25,
+    "wall_s": 29.9
+  },
+  {
+    "model": "lm_swiglu",
+    "task": "counting",
+    "params": 487360,
+    "acc_train": 0.25,
+    "acc_eval": 0.245,
+    "chance": 0.25,
+    "wall_s": 60.1
+  },
+  {
+    "model": "lm_full",
+    "task": "counting",
+    "params": 585792,
+    "acc_train": 0.276,
+    "acc_eval": 0.254,
+    "chance": 0.25,
+    "wall_s": 78.7
+  },
+  {
+    "model": "transformer",
+    "task": "counting",
+    "params": 132800,
+    "acc_train": 1.0,
+    "acc_eval": 0.252,
+    "chance": 0.25,
+    "wall_s": 17.8
+  },
+  {
+    "model": "paper",
+    "task": "mqar",
+    "params": 390720,
+    "acc_train": 0.068,
+    "acc_eval": 0.062,
+    "chance": 0.0625,
+    "wall_s": 45.1
+  },
+  {
+    "model": "lm_swiglu",
+    "task": "mqar",
+    "params": 489024,
+    "acc_train": 0.069,
+    "acc_eval": 0.061,
+    "chance": 0.0625,
+    "wall_s": 55.3
+  },
+  {
+    "model": "lm_full",
+    "task": "mqar",
+    "params": 587456,
+    "acc_train": 0.07,
+    "acc_eval": 0.062,
+    "chance": 0.0625,
+    "wall_s": 75.8
+  },
+  {
+    "model": "transformer",
+    "task": "mqar",
+    "params": 134464,
+    "acc_train": 0.066,
+    "acc_eval": 0.059,
+    "chance": 0.0625,
+    "wall_s": 27.6
+  }
+]

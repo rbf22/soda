@@ -1,0 +1,20 @@
+convex         select [N64   ] | N64=1.0 N256=1.0 N1024=1.0
+convex         select [cycled] | N64=1.0 N256=1.0 N1024=1.0
+convex         count  [N64   ] | N64=1.0 N256=0.499 N1024=0.249
+convex         count  [cycled] | N64=0.774 N256=0.499 N1024=0.5
+convex         sum    [N64   ] | N64=0.686 N256=0.727 N1024=0.528
+convex         sum    [cycled] | N64=0.689 N256=0.698 N1024=0.695
+tanh_residual  select [N64   ] | N64=1.0 N256=1.0 N1024=0.253
+tanh_residual  select [cycled] | N64=1.0 N256=1.0 N1024=1.0
+tanh_residual  count  [N64   ] | N64=1.0 N256=0.251 N1024=0.249
+tanh_residual  count  [cycled] | N64=0.863 N256=0.863 N1024=0.973
+tanh_residual  sum    [N64   ] | N64=0.918 N256=0.493 N1024=0.433
+tanh_residual  sum    [cycled] | N64=0.894 N256=0.892 N1024=0.876
+two_register   select [N64   ] | N64=1.0 N256=1.0 N1024=1.0
+two_register   select [cycled] | N64=1.0 N256=1.0 N1024=1.0
+two_register   count  [N64   ] | N64=1.0 N256=0.499 N1024=0.249
+two_register   count  [cycled] | N64=0.755 N256=0.731 N1024=0.5
+two_register   sum    [N64   ] | N64=0.63 N256=0.632 N1024=0.626
+two_register   sum    [cycled] | N64=0.615 N256=0.615 N1024=0.613
+
+wrote results/merge_comparison.json

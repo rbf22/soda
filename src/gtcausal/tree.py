@@ -117,6 +117,33 @@ class MergeConcatMLP(nn.Module):
         return self.mlp(torch.cat([a, b], dim=-1))
 
 
+class MergeSum(nn.Module):
+    """Unnormalized additive merge (Deep Sets sum-pooling): parent = a + g*b, g in (0,1)."""
+
+    def __init__(self, d: int):
+        super().__init__()
+        self.gate = nn.Linear(2 * d, d)
+
+    def forward(self, level: int, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+        g = torch.sigmoid(self.gate(torch.cat([a, b], dim=-1)))
+        return a + g * b
+
+
+class MergeTanhResidual(nn.Module):
+    """LimeTree Eq. 24: h_out = RMSNorm(h_merged + tanh(beta)*MLP(h_merged)), beta init 0.15."""
+
+    def __init__(self, d: int, beta_init: float = 0.15):
+        super().__init__()
+        self.convex = MergeA(d)
+        self.mlp = nn.Sequential(nn.Linear(d, 4 * d), nn.GELU(), nn.Linear(4 * d, d))
+        self.beta = nn.Parameter(torch.tensor(beta_init))
+        self.norm = RMSNorm(d)
+
+    def forward(self, level: int, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+        h = self.convex(level, a, b)
+        return self.norm(h + torch.tanh(self.beta) * self.mlp(h))
+
+
 def make_merge(config) -> nn.Module:
     d = config.d_model
     if config.gate_form == "A":
@@ -128,7 +155,13 @@ def make_merge(config) -> nn.Module:
             merge_mlp=config.merge_mlp,
             mlp_ratio=config.merge_mlp_ratio,
         )
-    return MergeConcatMLP(d, mlp_ratio=config.merge_mlp_ratio)
+    if config.gate_form == "concat_mlp":
+        return MergeConcatMLP(d, mlp_ratio=config.merge_mlp_ratio)
+    if config.gate_form == "sum":
+        return MergeSum(d)
+    if config.gate_form == "tanh":
+        return MergeTanhResidual(d)
+    raise ValueError(f"unknown gate_form: {config.gate_form}")
 
 
 # --------------------------------------------------------------------------

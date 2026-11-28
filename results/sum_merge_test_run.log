@@ -1,0 +1,14 @@
+sum_merge   select [N64   ] | N64=1.0 N256=0.251 N1024=0.249
+sum_merge   select [cycled] | N64=1.0 N256=1.0 N1024=0.253
+sum_merge   count  [N64   ] | N64=1.0 N256=0.251 N1024=0.249
+sum_merge   count  [cycled] | N64=1.0 N256=1.0 N1024=0.935
+sum_merge   sum    [N64   ] | N64=0.934 N256=0.41 N1024=0.438
+sum_merge   sum    [cycled] | N64=0.559 N256=0.524 N1024=0.496
+sum_bypass  select [N64   ] | N64=1.0 N256=0.251 N1024=0.249
+sum_bypass  select [cycled] | N64=1.0 N256=1.0 N1024=0.631
+sum_bypass  count  [N64   ] | N64=1.0 N256=0.251 N1024=0.249
+sum_bypass  count  [cycled] | N64=1.0 N256=1.0 N1024=0.25
+sum_bypass  sum    [N64   ] | N64=0.985 N256=0.474 N1024=0.434
+sum_bypass  sum    [cycled] | N64=0.693 N256=0.69 N1024=0.435
+
+wrote results/sum_merge_test.json

@@ -1,0 +1,146 @@
+[
+  {
+    "merge": "convex",
+    "task": "select",
+    "train": "N64",
+    "acc@N64": 1.0,
+    "acc@N256": 1.0,
+    "acc@N1024": 1.0
+  },
+  {
+    "merge": "convex",
+    "task": "select",
+    "train": "cycled",
+    "acc@N64": 1.0,
+    "acc@N256": 1.0,
+    "acc@N1024": 1.0
+  },
+  {
+    "merge": "convex",
+    "task": "count",
+    "train": "N64",
+    "acc@N64": 1.0,
+    "acc@N256": 0.499,
+    "acc@N1024": 0.249
+  },
+  {
+    "merge": "convex",
+    "task": "count",
+    "train": "cycled",
+    "acc@N64": 0.774,
+    "acc@N256": 0.499,
+    "acc@N1024": 0.5
+  },
+  {
+    "merge": "convex",
+    "task": "sum",
+    "train": "N64",
+    "acc@N64": 0.686,
+    "acc@N256": 0.727,
+    "acc@N1024": 0.528
+  },
+  {
+    "merge": "convex",
+    "task": "sum",
+    "train": "cycled",
+    "acc@N64": 0.689,
+    "acc@N256": 0.698,
+    "acc@N1024": 0.695
+  },
+  {
+    "merge": "tanh_residual",
+    "task": "select",
+    "train": "N64",
+    "acc@N64": 1.0,
+    "acc@N256": 1.0,
+    "acc@N1024": 0.253
+  },
+  {
+    "merge": "tanh_residual",
+    "task": "select",
+    "train": "cycled",
+    "acc@N64": 1.0,
+    "acc@N256": 1.0,
+    "acc@N1024": 1.0
+  },
+  {
+    "merge": "tanh_residual",
+    "task": "count",
+    "train": "N64",
+    "acc@N64": 1.0,
+    "acc@N256": 0.251,
+    "acc@N1024": 0.249
+  },
+  {
+    "merge": "tanh_residual",
+    "task": "count",
+    "train": "cycled",
+    "acc@N64": 0.863,
+    "acc@N256": 0.863,
+    "acc@N1024": 0.973
+  },
+  {
+    "merge": "tanh_residual",
+    "task": "sum",
+    "train": "N64",
+    "acc@N64": 0.918,
+    "acc@N256": 0.493,
+    "acc@N1024": 0.433
+  },
+  {
+    "merge": "tanh_residual",
+    "task": "sum",
+    "train": "cycled",
+    "acc@N64": 0.894,
+    "acc@N256": 0.892,
+    "acc@N1024": 0.876
+  },
+  {
+    "merge": "two_register",
+    "task": "select",
+    "train": "N64",
+    "acc@N64": 1.0,
+    "acc@N256": 1.0,
+    "acc@N1024": 1.0
+  },
+  {
+    "merge": "two_register",
+    "task": "select",
+    "train": "cycled",
+    "acc@N64": 1.0,
+    "acc@N256": 1.0,
+    "acc@N1024": 1.0
+  },
+  {
+    "merge": "two_register",
+    "task": "count",
+    "train": "N64",
+    "acc@N64": 1.0,
+    "acc@N256": 0.499,
+    "acc@N1024": 0.249
+  },
+  {
+    "merge": "two_register",
+    "task": "count",
+    "train": "cycled",
+    "acc@N64": 0.755,
+    "acc@N256": 0.731,
+    "acc@N1024": 0.5
+  },
+  {
+    "merge": "two_register",
+    "task": "sum",
+    "train": "N64",
+    "acc@N64": 0.63,
+    "acc@N256": 0.632,
+    "acc@N1024": 0.626
+  },
+  {
+    "merge": "two_register",
+    "task": "sum",
+    "train": "cycled",
+    "acc@N64": 0.615,
+    "acc@N256": 0.615,
+    "acc@N1024": 0.613
+  }
+]

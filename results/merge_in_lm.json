@@ -1,0 +1,28 @@
+[
+  {
+    "merge": "A",
+    "params": 487360,
+    "acc_train": 0.279,
+    "acc_eval": 0.255,
+    "grad_norm_peak": 0.7
+  },
+  {
+    "merge": "sum",
+    "params": 487360,
+    "acc_train": 0.439,
+    "acc_eval": 0.255,
+    "grad_norm_peak": 0.7
+  },
+  {
+    "merge": "tanh",
+    "params": 553666,
+    "acc_train": 1.0,
+    "acc_eval": 0.265,
+    "grad_norm_peak": 0.7
+  },
+  {
+    "merge": "transformer",
+    "acc_train": 1.0,
+    "acc_eval": 0.252
+  }
+]

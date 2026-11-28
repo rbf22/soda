@@ -1,0 +1,10 @@
+paper        counting  | acc_train=0.245 acc_eval=0.255 (chance=0.25) [29.9s]
+lm_swiglu    counting  | acc_train=0.250 acc_eval=0.245 (chance=0.25) [60.1s]
+lm_full      counting  | acc_train=0.276 acc_eval=0.254 (chance=0.25) [78.7s]
+transformer  counting  | acc_train=1.000 acc_eval=0.252 (chance=0.25) [17.8s]
+paper        mqar      | acc_train=0.068 acc_eval=0.062 (chance=0.06) [45.1s]
+lm_swiglu    mqar      | acc_train=0.069 acc_eval=0.061 (chance=0.06) [55.3s]
+lm_full      mqar      | acc_train=0.070 acc_eval=0.062 (chance=0.06) [75.8s]
+transformer  mqar      | acc_train=0.066 acc_eval=0.059 (chance=0.06) [27.6s]
+
+wrote results/probe_recall_count.json

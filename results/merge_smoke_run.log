@@ -1,0 +1,4 @@
+=== A (convex) ===
+device=mps dtype=float32 model=gt
+params=5,920,608
+train_tokens=7,800,254 val_tokens=205,049

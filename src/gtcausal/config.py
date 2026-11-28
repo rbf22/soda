@@ -38,7 +38,7 @@ class GTCausalConfig:
     norm_eps: float = 1e-5
 
     def __post_init__(self):
-        if self.gate_form not in ("A", "B", "concat_mlp"):
+        if self.gate_form not in ("A", "B", "concat_mlp", "sum", "tanh"):
             raise ValueError(f"unknown gate_form: {self.gate_form}")
         if self.expander_mode not in ("hash_back", "pow2_skip"):
             raise ValueError(f"unknown expander_mode: {self.expander_mode}")
