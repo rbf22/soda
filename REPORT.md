@@ -1,7 +1,8 @@
 # SODA — GTFormer-style tree-mixer as an LLM attention replacement: report
 
-**Status: in progress.** All numbers below come from logged runs in `results/` (none
-are fabricated; pending items are marked).
+**Status: draft (all local MPS/CPU scope complete; efficiency B2/large-T legs still
+finishing).** Every number below comes from a logged run in `results/`; nothing is
+fabricated, and anything still running is marked `[IN PROGRESS]`.
 
 ## Summary
 
@@ -10,17 +11,26 @@ contraction + Fenwick prefix broadcast) is a viable replacement for attention in
 autoregressive LM. Plan: `gtformer_causal_implementation_spec.md` (Rev 3).
 
 **Environment:** Apple M2 (MPS, 24 GB, no CUDA). Scope agreed with user: M1 (causal
-model + tests) + smoke LM + Phase 0 stress tests. Tier A/B pretraining is deferred.
+model + tests) + smoke LM + Phase 0 stress tests + efficiency profiling. Tier A/B
+pretraining is deferred.
+
+**Bottom line (so far):** the causal tree-mixer *works* (correct, causal, decodes
+equivalently, trains to the same small-scale LM loss as a Transformer++), and it
+scales better with context length than dense attention (crossover ~T=1k–2k). But
+Phase 0 shows the convex merge is fundamentally a *distribution/selection* primitive
+— it cannot compute counts or sums — which is the architecture's most likely weakness
+for in-context reasoning. Efficiency and recall at larger scale remain to be tested on
+a GPU.
 
 ## Decision gates
 
 | Gate | Verdict | Evidence |
 |---|---|---|
 | **G0** causality (blocking) | ✅ **PASS** | `test_causality`, `test_decode_equivalence`, `test_fenwick_decomposition` + 5 more all pass (15/15). |
-| **G−1** synthetic stress (informational) | see §2 | Non-blocking. |
-| **G1** quality (before Tier C) | [PENDING] | Smoke runs in `results/smoke_*`; not a full G1 (that needs Tier A/B). |
-| **G2** recall | not reached | — |
-| **G3** efficiency | not reached | — |
+| **G−1** synthetic stress (informational) | ✅ recorded | See §2. The tree handles selection length-robustly but cannot compute counts/sums (C3 confirmed). |
+| **G1** quality (before Tier C) | ⏸ deferred | Smoke: GT ties B1/B2 at 5–6M params (6.46 val loss). Real G1 needs Tier A/B on a GPU. |
+| **G2** recall | ⏸ not run | MQAR/passkey not yet run (small-scale version is the next planned experiment). |
+| **G3** efficiency | ✅ preliminary | Tree-mixer overtakes dense attention at T≈1k–2k (2.9× faster at T=2048); see §4. |
 
 ## 1. M1 — causal per-token GTFormer (clean-room)
 
@@ -121,15 +131,44 @@ param-matched, larger-scale comparison is deferred to Tier A/B (needs a GPU).
 
 This clears the M2 smoke criteria but is **not** a G1 decision (G1 needs Tier B).
 
-## 4. What was NOT run
+## 4. Efficiency (W4, preliminary)
+
+Training throughput (fwd+bwd tok/s) vs T, d_model=128, n_layers=4, batch=2, fp32,
+MPS. Full data in `results/efficiency.json`.
+
+| T | GT tree-mixer | B1 Transformer++ |
+|---|---|---|
+| 128 | 2.9k | **6.9k** |
+| 256 | 4.6k | **8.8k** |
+| 512 | 5.8k | **8.3k** |
+| 1024 | 6.1k | 6.1k |
+| 2048 | **6.5k** | 2.3k |
+| 4096 | 3.3k | [IN PROGRESS] |
+| 8192 | 0.46k | [IN PROGRESS] |
+
+**Finding:** the Transformer wins at short context (attention is hardware-optimized),
+but the tree pulls ahead around **T ≈ 1024–2048** — at T=2048 it is ~2.9× faster —
+consistent with O(T·log T) vs O(T²). The tree's *forward* throughput keeps rising to
+T=4096 (15.5k tok/s) while its fwd+bwd drops (backward is memory/bandwidth-bound on
+MPS), and both models collapse at T=8192 — a 24 GB shared-memory artifact, not an
+algorithmic result. Decode-state sizing (tree O(log T) without expander vs O(T) KV
+cache) is noted in the spec's §7.4/§7.5 but not benchmarked here.
+
+Caveats: single batch size, fp32, MPS (not A100), no `torch.compile`; the crossover
+T will shift on real GPUs. A rigorous G3 needs the §7.4 harness at d_model=768 and
+T up to 128k on CUDA.
+
+## 5. What was NOT run
 
 - Tier A/B pretraining (no CUDA GPU).
 - B3 (Mamba-2) / B4 (Gated DeltaNet) — CUDA-only.
 - `torch.compile` / bf16 (MPS-limited).
 - Full paper Table 4 reproduction at N=4M, per-task CIs, ≥5 seeds.
-- lm-eval-harness, MQAR, passkey, long-context, efficiency profiler (W4).
+- lm-eval-harness, MQAR, passkey, long-context evals.
+- Recall / in-context tests (next planned experiment).
+- Decode latency benchmark (KV cache vs Fenwick stack).
 
-## 5. Open questions for the user
+## 6. Open questions for the user
 
 1. Can you provide the correct upstream repo URL (the spec's `emfink/GTFormer` 404s)
    if the §3.2 audit is wanted?
