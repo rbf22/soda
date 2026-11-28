@@ -1,0 +1,11 @@
+=== GT (tree-mixer) ===
+device=mps dtype=float32 model=gt
+params=5,920,608
+train_tokens=7,800,254 val_tokens=205,049
+step 100/1200 | loss 7.6479 val 7.6870 | 8856 tok/s | 46s
+step 200/1200 | loss 7.1950 val 7.1706 | 8846 tok/s | 93s
+step 300/1200 | loss 6.7745 val 6.9409 | 8850 tok/s | 139s
+step 400/1200 | loss 6.9007 val 6.7973 | 8614 tok/s | 190s
+step 500/1200 | loss 6.6718 val 6.6966 | 8353 tok/s | 245s
+step 600/1200 | loss 6.5176 val 6.6384 | 7718 tok/s | 318s
+step 700/1200 | loss 6.6398 val 6.6179 | 7259 tok/s | 395s

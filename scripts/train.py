@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""Train a SODA smoke LM (GT tree-mixer or a baseline) on a tokenized slice.
+
+Usage examples:
+    python scripts/train.py --model gt  --out_dir results/smoke_gt  --max_steps 2000
+    python scripts/train.py --model b1  --out_dir results/smoke_b1  --max_steps 2000
+    python scripts/train.py --model b2  --out_dir results/smoke_b2  --max_steps 2000 --window 128
+"""
+import argparse
+import json
+import math
+import os
+import sys
+import time
+
+import numpy as np
+import torch
+import torch.nn.functional as F
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+from gtcausal import GTCausalConfig, GTCausalLM  # noqa: E402
+from baselines import SlidingWindowLM, TransformerLM  # noqa: E402
+
+VOCAB = 50304
+
+
+def count_params(model) -> int:
+    return sum(p.numel() for p in model.parameters())
+
+
+def build_model(args):
+    if args.model == "gt":
+        cfg = GTCausalConfig(
+            vocab_size=VOCAB,
+            d_model=args.d_model,
+            n_layers=args.n_layers,
+            max_train_len=args.ctx,
+            gate_form=args.gate_form,
+            merge_mlp=args.merge_mlp,
+            use_expander=args.use_expander,
+        )
+        return GTCausalLM(cfg)
+    if args.model == "b1":
+        return TransformerLM(VOCAB, args.d_model, args.n_layers, args.n_heads, args.ctx)
+    if args.model == "b2":
+        return SlidingWindowLM(VOCAB, args.d_model, args.n_layers, args.n_heads, args.ctx, args.window)
+    raise ValueError(args.model)
+
+
+def get_batch(data, ctx, batch_size):
+    ix = torch.randint(0, len(data) - ctx - 1, (batch_size,))
+    xs = torch.stack([torch.from_numpy(data[i : i + ctx].astype(np.int64)) for i in ix])
+    ys = torch.stack([torch.from_numpy(data[i + 1 : i + 1 + ctx].astype(np.int64)) for i in ix])
+    return xs, ys
+
+
+@torch.no_grad()
+def estimate_loss(model, data, ctx, batch_size, eval_iters, device):
+    model.eval()
+    losses = []
+    for _ in range(eval_iters):
+        x, y = get_batch(data, ctx, batch_size)
+        x, y = x.to(device), y.to(device)
+        logits = model(x)
+        losses.append(F.cross_entropy(logits.reshape(-1, VOCAB), y.reshape(-1)).item())
+    model.train()
+    return float(np.mean(losses))
+
+
+@torch.no_grad()
+def generate(model, tok, prompt, max_new, ctx, device, temperature=0.9):
+    model.eval()
+    ids = tok.encode(prompt, add_special_tokens=False)
+    if not ids:
+        ids = [tok.eos_token_id]
+    for _ in range(max_new):
+        if len(ids) >= ctx:
+            ids = ids[-ctx + 1 :]
+        x = torch.tensor([ids], dtype=torch.long, device=device)
+        logits = model(x)[0, -1]
+        probs = F.softmax(logits / temperature, dim=-1)
+        nxt = torch.multinomial(probs, 1).item()
+        ids.append(nxt)
+        if nxt == tok.eos_token_id:
+            break
+    model.train()
+    return tok.decode(ids, skip_special_tokens=False)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", required=True, choices=["gt", "b1", "b2"])
+    ap.add_argument("--out_dir", required=True)
+    ap.add_argument("--data_dir", default="data/smoke")
+    ap.add_argument("--d_model", type=int, default=96)
+    ap.add_argument("--n_layers", type=int, default=2)
+    ap.add_argument("--n_heads", type=int, default=6)
+    ap.add_argument("--ctx", type=int, default=256)
+    ap.add_argument("--window", type=int, default=128)
+    ap.add_argument("--batch_size", type=int, default=16)
+    ap.add_argument("--max_steps", type=int, default=2000)
+    ap.add_argument("--eval_interval", type=int, default=100)
+    ap.add_argument("--eval_iters", type=int, default=20)
+    ap.add_argument("--lr", type=float, default=6e-4)
+    ap.add_argument("--wd", type=float, default=0.1)
+    ap.add_argument("--warmup_frac", type=float, default=0.01)
+    ap.add_argument("--min_lr_frac", type=float, default=0.1)
+    ap.add_argument("--clip", type=float, default=1.0)
+    ap.add_argument("--gate_form", default="A")
+    ap.add_argument("--merge_mlp", action="store_true")
+    ap.add_argument("--use_expander", action="store_true")
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--device", default=None)
+    ap.add_argument("--dtype", default="float32")
+    ap.add_argument("--samples", type=int, default=2)
+    ap.add_argument("--sample_len", type=int, default=80)
+    ap.add_argument("--prompt", default="Once upon a time")
+    args = ap.parse_args()
+
+    torch.manual_seed(args.seed)
+    np.random.seed(args.seed)
+
+    device = args.device or ("mps" if torch.backends.mps.is_available() else "cpu")
+    dtype = getattr(torch, args.dtype)
+    print(f"device={device} dtype={args.dtype} model={args.model}", flush=True)
+
+    model = build_model(args).to(device).to(dtype)
+    n_params = count_params(model)
+    print(f"params={n_params:,}", flush=True)
+
+    train_data = np.fromfile(os.path.join(args.data_dir, "train.bin"), dtype=np.uint16)
+    val_data = np.fromfile(os.path.join(args.data_dir, "val.bin"), dtype=np.uint16)
+    print(f"train_tokens={len(train_data):,} val_tokens={len(val_data):,}", flush=True)
+
+    os.makedirs(args.out_dir, exist_ok=True)
+    log_path = os.path.join(args.out_dir, "train_log.jsonl")
+    summary_path = os.path.join(args.out_dir, "summary.json")
+
+    # optimizer (only dense params with grad)
+    params = [p for p in model.parameters() if p.requires_grad]
+    opt = torch.optim.AdamW(params, lr=args.lr, weight_decay=args.wd, betas=(0.9, 0.95))
+
+    warmup = max(1, int(args.warmup_frac * args.max_steps))
+    min_lr = args.lr * args.min_lr_frac
+
+    def lr_at(step):
+        if step < warmup:
+            return args.lr * step / warmup
+        t = (step - warmup) / max(1, args.max_steps - warmup)
+        return min_lr + 0.5 * (args.lr - min_lr) * (1 + math.cos(math.pi * t))
+
+    t0 = time.time()
+    tokens_seen = 0
+    best_val = float("inf")
+    model.train()
+    for step in range(1, args.max_steps + 1):
+        lr = lr_at(step - 1)
+        for g in opt.param_groups:
+            g["lr"] = lr
+
+        x, y = get_batch(train_data, args.ctx, args.batch_size)
+        x, y = x.to(device), y.to(device)
+        logits = model(x)
+        loss = F.cross_entropy(logits.reshape(-1, VOCAB), y.reshape(-1))
+        if not torch.isfinite(loss):
+            print(f"step {step}: NON-FINITE LOSS {loss.item()}; aborting", flush=True)
+            json.dump({"event": "nan", "step": step}, open(log_path, "a"))
+            sys.exit(1)
+
+        opt.zero_grad(set_to_none=True)
+        loss.backward()
+        grad_norm = torch.nn.utils.clip_grad_norm_(params, args.clip).item()
+        opt.step()
+        tokens_seen += x.numel()
+
+        if step % args.eval_interval == 0 or step == args.max_steps:
+            val_loss = estimate_loss(model, val_data, args.ctx, args.batch_size, args.eval_iters, device)
+            dt = time.time() - t0
+            tok_s = tokens_seen / dt
+            rec = {
+                "step": step,
+                "train_loss": loss.item(),
+                "val_loss": val_loss,
+                "lr": lr,
+                "grad_norm": grad_norm,
+                "tokens_s": tok_s,
+                "tokens_seen": tokens_seen,
+                "wall_s": dt,
+            }
+            with open(log_path, "a") as f:
+                f.write(json.dumps(rec) + "\n")
+            print(f"step {step}/{args.max_steps} | loss {loss.item():.4f} val {val_loss:.4f} | {tok_s:.0f} tok/s | {dt:.0f}s", flush=True)
+            if val_loss < best_val:
+                best_val = val_loss
+                torch.save(model.state_dict(), os.path.join(args.out_dir, "best.pt"))
+
+    json.dump(
+        {
+            "model": args.model,
+            "params": n_params,
+            "d_model": args.d_model,
+            "n_layers": args.n_layers,
+            "ctx": args.ctx,
+            "best_val_loss": best_val,
+            "max_steps": args.max_steps,
+            "tokens_seen": tokens_seen,
+            "wall_s": time.time() - t0,
+            "device": device,
+            "dtype": args.dtype,
+            "seed": args.seed,
+            "args": vars(args),
+        },
+        open(summary_path, "w"),
+        indent=2,
+    )
+    print(f"done. best_val_loss={best_val:.4f}", flush=True)
+
+    # optional text samples (load tokenizer once at the end)
+    if args.samples > 0:
+        from transformers import GPT2TokenizerFast
+
+        tok = GPT2TokenizerFast.from_pretrained("gpt2")
+        tok.model_max_length = 10 ** 9
+        samples_path = os.path.join(args.out_dir, "samples.txt")
+        model.load_state_dict(torch.load(os.path.join(args.out_dir, "best.pt"), map_location=device))
+        with open(samples_path, "w") as f:
+            for i in range(args.samples):
+                text = generate(model, tok, args.prompt, args.sample_len, args.ctx, device)
+                f.write(f"--- sample {i} ---\n{text}\n\n")
+                print(f"sample {i}: {text[:120]}...", flush=True)
+
+
+if __name__ == "__main__":
+    main()
