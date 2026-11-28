@@ -10,3 +10,55 @@ step 500/1200 | loss 6.6718 val 6.6966 | 8353 tok/s | 245s
 step 600/1200 | loss 6.5176 val 6.6384 | 7718 tok/s | 318s
 step 700/1200 | loss 6.6398 val 6.6179 | 7259 tok/s | 395s
 step 800/1200 | loss 6.7059 val 6.5714 | 7127 tok/s | 460s
+step 900/1200 | loss 6.4458 val 6.4629 | 7000 tok/s | 527s
+step 1000/1200 | loss 6.3414 val 6.4883 | 6935 tok/s | 591s
+step 1100/1200 | loss 6.4060 val 6.5056 | 6896 tok/s | 653s
+step 1200/1200 | loss 6.3755 val 6.4929 | 6830 tok/s | 720s
+done. best_val_loss=6.4629
+/Users/robert_fenwick/Library/Python/3.9/lib/python/site-packages/urllib3/__init__.py:35: NotOpenSSLWarning: urllib3 v2 only supports OpenSSL 1.1.1+, currently the 'ssl' module is compiled with 'LibreSSL 2.8.3'. See: https://github.com/urllib3/urllib3/issues/3020
+  warnings.warn(
+sample 0: Once upon a time that are the administered for the rural gas of the city, and in this Cheanog divisions geography that i...
+sample 1: Once upon a time will most been much now, extend the causes of seven day, not our people in the " tumleton afford a requ...
+=== B1 (Transformer++) ===
+device=mps dtype=float32 model=b1
+params=5,124,576
+train_tokens=7,800,254 val_tokens=205,049
+step 100/1200 | loss 7.7390 val 7.6830 | 6750 tok/s | 61s
+step 200/1200 | loss 7.3487 val 7.2546 | 6618 tok/s | 124s
+step 300/1200 | loss 7.0387 val 6.9696 | 6691 tok/s | 184s
+step 400/1200 | loss 6.8398 val 6.8156 | 6769 tok/s | 242s
+step 500/1200 | loss 6.6913 val 6.7509 | 6771 tok/s | 302s
+step 600/1200 | loss 6.5458 val 6.6439 | 6677 tok/s | 368s
+step 700/1200 | loss 6.6129 val 6.5937 | 6632 tok/s | 432s
+step 800/1200 | loss 6.6495 val 6.5644 | 6567 tok/s | 499s
+step 900/1200 | loss 6.6715 val 6.5717 | 6541 tok/s | 564s
+step 1000/1200 | loss 6.4310 val 6.4955 | 6556 tok/s | 625s
+step 1100/1200 | loss 6.5467 val 6.4782 | 6582 tok/s | 685s
+step 1200/1200 | loss 6.4209 val 6.4700 | 6603 tok/s | 744s
+done. best_val_loss=6.4700
+/Users/robert_fenwick/Library/Python/3.9/lib/python/site-packages/urllib3/__init__.py:35: NotOpenSSLWarning: urllib3 v2 only supports OpenSSL 1.1.1+, currently the 'ssl' module is compiled with 'LibreSSL 2.8.3'. See: https://github.com/urllib3/urllib3/issues/3020
+  warnings.warn(
+sample 0: Once upon a time that are the administered cover of the 100-20 years, the first way to the action of geography that it i...
+sample 1: Once upon a time will most been enjoy this, extend the causes of seven day, not our people in the "Tleton afford encount...
+=== B2 (sliding window 128) ===
+device=mps dtype=float32 model=b2
+params=5,124,576
+train_tokens=7,800,254 val_tokens=205,049
+step 100/1200 | loss 7.7374 val 7.6812 | 7019 tok/s | 58s
+step 200/1200 | loss 7.3437 val 7.2502 | 6940 tok/s | 118s
+step 300/1200 | loss 7.0309 val 6.9602 | 6928 tok/s | 177s
+step 400/1200 | loss 6.8314 val 6.8076 | 6926 tok/s | 237s
+step 500/1200 | loss 6.6900 val 6.7451 | 6882 tok/s | 298s
+step 600/1200 | loss 6.5414 val 6.6403 | 6809 tok/s | 361s
+step 700/1200 | loss 6.6126 val 6.5888 | 6774 tok/s | 423s
+step 800/1200 | loss 6.6439 val 6.5595 | 6776 tok/s | 484s
+step 900/1200 | loss 6.6641 val 6.5669 | 6719 tok/s | 549s
+step 1000/1200 | loss 6.4167 val 6.4887 | 6575 tok/s | 623s
+step 1100/1200 | loss 6.5331 val 6.4724 | 6454 tok/s | 698s
+step 1200/1200 | loss 6.4184 val 6.4644 | 6355 tok/s | 773s
+done. best_val_loss=6.4644
+/Users/robert_fenwick/Library/Python/3.9/lib/python/site-packages/urllib3/__init__.py:35: NotOpenSSLWarning: urllib3 v2 only supports OpenSSL 1.1.1+, currently the 'ssl' module is compiled with 'LibreSSL 2.8.3'. See: https://github.com/urllib3/urllib3/issues/3020
+  warnings.warn(
+sample 0: Once upon a time“ju administered up to be 100-’s efforts to way to provide a divisions geography that it is just to be u...
+sample 1: Once upon a time will most been enjoy this, extend the causes of seven day, not our people in the "Tleton afford encount...
+=== smoke run complete ===

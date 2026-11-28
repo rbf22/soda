@@ -1,0 +1,14 @@
+=== gt (d_model=128, n_layers=4) ===
+  T=  128 | fwd+bwd 2892.0 tok/s | fwd 8293.0 tok/s
+  T=  256 | fwd+bwd 4570.0 tok/s | fwd 12349.0 tok/s
+  T=  512 | fwd+bwd 5772.0 tok/s | fwd 12686.0 tok/s
+  T= 1024 | fwd+bwd 6064.0 tok/s | fwd 17989.0 tok/s
+  T= 2048 | fwd+bwd 6516.0 tok/s | fwd 14707.0 tok/s
+  T= 4096 | fwd+bwd 3300.0 tok/s | fwd 15508.0 tok/s
+  T= 8192 | fwd+bwd 458.0 tok/s | fwd 288.0 tok/s
+=== b1 (d_model=128, n_layers=4) ===
+  T=  128 | fwd+bwd 6910.0 tok/s | fwd 23579.0 tok/s
+  T=  256 | fwd+bwd 8771.0 tok/s | fwd 26367.0 tok/s
+  T=  512 | fwd+bwd 8278.0 tok/s | fwd 22054.0 tok/s
+  T= 1024 | fwd+bwd 6050.0 tok/s | fwd 7739.0 tok/s
+  T= 2048 | fwd+bwd 2285.0 tok/s | fwd 4250.0 tok/s

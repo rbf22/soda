@@ -1,0 +1,4 @@
+tree_convex    select     | acc@N64=1.000 acc@N1024=1.000 (chance=0.25) [170.6s]
+tree_convex    select_d   | acc@N64=1.000 acc@N1024=1.000 (chance=0.25) [184.6s]
+tree_convex    count      | acc@N64=1.000 acc@N1024=0.249 (chance=0.25) [159.9s]
+tree_convex    sum        | acc@N64=0.911 acc@N1024=0.521 (chance=0.25) [173.6s]

@@ -45,33 +45,81 @@ With default PyTorch init, logits std ≈ √d_model ≈ 9.8 and init loss ≈ 9
 ln(V) ≈ 10.8). This is **not** GT-specific — the Transformer baseline shows the same.
 Fixed with GPT-2-style N(0, 0.02) init. Recorded because it affects any reproduction.
 
-## 2. Phase 0 — synthetic stress tests (informational)
+## 2. Phase 0 — synthetic stress tests (informational, G−1)
 
 Clean-room sequence classifier (convex tree vs non-convex tree vs Transformer) on
-`select` / `select_d` (S1 distractors) / `count` / `sum` / `majority`.
+`select` / `select_d` (S1 distractors) / `count` / `sum` / `majority`. Full numbers
+in `results/synthetic_stress.json` and `results/resolve.json`.
 
-**Preliminary (300 steps):**
+### 2.1 Core comparison (2,000 steps, N_train=64 → eval 64/1024)
 
-| Model | select | select_d | count@N64 | count@N256 | sum@N64 | sum@N256 | majority@N256 |
-|---|---|---|---|---|---|---|---|
-| tree_convex | 1.00 | 1.00 | 1.00 | **0.50** | 0.62 | 0.52 | 1.00 |
-| tree_concat (non-convex) | 0.25 | 0.24 | 0.25 | 0.24 | 0.54 | 0.42 | [PENDING] |
-| transformer | [PENDING] | | | | | | |
+| Model | select@64 | select@1024 | count@64 | count@1024 | majority@1024 |
+|---|---|---|---|---|---|
+| tree_convex (Form A) | 1.00 | **1.00** | 1.00 | **0.25** | 1.00 |
+| tree_concat (non-convex) | 0.25 | 0.25 | 0.25 | 0.25 | — |
+| transformer (mean-pool) | 1.00 | 0.50 | 1.00 | 0.25 | — |
 
 (chance = 0.25 for 4-class, 0.50 for majority)
 
-**Early read:** the convex tree handles *selection* (select, select_d, majority all
-perfect, even with signal-range distractors and at 4× train length), but *count* and
-*sum* collapse when N grows (1.00 → 0.50). `majority` survives because it is a
-function of the *mean* (N-invariant), while `count`/`sum` depend on N through the
-K/N weight — consistent with C3 (convex merge = mean/selection, not counting/summing).
-The non-convex `concat_mlp` merge fails at chance on *every* task, matching the
-paper's "Unbounded" collapse. Full results (2,000 steps, Transformer baseline) in
-`results/synthetic_stress.json`.
+### 2.2 Resolution of the five follow-up questions
+
+**Q1 — is the count collapse tree-specific? No.** All four Transformer readouts
+(mean / sum / CLS / attention) trained at fixed N=64 fail count@N256 at chance
+(0.25), and their *selection* degrades at N=1024 (0.42–0.73). The count collapse is a
+shared length-generalization failure, not specific to the tree. The tree's selection
+is actually *more* length-robust (1.00 at N=1024 vs 0.42–0.73 for the Transformers).
+
+**Q2 — does cycled-N training (paper-style) fix count? Partially, not fully.**
+Training the convex tree with N cycled {32,64,128,256}: count reaches 0.69–0.73
+in-range and ~0.50 out-of-range; `sum` is ~0.70 everywhere. The tree can partially
+encode the aggregate but never learns to count/sum reliably, even in-range.
+
+**Q3 — is the non-convex failure fundamental? Not clearly.** `concat_mlp` solves
+`select` perfectly (1.00) at lr = 3e-3, but stays at chance at 3e-4 and below. The
+failure is (at least partly) an optimization/learning-rate issue, not a hard
+representational limit — an important caveat to the paper's "Unbounded collapses".
+
+**Q4 — does the count collapse depend on the signal encoding? Yes, decisively.**
+When the K signals use *distinct* IDs, the convex tree counts at **0.99 @ N=256**
+(nearly perfect), while a sum-pool Transformer fails (0.25). The convex merge can
+represent *which token types are present* (the empirical distribution) but not the
+*multiplicity of a repeated type*, because the convex constraint normalizes a count
+into a proportion (K/N).
+
+**Q5 — mechanism (confusion matrix).** At N=256 the tree's count predictions collapse
+K=1,2,3 → all "1": it can tell *presence* (K=0 vs K>0) but not *amount*, because the
+K/N weight is too compressed. At N=64 the same model counts perfectly.
+
+### 2.3 Phase 0 conclusion (C3, refined)
+
+The convex merge is a **length-normalized distribution encoder**: it routes and
+selects token types robustly across lengths, but encodes *counts and sums only as
+proportions* (K/N), so it cannot compute multiplicities. This is consistent with the
+paper's Prop. 1 (root ∈ convex hull) and sharpens concern C3. The practical upshot
+for an LM: the tree can do "which facts are present" but struggles with "how many /
+how much" — a real limitation for in-context reasoning, though its length-robust
+selection is a genuine strength.
 
 ## 3. M2 — smoke LM
 
-[PENDING] `results/smoke_gt`, `results/smoke_b1`, `results/smoke_b2`.
+Trained on a FineWeb-Edu slice (7.8M train / 205k val tokens, GPT-2 BPE padded to
+50,304), ctx 256, AdamW lr 6e-4, ~4.9M tokens seen, fp32 on MPS. Seed 0.
+
+| Model | Params | Val loss | tok/s | wall |
+|---|---|---|---|---|
+| **GT** (tree-mixer, Form A, no expander) | 5.92M | **6.463** | 6.8k | 720s |
+| B1 (Transformer++, RoPE/SwiGLU/SDPA) | 5.12M | 6.470 | 6.6k | 745s |
+| B2 (sliding-window 128) | 5.12M | 6.464 | 6.3k | 774s |
+
+Uniform-baseline loss = ln(50304) ≈ 10.83.
+
+**Result:** the tree-mixer reaches the *same* val loss as Transformer++ and
+sliding-window at 5–6M params, with no NaNs and smooth loss decrease. Samples are
+word-structured but incoherent (expected at this scale). Caveats: GT has ~15% more
+params (the GPT-2 vocab table dominates), so the tie is slightly flattering; a
+param-matched, larger-scale comparison is deferred to Tier A/B (needs a GPU).
+
+This clears the M2 smoke criteria but is **not** a G1 decision (G1 needs Tier B).
 
 ## 4. What was NOT run
 

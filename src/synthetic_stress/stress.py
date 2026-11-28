@@ -160,11 +160,22 @@ class TreeClassifier(nn.Module):
 
 
 class TransformerClassifier(nn.Module):
-    def __init__(self, d_model, n_classes, n_heads=4, n_layers=2):
+    """Bidirectional encoder with a configurable readout pool.
+
+    pool: "mean" (normalized), "sum" (unnormalized), "cls" (learned [CLS] token),
+    "attn" (learned query, normalized attention over positions).
+    """
+
+    def __init__(self, d_model, n_classes, n_heads=4, n_layers=2, pool="mean"):
         super().__init__()
+        self.pool = pool
         self.emb = nn.Embedding(VOCAB, d_model)
         self.blocks = nn.ModuleList([_EncBlock(d_model, n_heads) for _ in range(n_layers)])
         self.norm = RMSNorm(d_model)
+        if pool == "cls":
+            self.cls = nn.Parameter(torch.zeros(d_model))
+        elif pool == "attn":
+            self.query = nn.Parameter(torch.zeros(d_model))
         self.readout = nn.Sequential(nn.Linear(d_model, 4 * d_model), nn.GELU(), nn.Linear(4 * d_model, n_classes))
         self.apply(self._init)
 
@@ -179,10 +190,26 @@ class TransformerClassifier(nn.Module):
 
     def forward(self, x):
         h = self.emb(x)
+        if self.pool == "cls":
+            cls = self.cls.view(1, 1, -1).expand(x.shape[0], 1, -1)
+            h = torch.cat([cls, h], dim=1)
         for blk in self.blocks:
             h = blk(h)
-        h = self.norm(h.mean(dim=1))
-        return self.readout(h)
+        h = self.norm(h)
+        if self.pool == "mean":
+            z = h.mean(dim=1)
+        elif self.pool == "sum":
+            z = h.sum(dim=1)
+        elif self.pool == "cls":
+            z = h[:, 0]
+        elif self.pool == "attn":
+            d = h.shape[-1]
+            a = (h @ self.query) / (d ** 0.5)
+            a = a.softmax(dim=1)
+            z = (a.unsqueeze(-1) * h).sum(dim=1)
+        else:
+            raise ValueError(self.pool)
+        return self.readout(z)
 
 
 class _EncBlock(nn.Module):

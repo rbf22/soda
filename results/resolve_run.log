@@ -1,0 +1,40 @@
+== 1. transformer readout variants ==
+  pool=mean  count  acc@256=0.251 acc@1024=0.249
+  pool=mean  select acc@256=1.000 acc@1024=0.498
+  pool=sum   count  acc@256=0.251 acc@1024=0.249
+  pool=sum   select acc@256=0.943 acc@1024=0.446
+  pool=cls   count  acc@256=0.251 acc@1024=0.249
+  pool=cls   select acc@256=1.000 acc@1024=0.727
+  pool=attn  count  acc@256=0.251 acc@1024=0.249
+  pool=attn  select acc@256=0.995 acc@1024=0.421
+== 2. cycled-N training (tree_convex) ==
+  count cycled-train acc@N64=0.685
+  count cycled-train acc@N128=0.732
+  count cycled-train acc@N256=0.499
+  count cycled-train acc@N512=0.496
+  sum   cycled-train acc@N64=0.695
+  sum   cycled-train acc@N128=0.697
+  sum   cycled-train acc@N256=0.700
+  sum   cycled-train acc@N512=0.696
+== 3. concat_mlp lr sweep on select ==
+  concat_mlp lr=3e-03 acc@N64=1.000
+  concat_mlp lr=1e-03 acc@N64=0.253
+  concat_mlp lr=3e-04 acc@N64=0.253
+  concat_mlp lr=1e-04 acc@N64=0.253
+  concat_mlp lr=3e-05 acc@N64=0.253
+== 4. count with distinct signal IDs ==
+  tree_convex      distinct-IDs count acc@N64=1.000 acc@N256=0.993
+  transformer_sum  distinct-IDs count acc@N64=1.000 acc@N256=0.251
+== 5. confusion matrix (tree_convex count) ==
+  count@N64 confusion (rows=true K, cols=pred):
+tensor([[6441.,    0.,    0.,    0.],
+        [   0., 6413.,    0.,    0.],
+        [   0.,    0., 6305.,    0.],
+        [   0.,    0.,    0., 6441.]])
+  count@N256 confusion:
+tensor([[6428.,    0.,    0.,    0.],
+        [   0., 6358.,    0.,    0.],
+        [   0., 6611.,    0.,    0.],
+        [   0., 6203.,    0.,    0.]])
+
+wrote results/resolve.json
