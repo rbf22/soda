@@ -9,3 +9,4 @@ step 400/1200 | loss 6.9007 val 6.7973 | 8614 tok/s | 190s
 step 500/1200 | loss 6.6718 val 6.6966 | 8353 tok/s | 245s
 step 600/1200 | loss 6.5176 val 6.6384 | 7718 tok/s | 318s
 step 700/1200 | loss 6.6398 val 6.6179 | 7259 tok/s | 395s
+step 800/1200 | loss 6.7059 val 6.5714 | 7127 tok/s | 460s
