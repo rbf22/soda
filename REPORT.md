@@ -1,8 +1,7 @@
 # SODA — GTFormer-style tree-mixer as an LLM attention replacement: report
 
-**Status: draft (all local MPS/CPU scope complete; efficiency B2/large-T legs still
-finishing).** Every number below comes from a logged run in `results/`; nothing is
-fabricated, and anything still running is marked `[IN PROGRESS]`.
+**Status: draft (all local MPS/CPU scope complete).** Every number below comes from
+a logged run in `results/`; nothing is fabricated.
 
 ## Summary
 
@@ -30,7 +29,7 @@ a GPU.
 | **G−1** synthetic stress (informational) | ✅ recorded | See §2. The tree handles selection length-robustly but cannot compute counts/sums (C3 confirmed). |
 | **G1** quality (before Tier C) | ⏸ deferred | Smoke: GT ties B1/B2 at 5–6M params (6.46 val loss). Real G1 needs Tier A/B on a GPU. |
 | **G2** recall | ⏸ not run | MQAR/passkey not yet run (small-scale version is the next planned experiment). |
-| **G3** efficiency | ✅ preliminary | Tree-mixer overtakes dense attention at T≈1k–2k (2.9× faster at T=2048); see §4. |
+| **G3** efficiency | ✅ preliminary | Tree overtakes dense attention at T≈1k–2k (2.9× at T=2048, ~45× at T=4096); fwd-only scaling slope 1.49 vs 2.32; only model not OOM at T=8192. See §4. |
 
 ## 1. M1 — causal per-token GTFormer (clean-room)
 
@@ -136,27 +135,40 @@ This clears the M2 smoke criteria but is **not** a G1 decision (G1 needs Tier B)
 Training throughput (fwd+bwd tok/s) vs T, d_model=128, n_layers=4, batch=2, fp32,
 MPS. Full data in `results/efficiency.json`.
 
-| T | GT tree-mixer | B1 Transformer++ |
+| T | GT tree-mixer | B1 Transformer++ | B2 sliding-window 128 |
+|---|---|---|---|
+| 128 | 2.9k | **6.9k** | **7.9k** |
+| 256 | 4.6k | **8.8k** | **9.0k** |
+| 512 | 5.8k | **8.3k** | 7.9k |
+| 1024 | 6.1k | 6.1k | 4.1k |
+| 2048 | **6.5k** | 2.3k | 3.3k |
+| 4096 | **3.3k** | 0.07k | 0.6k |
+| 8192 | **0.46k** | OOM | OOM |
+
+**Fitted fwd-only scaling (log ms/sequence vs log T):**
+| Model | slope | interpretation |
 |---|---|---|
-| 128 | 2.9k | **6.9k** |
-| 256 | 4.6k | **8.8k** |
-| 512 | 5.8k | **8.3k** |
-| 1024 | 6.1k | 6.1k |
-| 2048 | **6.5k** | 2.3k |
-| 4096 | 3.3k | [IN PROGRESS] |
-| 8192 | 0.46k | [IN PROGRESS] |
+| GT tree-mixer | **1.49** | sub-quadratic, ≈ O(T·log T) |
+| B1 Transformer++ | 2.32 | ≈ O(T²) |
+| B2 sliding-window | 2.05 | ≈ O(T²) — *artifact*, see below |
 
-**Finding:** the Transformer wins at short context (attention is hardware-optimized),
-but the tree pulls ahead around **T ≈ 1024–2048** — at T=2048 it is ~2.9× faster —
-consistent with O(T·log T) vs O(T²). The tree's *forward* throughput keeps rising to
-T=4096 (15.5k tok/s) while its fwd+bwd drops (backward is memory/bandwidth-bound on
-MPS), and both models collapse at T=8192 — a 24 GB shared-memory artifact, not an
-algorithmic result. Decode-state sizing (tree O(log T) without expander vs O(T) KV
-cache) is noted in the spec's §7.4/§7.5 but not benchmarked here.
+**Findings:**
 
-Caveats: single batch size, fp32, MPS (not A100), no `torch.compile`; the crossover
-T will shift on real GPUs. A rigorous G3 needs the §7.4 harness at d_model=768 and
-T up to 128k on CUDA.
+1. **Crossover at T ≈ 1024–2048.** The Transformer wins at short context (attention
+   is hardware-optimized), but the tree overtakes it at T≈1024 and is ~2.9× faster at
+   T=2048, ~45× at T=4096.
+2. **The tree is the only model that survives T=8192.** B1 and B2 OOM at T=8192 (the
+   O(T²) attention scores + masks), while the tree still runs (0.46k tok/s, memory-bound
+   on 24 GB shared MPS memory — a hardware artifact, not an algorithmic limit).
+3. **B2's quadratic slope is an implementation artifact.** My sliding-window uses a
+   full `[T,T]` additive mask, so SDPA still computes all T² scores (masking doesn't
+   reduce compute). A proper block-sparse window (FlashAttention-style) would be
+   ~O(T·W) and should beat the tree at all T — so do **not** read B2 as a fair
+   "local attention is quadratic" result.
+
+Caveats: single batch size, fp32, MPS (not A100), no `torch.compile`; the crossover T
+will shift right on CUDA with FlashAttention. A rigorous G3 needs the §7.4 harness at
+d_model=768 and T up to 128k on CUDA.
 
 ## 5. What was NOT run
 

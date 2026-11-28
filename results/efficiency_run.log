@@ -12,3 +12,20 @@
   T=  512 | fwd+bwd 8278.0 tok/s | fwd 22054.0 tok/s
   T= 1024 | fwd+bwd 6050.0 tok/s | fwd 7739.0 tok/s
   T= 2048 | fwd+bwd 2285.0 tok/s | fwd 4250.0 tok/s
+  T= 4096 | fwd+bwd 73.0 tok/s | fwd 141.0 tok/s
+  T= 8192 | fwd+bwd OOM tok/s | fwd OOM tok/s
+=== b2 (d_model=128, n_layers=4) ===
+  T=  128 | fwd+bwd 7932.0 tok/s | fwd 27598.0 tok/s
+  T=  256 | fwd+bwd 8974.0 tok/s | fwd 28493.0 tok/s
+  T=  512 | fwd+bwd 7939.0 tok/s | fwd 20570.0 tok/s
+  T= 1024 | fwd+bwd 4065.0 tok/s | fwd 8083.0 tok/s
+  T= 2048 | fwd+bwd 3329.0 tok/s | fwd 6447.0 tok/s
+  T= 4096 | fwd+bwd 596.0 tok/s | fwd 503.0 tok/s
+  T= 8192 | fwd+bwd OOM tok/s | fwd OOM tok/s
+
+=== scaling (fwd-only, ms/sequence vs T) ===
+  gt: fitted slope (log ms vs log T) = 1.49
+  b1: fitted slope (log ms vs log T) = 2.32
+  b2: fitted slope (log ms vs log T) = 2.05
+
+wrote results/efficiency.json
