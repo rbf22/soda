@@ -16,7 +16,8 @@ Every recommendation is classified: **implement now**, **defer (reason)**, or
 - **Seeded ablation:** d_model=64/2L/cycled is not sufficient (0.716 @ N32,
   0.268/0.302 @ N128/256). At **d_model=128/2L**, fixed-N learns 1.00 @ N32 but
   collapses at N128/256, while **cycled-N gives 1.000/1.000/1.000**. Width + curriculum
-  matter; extra depth is not required. Remaining d=128/4L and d=256 rows are finishing.
+  matter; extra depth is not required. **d_model=256 rows dropped at user request to
+  save time**; the 64/128 grid is saved in `results/counting_ablation.json`.
 
 ## 1. G0 / precision / long decode
 

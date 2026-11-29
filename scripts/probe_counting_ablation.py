@@ -34,12 +34,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--steps", type=int, default=800)
     ap.add_argument("--batch", type=int, default=64)
+    ap.add_argument("--d_models", default="64,128", help="comma-separated widths (256 dropped for time)")
     ap.add_argument("--device", default=None)
     args = ap.parse_args()
     device = args.device or ("mps" if torch.backends.mps.is_available() else "cpu")
+    d_models = tuple(int(x) for x in args.d_models.split(","))
 
     results = []
-    for d in (64, 128, 256):
+    for d in d_models:
         for layers in (2, 4):
             for curriculum in ("fixed", "cycled"):
                 torch.manual_seed(0)

@@ -13,8 +13,12 @@ for seed in 0 1 2; do
 done
 
 python3 - <<'PY'
-import json, glob, statistics, os
+import json, glob, statistics
+summary = {}
 for model in ("gt", "b1", "b2"):
     vals = [json.load(open(p))["best_val_loss"] for p in sorted(glob.glob(f"results/seeds/{model}_s*/summary.json"))]
-    print(f"{model}: mean={statistics.mean(vals):.4f} std={statistics.stdev(vals):.4f} n={len(vals)} vals={vals}")
+    mean, std = statistics.mean(vals), statistics.stdev(vals)
+    summary[model] = {"mean": mean, "std": std, "n": len(vals), "values": vals}
+    print(f"{model}: mean={mean:.4f} std={std:.4f} n={len(vals)} vals={vals}")
+json.dump(summary, open("results/seed_sweep_summary.json", "w"), indent=2)
 PY

@@ -1,0 +1,66 @@
+[
+  {
+    "d_model": 64,
+    "n_layers": 2,
+    "curriculum": "fixed",
+    "acc@N32": 0.262,
+    "acc@N128": 0.247,
+    "acc@N256": 0.247
+  },
+  {
+    "d_model": 64,
+    "n_layers": 2,
+    "curriculum": "cycled",
+    "acc@N32": 0.716,
+    "acc@N128": 0.268,
+    "acc@N256": 0.302
+  },
+  {
+    "d_model": 64,
+    "n_layers": 4,
+    "curriculum": "fixed",
+    "acc@N32": 0.249,
+    "acc@N128": 0.242,
+    "acc@N256": 0.246
+  },
+  {
+    "d_model": 64,
+    "n_layers": 4,
+    "curriculum": "cycled",
+    "acc@N32": 0.272,
+    "acc@N128": 0.256,
+    "acc@N256": 0.252
+  },
+  {
+    "d_model": 128,
+    "n_layers": 2,
+    "curriculum": "fixed",
+    "acc@N32": 1.0,
+    "acc@N128": 0.251,
+    "acc@N256": 0.255
+  },
+  {
+    "d_model": 128,
+    "n_layers": 2,
+    "curriculum": "cycled",
+    "acc@N32": 1.0,
+    "acc@N128": 1.0,
+    "acc@N256": 1.0
+  },
+  {
+    "d_model": 128,
+    "n_layers": 4,
+    "curriculum": "fixed",
+    "acc@N32": 1.0,
+    "acc@N128": 0.255,
+    "acc@N256": 0.252
+  },
+  {
+    "d_model": 128,
+    "n_layers": 4,
+    "curriculum": "cycled",
+    "acc@N32": 1.0,
+    "acc@N128": 0.999,
+    "acc@N256": 0.975
+  }
+]
