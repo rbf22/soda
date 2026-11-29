@@ -103,6 +103,7 @@ def main():
     ctx = max(eval_Ls)
     results = []
     for gate_form in ("A", "sum", "tanh"):
+        torch.manual_seed(0)
         model = build("gt", gate_form, args.d_model, args.n_layers, ctx).to(device)
         n_params = sum(p.numel() for p in model.parameters())
         model, diag = train_lm(model, args.batch, Ls, args.steps, args.lr, 0, device)

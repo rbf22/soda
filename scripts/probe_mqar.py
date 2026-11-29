@@ -68,6 +68,7 @@ def main():
     L_train, L_eval = 2 * 8 + 2, 2 * 32 + 2
     results = []
     for kind in ("A", "sum", "tanh", "transformer"):
+        torch.manual_seed(0)
         model = build(kind, args.d_model, args.n_layers, L_eval).to(device)
         train(model, task_fn, L_train, args.steps, args.batch, 3e-4, device)
         row = {"model": kind,

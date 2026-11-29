@@ -13,9 +13,11 @@ Every recommendation is classified: **implement now**, **defer (reason)**, or
 - `train.py --resume` now restores model, optimizer, step, and RNG state.
 - `bench_efficiency.py` now reports repeats (mean±std), peak memory, and slope SE.
 - `scripts/limetree_ppl_conversion.py` makes the token→word PPL conversion checkable.
-- **Early ablation result:** at d_model=64 / n_layers=2, `sum` counts **1.00** at
-  N=32/128/256 with **cycled-N** training, vs chance with fixed-N. Curriculum —
-  not scale — is the lever (the earlier scale result was confounded).
+- **Early ablation result (under seeded re-validation):** an unseeded run suggested
+  cycled-N alone at d_model=64/2L gives 1.00 counting. A rerun differed, exposing missing
+  `torch.manual_seed` in the probe scripts. All probe scripts now seed each model
+  deterministically; the ablation is being rerun before the report treats the result
+  as final.
 
 ## 1. G0 / precision / long decode
 

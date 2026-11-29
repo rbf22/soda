@@ -42,6 +42,7 @@ def main():
     for d in (64, 128, 256):
         for layers in (2, 4):
             for curriculum in ("fixed", "cycled"):
+                torch.manual_seed(0)
                 cfg = GTCausalConfig(vocab_size=22, d_model=d, n_layers=layers, gate_form="sum",
                                      swiglu_mlp=True, merge_mlp=False, max_train_len=258)
                 model = GTCausalLM(cfg).to(device)

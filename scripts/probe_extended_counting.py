@@ -4,6 +4,8 @@ import json
 import os
 import sys
 
+import torch
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from synthetic_stress.merge_comparison import MergeClassifier, acc, train  # noqa: E402
@@ -15,6 +17,7 @@ def main():
     results = []
     for merge in ("convex", "sum_merge"):
         for task in ("count_multitype", "sum_varied"):
+            torch.manual_seed(0)
             task_fn, n_classes = TASKS[task]
             model = MergeClassifier(d, n_classes, merge)
             train(model, task_fn, steps, batch, 0, Ns=[16, 32, 64, 128, 256])
