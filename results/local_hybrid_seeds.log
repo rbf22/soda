@@ -1,3 +1,24 @@
 device=mps dtype=float32 model=gt
 params=5,994,528
 train_tokens=7,800,254 val_tokens=205,049
+step 100/600 | loss 7.6600 val 7.6572 | 5382 tok/s | 76s
+step 200/600 | loss 7.3186 val 7.2156 | 5469 tok/s | 150s
+step 300/600 | loss 6.8572 val 6.9465 | 5483 tok/s | 224s
+step 400/600 | loss 6.7964 val 6.8552 | 5481 tok/s | 299s
+step 500/600 | loss 6.8975 val 6.8105 | 5467 tok/s | 375s
+step 600/600 | loss 6.6281 val 6.7830 | 5439 tok/s | 452s
+done. best_val_loss=6.7830
+device=mps dtype=float32 model=gt
+params=5,994,528
+train_tokens=7,800,254 val_tokens=205,049
+step 100/600 | loss 7.6525 val 7.6494 | 5547 tok/s | 74s
+step 200/600 | loss 7.3108 val 7.2049 | 5448 tok/s | 150s
+step 300/600 | loss 6.8472 val 6.9365 | 5456 tok/s | 225s
+step 400/600 | loss 6.7837 val 6.8424 | 5441 tok/s | 301s
+step 500/600 | loss 6.8894 val 6.7979 | 5409 tok/s | 379s
+step 600/600 | loss 6.6196 val 6.7719 | 5397 tok/s | 455s
+done. best_val_loss=6.7719
+device=mps dtype=float32 model=gt
+params=5,994,528
+train_tokens=7,800,254 val_tokens=205,049
+step 100/600 | loss 7.6163 val 7.6305 | 5317 tok/s | 77s

@@ -4,3 +4,6 @@
 {'task': 'count_multitype', 'seed': 0, 'acc@N64': 0.813, 'acc@N256': 0.617, 'acc@N1024': 0.462}
 {'task': 'count_multitype', 'seed': 1, 'acc@N64': 0.764, 'acc@N256': 0.611, 'acc@N1024': 0.327}
 {'task': 'count_multitype', 'seed': 2, 'acc@N64': 0.554, 'acc@N256': 0.46, 'acc@N1024': 0.303}
+{'task': 'select', 'seed': 0, 'acc@N1024': 1.0, 'acc@N2048': 0.999, 'acc@N4096': 0.742, 'acc@N8192': 0.755}
+{'task': 'select', 'seed': 1, 'acc@N1024': 1.0, 'acc@N2048': 1.0, 'acc@N4096': 1.0, 'acc@N8192': 1.0}
+{'task': 'select', 'seed': 2, 'acc@N1024': 1.0, 'acc@N2048': 1.0, 'acc@N4096': 1.0, 'acc@N8192': 1.0}

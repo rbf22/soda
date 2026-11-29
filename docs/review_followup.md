@@ -53,6 +53,9 @@ Every recommendation is classified: **implement now**, **defer (reason)**, or
   in `probe_recall_count.py` (1.00 at train length).
 - **Normalized sum variants added:** fixed 1/√2 scaling and RMSNorm-after-sum, to test
   whether normalization restores long-range routing before ruling sum out.
+- **#1 size-aware convex (3 seeds):** selection preserved (2/3 seeds 1.00 through 8k;
+  third 0.74–0.76), multi-type counting improves over plain convex, but single-type
+  counting still collapses at N1024 (0.24/0.49/0.25). Cheap add-on, not a full fix.
 - **Multi-seed round 2 running:** counting key configs (3 seeds), extended counting
   (3 seeds), selection to 8k (3 seeds, including normalized sums), and one d=256/4L
   cycled counting point. Easier MQAR (4 pairs, higher LR, longer) queued.

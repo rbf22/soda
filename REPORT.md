@@ -198,9 +198,9 @@ was confounded. Both are now addressed:
   6.743 (convex+local64) / 6.739 (sum+local64)** at +74k params. Single-seed, but this is
   the first architecture change that improves LM quality rather than just validation.
 - **Architecture pivot — #1 size-aware convex is partial:** giving the readout `log(N)`
-  improves multi-type counting over plain convex (~0.71/0.56/0.36 vs ~0.44/0.33/0.25)
-  but does not match `sum` (0.999/0.972/0.715); single-type counting still collapses at
-  long N. Selection rows are finishing.
+  preserves selection (2/3 seeds at 1.00 through 8k; third at 0.74–0.76) and improves
+  multi-type counting over plain convex, but does not match `sum`; single-type counting
+  still collapses at long N (0.24/0.49/0.25 at N1024). A cheap add-on, not a full fix.
 
 Full triage (implemented / deferred / discarded) is in `docs/review_followup.md`.
 
