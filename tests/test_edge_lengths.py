@@ -5,6 +5,7 @@ import torch
 from gtcausal import GTCausalLM
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("T", [1, 2, 3, 7, 8, 9, 15, 16, 17, 31, 32, 33, 63, 64, 65,
                                127, 128, 129, 255, 256, 257, 1000, 2048, 4096])
 def test_edge_lengths(merge_config, T):

@@ -1,0 +1,1 @@
+{'d_model': 128, 'n_layers': 2, 'curriculum': 'fixed', 'seed': 0, 'acc@N32': 1.0, 'acc@N128': 0.2509375, 'acc@N256': 0.2546875}

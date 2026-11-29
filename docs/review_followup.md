@@ -29,7 +29,7 @@ Every recommendation is classified: **implement now**, **defer (reason)**, or
   long-range selection; convex wins routing.** The 1B design now calls for a merge
   comparison / hybrid, not an unconditional sum default.
 - **Three-seed smoke (600 steps):** GT 6.774±0.048, B1 6.818±0.010, B2 6.813±0.010.
-  GT is slightly better on average but more variable — competitive, not a decisive win.
+  The mean gap is smaller than GT's std: **tie / no evidence of a quality difference**.
 - **MQAR (d=96/3L/2000):** convex 0.089/0.071, sum 0.180/0.094, tanh 0.244/0.130,
   Transformer 0.070/0.064 (8/32 pairs; chance 0.0625). **Inconclusive** — the
   Transformer fails the ceiling check, so the task/readout setup is not valid yet.
@@ -37,6 +37,25 @@ Every recommendation is classified: **implement now**, **defer (reason)**, or
   **0.925±0.026** vs B1 **1.617±0.109**; ~2.9× faster at T=2048, ~13× at T=4096;
   peak memory at 4096 **16.5GB vs 26.0GB**. B2's naive full mask is an unfair local
   baseline (artifact noted).
+
+## Round 2 (second review)
+
+- **Perplexity claim corrected:** 3-seed GT 6.774±0.048 vs B1 6.818±0.010 is a **tie /
+  no evidence of difference**, not "slightly ahead"; the 0.044 gap is smaller than GT's
+  std. The old 1200-step single-seed numbers are removed from the primary report.
+- **Efficiency corrected:** full-range 0.925 slope is fixed-overhead dominated; over
+  T≥1024, GT **1.021±0.039** vs B1 **1.729±0.346** (B2 2.042±0.368). The old 1.49 / ~45×
+  figures are explicitly superseded. B1 is MPS SDPA, not FlashAttention; batch=2.
+- **Fenwick test extended to 2^16**; slow-test marker added; CI now has a Python
+  3.10/3.11/3.12 fast matrix plus a separate slow job.
+- **Trivial control added:** balanced count tasks have chance-level majority baselines;
+  varied-sum has a 0.35 majority floor. Transformer-pass counting control already exists
+  in `probe_recall_count.py` (1.00 at train length).
+- **Normalized sum variants added:** fixed 1/√2 scaling and RMSNorm-after-sum, to test
+  whether normalization restores long-range routing before ruling sum out.
+- **Multi-seed round 2 running:** counting key configs (3 seeds), extended counting
+  (3 seeds), selection to 8k (3 seeds, including normalized sums), and one d=256/4L
+  cycled counting point. Easier MQAR (4 pairs, higher LR, longer) queued.
 
 ## 1. G0 / precision / long decode
 

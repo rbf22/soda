@@ -58,8 +58,10 @@ varied-range summation.
 | **sum, cycled-N** | **1.00** | **1.00** | **1.00** |
 
 The factor ablation matters: at d_model=64, cycled-N is insufficient (0.72 at N32,
-~0.28 at N128/256). At d_model=128, **width + curriculum** suffice; extra depth does
-not. Fixed-N lets every model learn the K/N shortcut.
+~0.28 at N128/256). At d_model=128, **width + curriculum** suffice and 2 layers are
+enough in this probe; 4 layers did not improve the result. A d=256/4L point under the
+same seeded protocol is pending. Fixed-N lets every model learn the K/N shortcut.
+**Replication note:** these are seed-0 runs; multi-seed replication is in progress.
 
 **Multi-type counting (sum vs convex, N=64/256/1024):**
 
@@ -94,7 +96,8 @@ The unbounded additive aggregate is exactly what hurts routing at long N.
   beats sum (0.40/0.38/0.36). The defensible claim is *counting*, not all aggregation.
 - **Not a demonstrated long-context LM advantage.** At ctx=512, GT's loss-by-position is
   flat, but the local-only window-128 control is equally flat and slightly better at
-  long positions. Length-robust is not yet "uses long context."
+  long positions. At loss ~6.8 this probe lacks sensitivity; it cannot discriminate
+  until the model is better trained or a synthetic long-range task is used.
 - **Not SOTA perplexity.** The small-scale LM ties Transformer++ in a single-seed smoke;
   a multi-seed sweep is in progress, and a real quality claim needs the GPU run.
 

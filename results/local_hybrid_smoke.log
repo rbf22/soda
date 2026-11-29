@@ -1,0 +1,3 @@
+device=mps dtype=float32 model=gt
+params=5,994,528
+train_tokens=7,800,254 val_tokens=205,049

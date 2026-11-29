@@ -129,6 +129,31 @@ class MergeSum(nn.Module):
         return a + g * b
 
 
+class MergeSumScaled(nn.Module):
+    """Additive merge with fixed per-level 1/sqrt(2) scaling (bounds average norm growth)."""
+
+    def __init__(self, d: int):
+        super().__init__()
+        self.gate = nn.Linear(2 * d, d)
+
+    def forward(self, level: int, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+        g = torch.sigmoid(self.gate(torch.cat([a, b], dim=-1)))
+        return (a + g * b) / math.sqrt(2.0)
+
+
+class MergeSumRMSNorm(nn.Module):
+    """Additive merge followed by RMSNorm: retains sum direction, bounds magnitude."""
+
+    def __init__(self, d: int):
+        super().__init__()
+        self.gate = nn.Linear(2 * d, d)
+        self.norm = RMSNorm(d)
+
+    def forward(self, level: int, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+        g = torch.sigmoid(self.gate(torch.cat([a, b], dim=-1)))
+        return self.norm(a + g * b)
+
+
 class MergeTanhResidual(nn.Module):
     """LimeTree Eq. 24: h_out = RMSNorm(h_merged + tanh(beta)*MLP(h_merged)), beta init 0.15."""
 
@@ -159,6 +184,10 @@ def make_merge(config) -> nn.Module:
         return MergeConcatMLP(d, mlp_ratio=config.merge_mlp_ratio)
     if config.gate_form == "sum":
         return MergeSum(d)
+    if config.gate_form == "sum_scaled":
+        return MergeSumScaled(d)
+    if config.gate_form == "sum_rmsnorm":
+        return MergeSumRMSNorm(d)
     if config.gate_form == "tanh":
         return MergeTanhResidual(d)
     raise ValueError(f"unknown gate_form: {config.gate_form}")

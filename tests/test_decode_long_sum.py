@@ -1,9 +1,11 @@
 """Long-T decode equivalence for the additive merge, with error-growth check."""
+import pytest
 import torch
 
 from gtcausal import GTCausalConfig, GTCausalLM, decode_logits
 
 
+@pytest.mark.slow
 def test_sum_decode_long_and_no_drift():
     cfg = GTCausalConfig(vocab_size=64, d_model=16, n_layers=1, gate_form="sum", max_train_len=256)
     model = GTCausalLM(cfg).eval()

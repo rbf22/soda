@@ -11,6 +11,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from .config import GTCausalConfig
+from .local_attention import LocalAttention
 from .tree import (
     Expander,
     LeafShift,
@@ -47,6 +48,12 @@ class TreeMixerLayer(nn.Module):
         self.tok_out = TokenOutput(d, config.gate_mlp_hidden)
         self.norm2 = RMSNorm(d, eps=config.norm_eps)
         self.swiglu = SwiGLU(d, config.mlp_ratio) if config.swiglu_mlp else None
+        self.norm_local = RMSNorm(d, eps=config.norm_eps) if config.local_attn_block > 0 else None
+        self.local_attn = (
+            LocalAttention(d, config.local_attn_heads, config.local_attn_block)
+            if config.local_attn_block > 0
+            else None
+        )
 
     def _merge(self, level: int, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
         if self.config.share_across_levels:
@@ -83,6 +90,8 @@ class TreeMixerLayer(nn.Module):
         tree_out = self.tok_out(u, P)
         x = x + tree_out
 
+        if self.local_attn is not None:
+            x = x + self.local_attn(self.norm_local(x))
         if self.swiglu is not None:
             x = x + self.swiglu(self.norm2(x))
 

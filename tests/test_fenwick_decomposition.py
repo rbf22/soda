@@ -6,7 +6,7 @@ from gtcausal import fenwick_blocks, prefix_blocks_for_leaf
 
 
 def test_fenwick_tiles_exactly():
-    for t in range(0, 4096):
+    for t in range(0, 1 << 16):
         blocks = fenwick_blocks(t)
         levels = [k for k, _ in blocks]
         # oldest/largest first => levels strictly decreasing

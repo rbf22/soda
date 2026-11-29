@@ -45,10 +45,10 @@ Three-seed smoke comparison (600 steps, ~2.46M tokens/run, ctx 256, fp32/MPS):
 | B1 Transformer++ (RoPE/SwiGLU/SDPA) | 5.12M | 6.818 | 0.010 |
 | B2 sliding-window 128 | 5.12M | 6.813 | 0.010 |
 
-The original single-seed 1200-step run gave 6.463/6.470/6.464 (same ordering). Across
-seeds, GT is **slightly better on average but more variable** — competitive, not a
-decisive quality win. GT carries ~15% more params because the GPT-2 vocab table dominates
-at this size.
+Across 3 seeds at a fixed 600-step budget, GT and the baselines are **statistically
+tied**: the 0.044 mean gap is smaller than GT's own std (0.048), and GT's higher
+variance is driven by one better seed (6.719), not divergence. We make **no quality-edge
+claim**. GT carries ~15% more params because the GPT-2 vocab table dominates at this size.
 
 ### 1.3 It scales better with context
 
@@ -60,11 +60,17 @@ Repeated benchmark (3 repeats, d_model=128, n_layers=4, batch=2, MPS):
 | 2048 | **9,223 ± 50** | 3,211 ± 309 | 4,254 ± 655 |
 | 4096 | **8,380 ± 35** | 655 ± 181 | 1,604 ± 185 |
 
-Fwd-only log-log scaling: **GT = 0.925 ± 0.026** (near-linear) vs **B1 = 1.617 ± 0.109**.
-Peak memory at T=4096: **GT 16.5GB vs B1 26.0GB**. The tree is ~2.9× faster at
-T=2048 and ~13× at T=4096. B2's naive full `[T,T]` mask makes it an unfair
-local-attention baseline (its flat ~24GB memory is an implementation artifact).
-Caveat: MPS, not CUDA/FlashAttention — the crossover will shift on real GPUs.
+Fwd-only log-log scaling over T=128–4096: **GT = 0.925 ± 0.026** vs **B1 = 1.617 ± 0.109**.
+The sub-1 GT slope is a **finite-range effective slope**: fixed overhead dominates at
+small T. Refitting only over **T≥1024** gives **GT = 1.021 ± 0.039** vs
+**B1 = 1.729 ± 0.346** (B2 = 2.042 ± 0.368) — near-linear for the tree, clearly
+super-linear for attention in this range. The earlier single-run 1.49 slope and ~45×
+figure were not repeatable under the repeated protocol and are superseded. Peak memory
+at T=4096: **GT 16.5GB vs B1 26.0GB**; throughput is ~2.9× at T=2048 and ~13× at
+T=4096. B1 calls PyTorch SDPA on MPS (batch=2), which is **not guaranteed to be
+FlashAttention-class** and may materialize the T×T matrix; its ~15–26GB memory is
+consistent with that. On CUDA with FlashAttention the crossover would move to larger T.
+B2's naive full `[T,T]` mask is an unfair local baseline.
 
 ### 1.4 …but we found a flaw the paper missed
 
@@ -74,8 +80,9 @@ of the leaves — and frames this *purely as a virtue* (norm stability). We aske
 costs. The answer:
 
 > **A convex merge is a *selection* primitive, not a *computation* primitive.** It
-> routes and selects token types length-robustly (select = 1.00 even at 16× train
-> length), but encodes counts/sums only as *proportions* (K/N), so it **cannot count**.
+> routes and selects token types more robustly than additive merges (convex selection
+> stays ~0.75 at 4k–8k, though it drops from 1.00 at 1k), but encodes counts/sums only
+> as *proportions* (K/N), so it **cannot count**.
 
 This is **novel**: neither GTFormer (arXiv:2610.37524) nor its LM follow-up LimeTree
 (arXiv:2611.30934) ever tests cardinality — all eight GTFormer tasks and LimeTree's KV
@@ -126,8 +133,8 @@ classifier first (clean isolation), then in the actual LM:
    at **d_model=64 / 2L**, cycled-N reaches only 0.72 at N32 and ~0.27–0.30 at N128/256;
    at **d_model=128 / 2L**, fixed-N learns 1.00 at N32 but collapses to chance at
    N128/256, while **cycled-N gives 1.000/1.000/1.000**. So curriculum is necessary,
-   width matters, and **extra depth is not required** — the original 256/4L setup was
-   overkill.
+   width matters, and **2 layers suffice in this probe**; 4 layers did not improve the
+   d=128 result. A d=256/4L point under the same seeded protocol is still pending.
 
 3. **Cycled-N training is a necessary lever for length generalization**, independent of
    the merge: every merge fails to generalize counting under fixed-N training.
@@ -179,8 +186,9 @@ was confounded. Both are now addressed:
 - **Loss-by-position (ctx=512, 2× train):** GT is flat across position buckets
   (6.52/6.49/6.48/6.52), but the **local-only window-128 control is equally flat**
   (6.48/6.51/6.47/6.46) and slightly better at the longest bucket. At smoke scale there
-  is **no evidence of a long-range advantage** — length-robust does not yet mean
-  "uses long context."
+  is **no evidence of a long-range advantage** — and at loss ~6.8 this probe **lacks
+  sensitivity**: it cannot discriminate until the model is better trained or a synthetic
+  long-range task is used.
 - **Selection at 2k–8k (seeded):** the additive merge's unboundedness costs routing.
   Convex stays at 0.74–0.76 at N=2048–8192; `sum` falls 0.85→0.51→0.32→0.26;
   tanh is intermediate (0.58/0.51/0.51). **Sum wins counting; convex wins long-range

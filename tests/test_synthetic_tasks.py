@@ -58,3 +58,15 @@ def test_train_eval_no_exact_overlap():
     train_set = {tuple(row) for row in train.tolist()}
     ev_set = {tuple(row) for row in ev.tolist()}
     assert len(train_set & ev_set) == 0
+
+
+def test_trivial_majority_baseline():
+    """Known floor: balanced count tasks are at chance; varied-sum has a 0.35 majority floor."""
+    for task_fn, n_classes in ((task_count, 4), (task_count_multitype, 16)):
+        _, y = task_fn(4096, 64, 0)
+        counts = torch.bincount(y, minlength=n_classes)
+        majority_acc = counts.max().item() / y.numel()
+        assert abs(majority_acc - 1.0 / n_classes) < 0.02, (task_fn.__name__, majority_acc)
+    _, y = task_sum_varied(4096, 64, 0)
+    majority_acc = torch.bincount(y, minlength=8).max().item() / y.numel()
+    assert 0.30 < majority_acc < 0.40  # class 0 is overrepresented, but still a weak floor

@@ -33,12 +33,14 @@ class GTCausalConfig:
 
     # --- LM extension toggles ---
     swiglu_mlp: bool = True              # token-wise SwiGLU between layers (spec 4.3)
+    local_attn_block: int = 0             # 0 = off; >0 = block-causal local attention branch
+    local_attn_heads: int = 4
 
     # --- norm ---
     norm_eps: float = 1e-5
 
     def __post_init__(self):
-        if self.gate_form not in ("A", "B", "concat_mlp", "sum", "tanh"):
+        if self.gate_form not in ("A", "B", "concat_mlp", "sum", "sum_scaled", "sum_rmsnorm", "tanh"):
             raise ValueError(f"unknown gate_form: {self.gate_form}")
         if self.expander_mode not in ("hash_back", "pow2_skip"):
             raise ValueError(f"unknown expander_mode: {self.expander_mode}")

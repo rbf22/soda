@@ -1,0 +1,2 @@
+{'task': 'count', 'seed': 0, 'acc@N64': 0.791, 'acc@N256': 0.499, 'acc@N1024': 0.24}
+{'task': 'count', 'seed': 1, 'acc@N64': 0.756, 'acc@N256': 0.499, 'acc@N1024': 0.49}

@@ -1,12 +1,14 @@
 """Activation-norm sanity for sum/tanh: finite and controlled as N/depth grow."""
 import math
 
+import pytest
 import torch
 
 from gtcausal import GTCausalConfig, GTCausalLM
 from gtcausal.tree import MergeA, MergeSum, MergeTanhResidual, bottom_up
 
 
+@pytest.mark.slow
 def test_tree_root_norm_vs_length():
     for merge in (MergeA(32), MergeSum(32), MergeTanhResidual(32)):
         for N in (128, 512, 2048, 4096):
@@ -19,6 +21,7 @@ def test_tree_root_norm_vs_length():
             assert root.norm().item() < bound, (type(merge).__name__, N, root.norm().item())
 
 
+@pytest.mark.slow
 def test_deep_model_layer_norms():
     for gate in ("sum", "tanh"):
         cfg = GTCausalConfig(vocab_size=128, d_model=64, n_layers=24, gate_form=gate, max_train_len=512)

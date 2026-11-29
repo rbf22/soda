@@ -20,3 +20,6 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "slow: long-running correctness tests (decode to 2048, deep activation norms, edge lengths)",
+]
