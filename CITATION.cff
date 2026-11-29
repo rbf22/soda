@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use SODA, please cite this repository."
+title: "SODA: A causal tree-mixer as an attention replacement"
+authors:
+  - family-names: "Fenwick"
+    given-names: "R. Bryn"
+type: software
+url: "https://github.com/rbf22/soda"
+repository-code: "https://github.com/rbf22/soda"
+license: MIT
+year: 2026

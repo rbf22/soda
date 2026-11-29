@@ -13,6 +13,8 @@ Every recommendation is classified: **implement now**, **defer (reason)**, or
 - `train.py --resume` now restores model, optimizer, step, and RNG state.
 - `bench_efficiency.py` now reports repeats (mean±std), peak memory, and slope SE.
 - `scripts/limetree_ppl_conversion.py` makes the token→word PPL conversion checkable.
+- **GitHub Actions CI is green** (CPU test suite on push/PR); it caught and fixed a
+  missing `numpy` dependency.
 - **Seeded ablation:** d_model=64/2L/cycled is not sufficient (0.716 @ N32,
   0.268/0.302 @ N128/256). At **d_model=128/2L**, fixed-N learns 1.00 @ N32 but
   collapses at N128/256, while **cycled-N gives 1.000/1.000/1.000**. Width + curriculum
