@@ -198,11 +198,11 @@ was confounded. Both are now addressed:
   **6.761±0.019**. Local64 lowers variance, but the mean improvement is within seed
   noise; the seed-0 "win" did not replicate. It may still help exact local recall,
   but no LM-quality edge is established.
-- **Architecture pivot — #3 normalized sum is a mid-range improvement:** 3-seed selection
-  means at N=1024/2048/4096/8192 are raw sum 0.67/0.51/0.42/0.36, 1/√2-scaled
-  0.34/0.25/0.25/0.24, and **RMSNorm-sum 0.995/0.905/0.573/0.34**. RMSNorm clearly helps
-  at 1k–4k, but not at 8k; fixed scaling hurts. The counting counterpart is running to
-  check whether normalization destroys the count signal.
+- **Architecture pivot — #3 RMSNorm-sum is the best balanced merge so far:** 3-seed
+  selection means at N=1024/2048/4096/8192 are raw sum 0.67/0.51/0.42/0.36, 1/√2-scaled
+  0.34/0.25/0.25/0.24, and **RMSNorm-sum 0.995/0.905/0.573/0.34**. Crucially, RMSNorm
+  **retains counting** (0.940 @ N1024 vs raw sum 0.932). It improves mid-range routing
+  without sacrificing the count signal; 8k selection remains the open weakness.
 - **Architecture pivot — #2 PNA channel mix implemented:** convex + additive + max
   channel groups in one node, with independent gates. Multi-seed counting/selection
   probe is queued.

@@ -55,16 +55,18 @@ counting; do not lock the backbone to pure sum before this comparison.
 - **#1 size-aware convex:** classifier probe gives the readout `log(1+N)` so it can
   recover K from K/N. Early results are not robust (count collapses at long N); full
   multi-seed probe in `results/size_aware.json` when complete.
-- **#3 normalized sum:** `sum_scaled` (fixed 1/√2 per level) and `sum_rmsnorm` are
-  implemented as cheap ablations.
+- **#3 normalized sum:** `sum_scaled` (fixed 1/√2 per level) hurts; **`sum_rmsnorm` is
+  the best balanced merge so far** — it retains counting (0.940 @ N1024) while lifting
+  selection to 0.995/0.905/0.573 at N=1024/2048/4096 (raw sum: 0.67/0.51/0.42).
+  8k selection remains weak (0.34).
 - **#4 tree + exact local attention:** `local_attn_block=64` adds block-causal SDPA
   inside each layer, alongside the global tree path. Three-seed smoke means are
   tree-only **6.774±0.048**, convex+local64 **6.769±0.022**, sum+local64
   **6.761±0.019**: **perplexity-tied**, with lower variance but no quality edge.
   It remains a candidate for exact local recall, not a confirmed perplexity fix.
 
-The 1B shortlist should therefore include **tree-only convex**, **tree + local64**, and
-**sum/tanh + local64**, not just a merge swap.
+The 1B shortlist should therefore include **RMSNorm-sum**, **RMSNorm-sum + local64**,
+and **convex + local64**, not just a raw sum/convex swap.
 
 ## Parameter breakdown (d=1024)
 
