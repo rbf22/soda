@@ -22,7 +22,7 @@ import torch.nn.functional as F
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "src"))
 
-from gtcausal.tree import RMSNorm, MergeA, MergeSum, MergeSumRMSNorm, MergeSumScaled, next_power_of_two  # noqa: E402
+from gtcausal.tree import RMSNorm, MergeA, MergePNA, MergeSum, MergeSumRMSNorm, MergeSumScaled, next_power_of_two  # noqa: E402
 from synthetic_stress.stress import TASKS, VOCAB  # noqa: E402
 
 
@@ -55,6 +55,8 @@ class MergeClassifier(nn.Module):
             self.merge = MergeSumScaled(d)
         elif merge_type == "sum_rmsnorm":
             self.merge = MergeSumRMSNorm(d)
+        elif merge_type == "pna":
+            self.merge = MergePNA(d)
         elif merge_type == "tanh_residual":
             self.merge = MergeTanhResidual(d)
         elif merge_type == "two_register":

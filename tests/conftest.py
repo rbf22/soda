@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from gtcausal import GTCausalConfig, GTCausalLM  # noqa: E402
 
 
-@pytest.fixture(params=["A", "sum", "tanh"])
+@pytest.fixture(params=["A", "sum", "tanh", "pna"])
 def merge_config(request):
     """Core G0 suite runs for the convex baseline and both recommended alternatives."""
     return GTCausalConfig(

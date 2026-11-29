@@ -154,6 +154,35 @@ class MergeSumRMSNorm(nn.Module):
         return self.norm(a + g * b)
 
 
+class MergePNA(nn.Module):
+    """Principal-Neighbourhood-Aggregation-style channel mix.
+
+    Channels are split into three independent groups: a convex mean (routing), an
+    additive sum (counting), and a channel-wise max (selective/sparse). Each branch
+    has its own learned gate; max is parameter-free. This lets one node carry all
+    three aggregation types instead of forcing one globally.
+    """
+
+    def __init__(self, d: int):
+        super().__init__()
+        self.n_convex = d // 3
+        self.n_sum = d // 3
+        self.n_max = d - self.n_convex - self.n_sum
+        self.w_convex = nn.Linear(2 * d, d)
+        self.w_sum = nn.Linear(2 * d, d)
+
+    def forward(self, level: int, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+        cat = torch.cat([a, b], dim=-1)
+        alpha = torch.sigmoid(self.w_convex(cat))
+        convex = alpha * a + (1.0 - alpha) * b
+        g = torch.sigmoid(self.w_sum(cat))
+        additive = a + g * b
+        maximum = torch.maximum(a, b)
+        c = self.n_convex
+        s = c + self.n_sum
+        return torch.cat([convex[..., :c], additive[..., c:s], maximum[..., s:]], dim=-1)
+
+
 class MergeTanhResidual(nn.Module):
     """LimeTree Eq. 24: h_out = RMSNorm(h_merged + tanh(beta)*MLP(h_merged)), beta init 0.15."""
 
@@ -188,6 +217,8 @@ def make_merge(config) -> nn.Module:
         return MergeSumScaled(d)
     if config.gate_form == "sum_rmsnorm":
         return MergeSumRMSNorm(d)
+    if config.gate_form == "pna":
+        return MergePNA(d)
     if config.gate_form == "tanh":
         return MergeTanhResidual(d)
     raise ValueError(f"unknown gate_form: {config.gate_form}")
