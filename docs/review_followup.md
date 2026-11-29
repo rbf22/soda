@@ -1,0 +1,69 @@
+# Reviewer follow-up — triage and implementation log
+
+Every recommendation is classified: **implement now**, **defer (reason)**, or
+**discard (reason)**. Results and file links are added as work lands.
+
+## 1. G0 / precision / long decode
+
+| item | decision | reason |
+|---|---|---|
+| G0 parametrized over convex/sum/tanh | implement now | recommended default was untested |
+| long-T sum decode (1k–8k) + error growth | implement 1k–2k; defer 4k–8k | Python reference decoder too slow beyond 2k; optimize first |
+| activation-norm growth under sum | implement (narrow deep proxy + 4k leaf tree) | full 1B too heavy for unit tests; 24L/d=64 catches depth issues |
+| bf16/fp16 forward + decode | implement | CPU and MPS support both; CUDA deferred |
+| CPU/MPS/CUDA parity | implement CPU↔MPS; defer CUDA | no CUDA hardware |
+| convex-hull skip/invert for sum | implement explicit A/B hull + sum-not-bounded test | locks intended semantics |
+
+## 2. Tree/Fenwick machinery
+
+| item | decision | reason |
+|---|---|---|
+| Hypothesis Fenwick tests | discard | existing exhaustive `t in range(0,4096)` is stronger for this range |
+| edge lengths T=1,2,3,2^k±1, >train | implement | cheap, catches padding/index bugs |
+| decode drift 1000+ steps/checkpoints | implement 1k checkpoints | cheap with tiny model; true persistent decode API deferred |
+| decode state O(log N) | implement | directly inspect `_LayerState.stack` |
+| gradcheck float64 | implement | cheap and catches custom backward bugs |
+| batch independence | implement | cheap |
+| determinism | implement | cheap |
+
+## 3. Regressions
+
+| item | decision | reason |
+|---|---|---|
+| init regression | implement | catches the logits-std bug we already found |
+| YAML config/meta build/~983M | implement | PyYAML available; meta avoids allocation |
+| checkpoint round trip | implement | cheap |
+| optimizer resume | implement | multi-day 1B run needs it; trainer currently doesn't save optimizer |
+
+## 4. Experimental claims
+
+| item | decision | reason |
+|---|---|---|
+| 3–5 seeds, mean±std | implement 3 seeds | cheap enough at reduced token budget |
+| longer training run | defer to GPU | MPS time cost too high; loss curves already logged |
+| generator label/overlap/curriculum tests | implement | cheap and important |
+| count beyond N256 | implement to 1024 in LM probe | classifier already goes to 1024 |
+| trivial-fail + Transformer-pass control | implement | known floor/ceiling |
+| varied sums / multi-type counts | implement | broadens the "counts and sums" claim |
+| width/depth/curriculum ablation | implement small grid | reviewer correctly flagged confounding |
+| selection at 2k–8k | implement 2k/4k/8k | tests unbounded selection risk |
+
+## 5. Benchmarks / deferred gates
+
+| item | decision | reason |
+|---|---|---|
+| warmup/repeats/CI | implement | cheap change to harness |
+| fused SDPA check | covered | B1 already uses `F.scaled_dot_product_attention` |
+| memory measurement | implement MPS/CUDA | cheap harness change |
+| MQAR proper scale | defer to GPU | first run showed setup under-trained; needs compute |
+| passkey / loss-by-position | implement simple versions later | separate eval workstream |
+| decode latency | defer | needs optimized decoder + KV-cache Transformer |
+| Mamba-2 / Gated DeltaNet | defer to CUDA | not runnable on MPS |
+| CPU/MPS linear-attention baseline | defer | separate architecture; not a correctness blocker |
+
+## 6. Small
+
+| item | decision | reason |
+|---|---|---|
+| `additve` typo | fixed | REPORT.md |
+| LimeTree token→word conversion | implement script | makes the PPL claim checkable |

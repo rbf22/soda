@@ -37,3 +37,11 @@ def test_convex_hull_form_b():
     for lvl, s in enumerate(S):
         assert (s >= lo.unsqueeze(1) - 1e-5).all(), f"level {lvl} below hull"
         assert (s <= hi.unsqueeze(1) + 1e-5).all(), f"level {lvl} above hull"
+
+
+def test_sum_is_not_bounded_by_leaf_hull():
+    """Inverted hull check: additive accumulation must be able to exceed the hull."""
+    cfg = GTCausalConfig(vocab_size=128, d_model=32, n_layers=1, gate_form="sum", merge_mlp=False)
+    x = torch.ones(1, 64, cfg.d_model)
+    u, S = _summaries(cfg, x)
+    assert S[-1].max().item() > u.max().item() + 1e-6

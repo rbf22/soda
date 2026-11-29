@@ -1,5 +1,6 @@
 """test_decode_equivalence: parallel logits vs step-by-step decode agree
-(max abs diff <= 1e-4) for T up to 512, with and without the expander (§4.6)."""
+(max abs diff <= 1e-4) for T up to 512, parametrized over every merge and expander."""
+import pytest
 import torch
 
 from gtcausal import GTCausalConfig, GTCausalLM, decode_logits
@@ -12,31 +13,34 @@ def _check(cfg, T, tol=1e-4):
         parallel = model(ids)
         decoded = decode_logits(model, ids)
     diff = (parallel - decoded).abs().max().item()
-    assert diff <= tol, f"T={T} expander={cfg.use_expander}: max abs diff {diff}"
+    assert diff <= tol, f"T={T} gate={cfg.gate_form} expander={cfg.use_expander}: max abs diff {diff}"
 
 
-def test_decode_equivalence_no_expander():
+@pytest.mark.parametrize("gate_form", ["A", "sum", "tanh"])
+def test_decode_equivalence_no_expander(gate_form):
     cfg = GTCausalConfig(
         vocab_size=128, d_model=32, n_layers=2, max_train_len=2048,
-        gate_form="A", use_expander=False, seed=0,
+        gate_form=gate_form, use_expander=False, seed=0,
     )
     for T in (1, 2, 7, 31, 64, 255, 512):
         _check(cfg, T)
 
 
-def test_decode_equivalence_with_expander():
+@pytest.mark.parametrize("gate_form", ["A", "sum", "tanh"])
+def test_decode_equivalence_with_expander(gate_form):
     cfg = GTCausalConfig(
         vocab_size=128, d_model=32, n_layers=2, max_train_len=2048,
-        gate_form="A", use_expander=True, expander_mode="hash_back", seed=0,
+        gate_form=gate_form, use_expander=True, expander_mode="hash_back", seed=0,
     )
     for T in (1, 2, 7, 31, 64, 255, 512):
         _check(cfg, T)
 
 
-def test_decode_equivalence_expander_pow2_skip():
+@pytest.mark.parametrize("gate_form", ["A", "sum", "tanh"])
+def test_decode_equivalence_expander_pow2_skip(gate_form):
     cfg = GTCausalConfig(
         vocab_size=128, d_model=32, n_layers=2, max_train_len=2048,
-        gate_form="A", use_expander=True, expander_mode="pow2_skip", seed=0,
+        gate_form=gate_form, use_expander=True, expander_mode="pow2_skip", seed=0,
     )
     for T in (2, 7, 64, 255, 512):
         _check(cfg, T)

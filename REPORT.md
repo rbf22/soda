@@ -129,7 +129,7 @@ stable, it is perplexity-neutral, and it fully restores counting with scale.
 | Gate | Verdict |
 |---|---|
 | **G0** causality (blocking) | ✅ **PASS** — 15/15 tests. |
-| **G−1** synthetic stress | ✅ recorded — convex = selection-only; additve merge fixes it. |
+| **G−1** synthetic stress | ✅ recorded — convex = selection-only; additive merge fixes it. |
 | **G1** quality | ⏸ deferred — smoke ties baselines; real G1 needs a GPU. |
 | **G2** recall | ⏸ not run at proper scale (MQAR under-trained). |
 | **G3** efficiency | ✅ preliminary — O(T·log T), crossover ~T=1–2k, survives T=8192. |

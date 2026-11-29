@@ -1,0 +1,57 @@
+.......................FFF.............................................. [ 49%]
+........................................................................ [ 98%]
+..                                                                       [100%]
+=================================== FAILURES ===================================
+_____________________ test_decode_state_is_logarithmic[A] ______________________
+
+merge_config = GTCausalConfig(vocab_size=128, d_model=32, n_layers=2, max_train_len=2048, gate_form='A', merge_mlp=False, share_acros...e, seed=0, leaf_mlp_hidden=128, gate_mlp_hidden=128, merge_mlp_ratio=4, mlp_ratio=4.0, swiglu_mlp=True, norm_eps=1e-05)
+
+    def test_decode_state_is_logarithmic(merge_config):
+        model = GTCausalLM(merge_config).eval()
+        decoder = GTCausalDecoder(model)
+        layer = model.layers[0]
+        st = _LayerState(use_expander=False)
+        u = torch.randn(1, model.config.d_model)
+        for t in range(1, 1025):
+            decoder._push(layer, st, u, bp_tables={})
+>           assert len(st.stack) == t.bit_count(), (t, len(st.stack), t.bit_count())
+E           AttributeError: 'int' object has no attribute 'bit_count'
+
+tests/test_decode_state_size.py:17: AttributeError
+____________________ test_decode_state_is_logarithmic[sum] _____________________
+
+merge_config = GTCausalConfig(vocab_size=128, d_model=32, n_layers=2, max_train_len=2048, gate_form='sum', merge_mlp=False, share_acr...e, seed=0, leaf_mlp_hidden=128, gate_mlp_hidden=128, merge_mlp_ratio=4, mlp_ratio=4.0, swiglu_mlp=True, norm_eps=1e-05)
+
+    def test_decode_state_is_logarithmic(merge_config):
+        model = GTCausalLM(merge_config).eval()
+        decoder = GTCausalDecoder(model)
+        layer = model.layers[0]
+        st = _LayerState(use_expander=False)
+        u = torch.randn(1, model.config.d_model)
+        for t in range(1, 1025):
+            decoder._push(layer, st, u, bp_tables={})
+>           assert len(st.stack) == t.bit_count(), (t, len(st.stack), t.bit_count())
+E           AttributeError: 'int' object has no attribute 'bit_count'
+
+tests/test_decode_state_size.py:17: AttributeError
+____________________ test_decode_state_is_logarithmic[tanh] ____________________
+
+merge_config = GTCausalConfig(vocab_size=128, d_model=32, n_layers=2, max_train_len=2048, gate_form='tanh', merge_mlp=False, share_ac...e, seed=0, leaf_mlp_hidden=128, gate_mlp_hidden=128, merge_mlp_ratio=4, mlp_ratio=4.0, swiglu_mlp=True, norm_eps=1e-05)
+
+    def test_decode_state_is_logarithmic(merge_config):
+        model = GTCausalLM(merge_config).eval()
+        decoder = GTCausalDecoder(model)
+        layer = model.layers[0]
+        st = _LayerState(use_expander=False)
+        u = torch.randn(1, model.config.d_model)
+        for t in range(1, 1025):
+            decoder._push(layer, st, u, bp_tables={})
+>           assert len(st.stack) == t.bit_count(), (t, len(st.stack), t.bit_count())
+E           AttributeError: 'int' object has no attribute 'bit_count'
+
+tests/test_decode_state_size.py:17: AttributeError
+=========================== short test summary info ============================
+FAILED tests/test_decode_state_size.py::test_decode_state_is_logarithmic[A]
+FAILED tests/test_decode_state_size.py::test_decode_state_is_logarithmic[sum]
+FAILED tests/test_decode_state_size.py::test_decode_state_is_logarithmic[tanh]
+3 failed, 143 passed in 20.27s

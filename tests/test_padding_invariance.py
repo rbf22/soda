@@ -5,8 +5,8 @@ import torch
 from gtcausal import GTCausalConfig, GTCausalLM
 
 
-def test_padding_invariance():
-    cfg = GTCausalConfig(vocab_size=128, d_model=32, n_layers=2, max_train_len=2048)
+def test_padding_invariance(merge_config):
+    cfg = merge_config
     model = GTCausalLM(cfg).eval()
 
     T = 1000

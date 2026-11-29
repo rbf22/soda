@@ -4,8 +4,8 @@ import torch
 from gtcausal import GTCausalConfig, GTCausalLM
 
 
-def test_grad_flow():
-    cfg = GTCausalConfig(vocab_size=128, d_model=32, n_layers=2, max_train_len=256)
+def test_grad_flow(merge_config):
+    cfg = merge_config
     model = GTCausalLM(cfg)
     ids = torch.randint(0, cfg.vocab_size, (4, 32))
     logits = model(ids)

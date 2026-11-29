@@ -20,6 +20,7 @@ import torch.nn.functional as F
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from gtcausal import GTCausalConfig, GTCausalLM  # noqa: E402
+from gtcausal.checkpoint import load_checkpoint, save_checkpoint  # noqa: E402
 from baselines import SlidingWindowLM, TransformerLM  # noqa: E402
 
 VOCAB = 50304
@@ -117,6 +118,7 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default=None)
     ap.add_argument("--dtype", default="float32")
+    ap.add_argument("--resume", default=None, help="checkpoint to resume (model+optimizer+step+RNG)")
     ap.add_argument("--samples", type=int, default=2)
     ap.add_argument("--sample_len", type=int, default=80)
     ap.add_argument("--prompt", default="Once upon a time")
@@ -145,6 +147,19 @@ def main():
     params = [p for p in model.parameters() if p.requires_grad]
     opt = torch.optim.AdamW(params, lr=args.lr, weight_decay=args.wd, betas=(0.9, 0.95))
 
+    start_step = 0
+    best_val = float("inf")
+    if args.resume:
+        ckpt = load_checkpoint(args.resume, model, opt, map_location=device)
+        start_step = int(ckpt.get("step", 0))
+        best_val = float(ckpt.get("best_val", float("inf")))
+        extra = ckpt.get("extra", {})
+        if "torch_rng" in extra:
+            torch.set_rng_state(extra["torch_rng"].cpu())
+        if "numpy_rng" in extra:
+            np.random.set_state(extra["numpy_rng"])
+        print(f"resumed from {args.resume} at step {start_step}", flush=True)
+
     warmup = max(1, int(args.warmup_frac * args.max_steps))
     min_lr = args.lr * args.min_lr_frac
 
@@ -156,9 +171,8 @@ def main():
 
     t0 = time.time()
     tokens_seen = 0
-    best_val = float("inf")
     model.train()
-    for step in range(1, args.max_steps + 1):
+    for step in range(start_step + 1, args.max_steps + 1):
         lr = lr_at(step - 1)
         for g in opt.param_groups:
             g["lr"] = lr
@@ -197,7 +211,10 @@ def main():
             print(f"step {step}/{args.max_steps} | loss {loss.item():.4f} val {val_loss:.4f} | {tok_s:.0f} tok/s | {dt:.0f}s", flush=True)
             if val_loss < best_val:
                 best_val = val_loss
-                torch.save(model.state_dict(), os.path.join(args.out_dir, "best.pt"))
+                save_checkpoint(
+                    os.path.join(args.out_dir, "best.pt"), model, opt, step=step, best_val=best_val,
+                    extra={"torch_rng": torch.get_rng_state(), "numpy_rng": np.random.get_state()},
+                )
 
     json.dump(
         {
@@ -227,7 +244,7 @@ def main():
         tok = GPT2TokenizerFast.from_pretrained("gpt2")
         tok.model_max_length = 10 ** 9
         samples_path = os.path.join(args.out_dir, "samples.txt")
-        model.load_state_dict(torch.load(os.path.join(args.out_dir, "best.pt"), map_location=device))
+        load_checkpoint(os.path.join(args.out_dir, "best.pt"), model, map_location=device)
         with open(samples_path, "w") as f:
             for i in range(args.samples):
                 text = generate(model, tok, args.prompt, args.sample_len, args.ctx, device)

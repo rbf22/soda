@@ -5,8 +5,9 @@ import torch
 from gtcausal import GTCausalConfig, GTCausalLM, get_backpointer
 
 
-def test_runs_beyond_train_length():
-    cfg = GTCausalConfig(vocab_size=128, d_model=32, n_layers=2, max_train_len=256)
+def test_runs_beyond_train_length(merge_config):
+    cfg = merge_config
+    cfg.max_train_len = 256
     model = GTCausalLM(cfg).eval()
     train_len = cfg.max_train_len
     for mult in (1, 4, 16):

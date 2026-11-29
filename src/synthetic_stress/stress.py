@@ -107,11 +107,47 @@ def task_majority(batch, N, seed):
     return x, y
 
 
+def task_count_multitype(batch, N, seed):
+    """Count two signal types at once: K1,K2 in 0..3; label=4*K1+K2 (16 classes)."""
+    g = torch.Generator().manual_seed(seed)
+    x = torch.randint(0, FILLER_HI, (batch, N), generator=g)
+    y = torch.zeros(batch, dtype=torch.long)
+    for b in range(batch):
+        K1 = int(torch.randint(0, 4, (1,), generator=g).item())
+        K2 = int(torch.randint(0, 4, (1,), generator=g).item())
+        pos = torch.randperm(N, generator=g)
+        for i in range(K1):
+            x[b, pos[i]] = SIG_LO
+        for i in range(K2):
+            x[b, pos[K1 + i]] = SIG_LO + 1
+        y[b] = 4 * K1 + K2
+    return x, y
+
+
+def task_sum_varied(batch, N, seed):
+    """K signals with values 0..7; label = sum(values) mod 8."""
+    g = torch.Generator().manual_seed(seed)
+    x = torch.randint(0, FILLER_HI, (batch, N), generator=g)
+    y = torch.zeros(batch, dtype=torch.long)
+    for b in range(batch):
+        K = int(torch.randint(0, 4, (1,), generator=g).item())
+        pos = torch.randperm(N, generator=g)
+        s = 0
+        for i in range(K):
+            v = int(torch.randint(0, 8, (1,), generator=g).item())
+            x[b, pos[i]] = SIG_LO + v
+            s += v
+        y[b] = s % 8
+    return x, y
+
+
 TASKS = {
     "select": (task_select, 4),
     "select_d": (lambda b, N, s: task_select(b, N, s, distractors=8), 4),
     "count": (task_count, 4),
+    "count_multitype": (task_count_multitype, 16),
     "sum": (task_sum, 4),
+    "sum_varied": (task_sum_varied, 8),
     "majority": (task_majority, 2),
 }
 

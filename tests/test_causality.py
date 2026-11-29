@@ -32,8 +32,8 @@ def _check_one(cfg, T, k, rtol=1e-6):
     assert diff_k > rtol, f"T={T} k={k}: token-k logits unchanged ({diff_k})"
 
 
-def test_causality():
-    cfg = GTCausalConfig(vocab_size=128, d_model=32, n_layers=2, max_train_len=2048)
+def test_causality(merge_config):
+    cfg = merge_config
     rng = random.Random(0)
     for T in (1, 2, 7, 64, 1000, 2048):
         for _ in range(50):
