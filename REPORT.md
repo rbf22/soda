@@ -37,14 +37,18 @@ reproduction of this architecture needs that init.
 
 Trained on a FineWeb-Edu slice (7.8M tokens, GPT-2 BPE, ctx 256, fp32/MPS):
 
-| Model | Params | Val loss |
-|---|---|---|
-| **GT tree-mixer** | 5.92M | **6.463** |
-| B1 Transformer++ (RoPE/SwiGLU/SDPA) | 5.12M | 6.470 |
-| B2 sliding-window 128 | 5.12M | 6.464 |
+Three-seed smoke comparison (600 steps, ~2.46M tokens/run, ctx 256, fp32/MPS):
 
-The tree-mixer **ties** the attention baselines. (GT carries ~15% more params because
-the GPT-2 vocab table dominates at this size.)
+| Model | Params | Mean val loss | Std (3 seeds) |
+|---|---|---|---|
+| **GT tree-mixer** | 5.92M | **6.774** | 0.048 |
+| B1 Transformer++ (RoPE/SwiGLU/SDPA) | 5.12M | 6.818 | 0.010 |
+| B2 sliding-window 128 | 5.12M | 6.813 | 0.010 |
+
+The original single-seed 1200-step run gave 6.463/6.470/6.464 (same ordering). Across
+seeds, GT is **slightly better on average but more variable** — competitive, not a
+decisive quality win. GT carries ~15% more params because the GPT-2 vocab table dominates
+at this size.
 
 ### 1.3 It scales better with context
 

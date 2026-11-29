@@ -26,6 +26,8 @@ Every recommendation is classified: **implement now**, **defer (reason)**, or
   0.85/0.51/0.32/0.26; tanh 0.999/0.58/0.51/0.51. **Sum wins counting but loses
   long-range selection; convex wins routing.** The 1B design now calls for a merge
   comparison / hybrid, not an unconditional sum default.
+- **Three-seed smoke (600 steps):** GT 6.774±0.048, B1 6.818±0.010, B2 6.813±0.010.
+  GT is slightly better on average but more variable — competitive, not a decisive win.
 
 ## 1. G0 / precision / long decode
 

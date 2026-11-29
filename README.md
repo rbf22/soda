@@ -27,6 +27,8 @@ The design and evaluation plan come from `gtformer_causal_implementation_spec.md
 - **M1 (causal model + tests) — DONE.** Gate G0 passed: **152/152 tests** across
   convex/sum/tanh merges, including bf16/fp16, long-T decode, gradcheck, activation
   norms, and checkpoint resume (`PYTHONPATH=src python3 -m pytest`).
+- **Smoke LM (3 seeds, 600 steps):** GT **6.774±0.048** vs Transformer++ 6.818±0.010
+  and sliding-window 6.813±0.010 — competitive/slightly ahead, higher variance.
 
 ## Layout
 
