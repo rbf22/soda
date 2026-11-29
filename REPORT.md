@@ -106,13 +106,14 @@ classifier first (clean isolation), then in the actual LM:
    count even at *train* length (0.28) where a Transformer gets 1.00 — so it isn't just
    an extrapolation artifact.
 
-2. **Scale and curriculum are both implicated (seeded ablation).** My first successful
-   run changed width, depth, and curriculum together (d_model=256 / 4L / cycled-N).
-   A reviewer-requested, deterministically seeded ablation corrects the earlier
-   "curriculum alone" interpretation: at **d_model=64 / 2L**, fixed-N stays at chance,
-   while cycled-N reaches only 0.72 at N32 and ~0.27–0.30 at N128/256; 4L/cycled also
-   stays at chance. So curriculum helps but is **not sufficient** at small width; the
-   full width×depth×curriculum grid is being completed before the final claim.
+2. **Width + curriculum, not depth, are the key factors (seeded ablation).** My first
+   successful run changed width, depth, and curriculum together (d_model=256 / 4L /
+   cycled-N). A reviewer-requested, deterministically seeded grid separates them:
+   at **d_model=64 / 2L**, cycled-N reaches only 0.72 at N32 and ~0.27–0.30 at N128/256;
+   at **d_model=128 / 2L**, fixed-N learns 1.00 at N32 but collapses to chance at
+   N128/256, while **cycled-N gives 1.000/1.000/1.000**. So curriculum is necessary,
+   width matters, and **extra depth is not required** — the original 256/4L setup was
+   overkill.
 
 3. **Cycled-N training is a necessary lever for length generalization**, independent of
    the merge: every merge fails to generalize counting under fixed-N training.
@@ -123,8 +124,9 @@ classifier first (clean isolation), then in the actual LM:
    that led to the simpler answer.
 
 **Conclusion:** use the **additive merge**. It is the cheapest possible fix, it is
-stable, it is perplexity-neutral, and it restores counting — with the width/depth ×
-curriculum grid now being mapped explicitly (small-width curriculum alone is not enough).
+stable, it is perplexity-neutral, and it restores counting with **width + a length
+curriculum** (d_model=128 / 2L / cycled-N already gives 1.00 at N=32/128/256); extra
+depth is not required.
 
 ---
 
@@ -156,6 +158,11 @@ was confounded. Both are now addressed:
   N=64/256/1024 vs convex 0.38/0.29/0.28), but **varied-range sums remain hard**
   (`sum` 0.40/0.38/0.36 vs convex 0.55/0.52/0.51). The defensible claim is *counting*,
   not arbitrary summation.
+- **Loss-by-position (ctx=512, 2× train):** GT is flat across position buckets
+  (6.52/6.49/6.48/6.52), but the **local-only window-128 control is equally flat**
+  (6.48/6.51/6.47/6.46) and slightly better at the longest bucket. At smoke scale there
+  is **no evidence of a long-range advantage** — length-robust does not yet mean
+  "uses long context."
 
 Full triage (implemented / deferred / discarded) is in `docs/review_followup.md`.
 

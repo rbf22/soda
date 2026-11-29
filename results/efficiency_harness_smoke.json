@@ -1,0 +1,120 @@
+{
+  "results": [
+    {
+      "model": "gt",
+      "T": 128,
+      "params": 3705408,
+      "fwd_bwd_tok_s": 2619.0,
+      "fwd_bwd_tok_s_std": 113.0,
+      "fwd_bwd_tok_s_peak_mem_mb": 0.0,
+      "fwd_tok_s": 9146.0,
+      "fwd_tok_s_std": 107.0,
+      "fwd_tok_s_peak_mem_mb": 0.0
+    },
+    {
+      "model": "gt",
+      "T": 256,
+      "params": 3705408,
+      "fwd_bwd_tok_s": 2736.0,
+      "fwd_bwd_tok_s_std": 602.0,
+      "fwd_bwd_tok_s_peak_mem_mb": 0.0,
+      "fwd_tok_s": 7050.0,
+      "fwd_tok_s_std": 908.0,
+      "fwd_tok_s_peak_mem_mb": 0.0
+    },
+    {
+      "model": "gt",
+      "T": 512,
+      "params": 3705408,
+      "fwd_bwd_tok_s": 2527.0,
+      "fwd_bwd_tok_s_std": 80.0,
+      "fwd_bwd_tok_s_peak_mem_mb": 0.0,
+      "fwd_tok_s": 6277.0,
+      "fwd_tok_s_std": 1248.0,
+      "fwd_tok_s_peak_mem_mb": 0.0
+    },
+    {
+      "model": "gt",
+      "T": 1024,
+      "params": 3705408,
+      "fwd_bwd_tok_s": 2574.0,
+      "fwd_bwd_tok_s_std": 221.0,
+      "fwd_bwd_tok_s_peak_mem_mb": 0.0,
+      "fwd_tok_s": 8117.0,
+      "fwd_tok_s_std": 182.0,
+      "fwd_tok_s_peak_mem_mb": 0.0
+    },
+    {
+      "model": "b1",
+      "T": 128,
+      "params": 3350848,
+      "fwd_bwd_tok_s": 2250.0,
+      "fwd_bwd_tok_s_std": 206.0,
+      "fwd_bwd_tok_s_peak_mem_mb": 0.0,
+      "fwd_tok_s": 7030.0,
+      "fwd_tok_s_std": 1099.0,
+      "fwd_tok_s_peak_mem_mb": 0.0
+    },
+    {
+      "model": "b1",
+      "T": 256,
+      "params": 3350848,
+      "fwd_bwd_tok_s": 2957.0,
+      "fwd_bwd_tok_s_std": 178.0,
+      "fwd_bwd_tok_s_peak_mem_mb": 0.0,
+      "fwd_tok_s": 9746.0,
+      "fwd_tok_s_std": 1061.0,
+      "fwd_tok_s_peak_mem_mb": 0.0
+    },
+    {
+      "model": "b1",
+      "T": 512,
+      "params": 3350848,
+      "fwd_bwd_tok_s": 3509.0,
+      "fwd_bwd_tok_s_std": 680.0,
+      "fwd_bwd_tok_s_peak_mem_mb": 0.0,
+      "fwd_tok_s": 8526.0,
+      "fwd_tok_s_std": 448.0,
+      "fwd_tok_s_peak_mem_mb": 0.0
+    },
+    {
+      "model": "b1",
+      "T": 1024,
+      "params": 3350848,
+      "fwd_bwd_tok_s": 3199.0,
+      "fwd_bwd_tok_s_std": 1.0,
+      "fwd_bwd_tok_s_peak_mem_mb": 0.0,
+      "fwd_tok_s": 8151.0,
+      "fwd_tok_s_std": 290.0,
+      "fwd_tok_s_peak_mem_mb": 0.0
+    }
+  ],
+  "slopes": {
+    "gt": {
+      "slope": 1.068,
+      "stderr": 0.12
+    },
+    "b1": {
+      "slope": 0.955,
+      "stderr": 0.102
+    }
+  },
+  "args": {
+    "d_model": 64,
+    "n_layers": 2,
+    "n_heads": 8,
+    "window": 128,
+    "gate_form": "A",
+    "leaf_mlp_hidden": 0,
+    "gate_mlp_hidden": 0,
+    "T_max": 1024,
+    "batch": 1,
+    "steps": 2,
+    "warmup": 1,
+    "repeats": 2,
+    "dtype": "float32",
+    "models": "gt,b1",
+    "device": "cpu",
+    "out": "results/efficiency_harness_smoke.json"
+  }
+}

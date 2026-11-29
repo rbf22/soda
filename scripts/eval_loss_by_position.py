@@ -38,10 +38,11 @@ def main():
     ap.add_argument("--ctx", type=int, default=512)
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--iters", type=int, default=50)
+    ap.add_argument("--device", default=None)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
-    device = "mps" if torch.backends.mps.is_available() else "cpu"
+    device = args.device or ("mps" if torch.backends.mps.is_available() else "cpu")
     model = build(args.model).to(device).eval()
     ckpt = torch.load(args.checkpoint, map_location=device, weights_only=False)
     model.load_state_dict(ckpt.get("model", ckpt))

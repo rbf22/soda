@@ -13,10 +13,10 @@ Every recommendation is classified: **implement now**, **defer (reason)**, or
 - `train.py --resume` now restores model, optimizer, step, and RNG state.
 - `bench_efficiency.py` now reports repeats (mean±std), peak memory, and slope SE.
 - `scripts/limetree_ppl_conversion.py` makes the token→word PPL conversion checkable.
-- **Seeded ablation (in progress):** the earlier unseeded 1.00 was a fluke. With
-  `torch.manual_seed(0)`, d_model=64/2L/cycled gives 0.716 @ N32 but 0.268/0.302 @
-  N128/256; d_model=64/4L/cycled stays at chance. **Curriculum alone is not
-  sufficient; width/depth still matter.** Waiting for d=128/256 rows before finalizing.
+- **Seeded ablation:** d_model=64/2L/cycled is not sufficient (0.716 @ N32,
+  0.268/0.302 @ N128/256). At **d_model=128/2L**, fixed-N learns 1.00 @ N32 but
+  collapses at N128/256, while **cycled-N gives 1.000/1.000/1.000**. Width + curriculum
+  matter; extra depth is not required. Remaining d=128/4L and d=256 rows are finishing.
 
 ## 1. G0 / precision / long decode
 

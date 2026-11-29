@@ -129,9 +129,10 @@ def main():
     dtype = getattr(torch, args.dtype)
     models = args.models.split(",")
 
-    ts = [128, 256, 512, 1024, 2048, 4096]
-    if args.T_max > ts[-1]:
+    ts = [t for t in (128, 256, 512, 1024, 2048, 4096) if t <= args.T_max]
+    if args.T_max >= 128 and args.T_max not in ts:
         ts.append(args.T_max)
+    ts = sorted(set(ts))
 
     results = []
     for kind in models:
