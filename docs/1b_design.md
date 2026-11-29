@@ -50,6 +50,22 @@ So the 1B run should compare **convex vs sum vs tanh vs a hybrid** (convex routi
 additive counting channel). For a long-context LM, routing/recall may matter more than
 counting; do not lock the backbone to pure sum before this comparison.
 
+## Architecture pivot (reviewer ideas #1–#4)
+
+- **#1 size-aware convex:** classifier probe gives the readout `log(1+N)` so it can
+  recover K from K/N. Early results are not robust (count collapses at long N); full
+  multi-seed probe in `results/size_aware.json` when complete.
+- **#3 normalized sum:** `sum_scaled` (fixed 1/√2 per level) and `sum_rmsnorm` are
+  implemented as cheap ablations.
+- **#4 tree + exact local attention:** `local_attn_block=64` adds block-causal SDPA
+  inside each layer, alongside the global tree path. This targets the local-precision
+  gap (window-128 tied the tree on smoke perplexity). Seed-0 smoke (600 steps) improves
+  val loss **6.794 → 6.743 (convex+local64) / 6.739 (sum+local64)** at +74k params;
+  multi-seed confirmation is the next step.
+
+The 1B shortlist should therefore include **tree-only convex**, **tree + local64**, and
+**sum/tanh + local64**, not just a merge swap.
+
 ## Parameter breakdown (d=1024)
 
 | component | params |

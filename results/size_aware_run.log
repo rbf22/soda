@@ -1,2 +1,6 @@
 {'task': 'count', 'seed': 0, 'acc@N64': 0.791, 'acc@N256': 0.499, 'acc@N1024': 0.24}
 {'task': 'count', 'seed': 1, 'acc@N64': 0.756, 'acc@N256': 0.499, 'acc@N1024': 0.49}
+{'task': 'count', 'seed': 2, 'acc@N64': 0.927, 'acc@N256': 0.499, 'acc@N1024': 0.246}
+{'task': 'count_multitype', 'seed': 0, 'acc@N64': 0.813, 'acc@N256': 0.617, 'acc@N1024': 0.462}
+{'task': 'count_multitype', 'seed': 1, 'acc@N64': 0.764, 'acc@N256': 0.611, 'acc@N1024': 0.327}
+{'task': 'count_multitype', 'seed': 2, 'acc@N64': 0.554, 'acc@N256': 0.46, 'acc@N1024': 0.303}
