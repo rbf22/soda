@@ -46,11 +46,14 @@ def build(kind, gate_form, d, layers, ctx):
                                      swiglu_mlp=True, merge_mlp=False, use_expander=False))
 
 
-def train_lm(model, B, L, steps, lr, seed, device):
+def train_lm(model, B, Ls, steps, lr, seed, device):
+    if isinstance(Ls, int):
+        Ls = [Ls]
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.0)
     model.train()
     grad_norms = []
     for s in range(steps):
+        L = Ls[s % len(Ls)]
         x = counting_batch(B, L, seed + s).to(device)
         logits = model(x)
         loss = F.cross_entropy(logits[:, :-1].reshape(-1, logits.shape[-1]), x[:, 1:].reshape(-1))
@@ -85,38 +88,35 @@ def main():
     ap.add_argument("--steps", type=int, default=800)
     ap.add_argument("--batch", type=int, default=64)
     ap.add_argument("--lr", type=float, default=3e-4)
+    ap.add_argument("--cycled", action="store_true", help="train at multiple N (length-generalization)")
     ap.add_argument("--device", default=None)
     ap.add_argument("--out", default="results/merge_in_lm.json")
     args = ap.parse_args()
 
     device = args.device or ("mps" if torch.backends.mps.is_available() else "cpu")
-    L_train, L_eval = 32 + 2, 128 + 2
-    ctx = L_eval
+    if args.cycled:
+        Ls = [16 + 2, 32 + 2, 64 + 2, 128 + 2]
+        eval_Ls = [32 + 2, 128 + 2, 256 + 2]
+    else:
+        Ls = 32 + 2
+        eval_Ls = [32 + 2, 128 + 2]
+    ctx = max(eval_Ls)
     results = []
     for gate_form in ("A", "sum", "tanh"):
         model = build("gt", gate_form, args.d_model, args.n_layers, ctx).to(device)
         n_params = sum(p.numel() for p in model.parameters())
-        model, diag = train_lm(model, args.batch, L_train, args.steps, args.lr, 0, device)
-        rec = {"merge": gate_form, "params": n_params}
+        model, diag = train_lm(model, args.batch, Ls, args.steps, args.lr, 0, device)
+        rec = {"merge": gate_form, "params": n_params, "cycled": args.cycled}
         if model is None:
             rec["status"] = diag
             results.append(rec)
             print(f"{gate_form:5s} | {diag}", flush=True)
             continue
-        acc_train = eval_acc(model, args.batch, L_train, 0, device)
-        acc_eval = eval_acc(model, args.batch, L_eval, 0, device)
-        rec.update({"acc_train": round(acc_train, 3), "acc_eval": round(acc_eval, 3),
-                    "grad_norm_peak": round(diag["grad_norm_peak"], 1)})
+        accs = {L: round(eval_acc(model, args.batch, L, 0, device), 3) for L in eval_Ls}
+        rec.update({f"acc@N{L-2}": a for L, a in accs.items()})
+        rec["grad_norm_peak"] = round(diag["grad_norm_peak"], 1)
         results.append(rec)
-        print(f"{gate_form:5s} | count train={acc_train:.3f} eval={acc_eval:.3f} (chance 0.25) | grad_peak={diag['grad_norm_peak']:.1f}", flush=True)
-
-    # transformer reference
-    model = build("transformer", "A", args.d_model, args.n_layers, ctx).to(device)
-    model, _ = train_lm(model, args.batch, L_train, args.steps, args.lr, 0, device)
-    acc_train = eval_acc(model, args.batch, L_train, 0, device)
-    acc_eval = eval_acc(model, args.batch, L_eval, 0, device)
-    results.append({"merge": "transformer", "acc_train": round(acc_train, 3), "acc_eval": round(acc_eval, 3)})
-    print(f"transformer | count train={acc_train:.3f} eval={acc_eval:.3f} (chance 0.25)", flush=True)
+        print(f"{gate_form:5s} | " + " ".join(f"N{L-2}={a}" for L, a in accs.items()) + f" (chance 0.25) | grad_peak={diag['grad_norm_peak']:.1f}", flush=True)
 
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     json.dump(results, open(args.out, "w"), indent=2)

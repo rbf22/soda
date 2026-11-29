@@ -2,3 +2,45 @@
 device=mps dtype=float32 model=gt
 params=5,920,608
 train_tokens=7,800,254 val_tokens=205,049
+step 100/600 | loss 7.6336 val 7.6726 | 9038 tok/s | 45s
+step 200/600 | loss 7.2125 val 7.1903 | 9182 tok/s | 89s
+step 300/600 | loss 6.8256 val 6.9876 | 8728 tok/s | 141s
+step 400/600 | loss 6.9842 val 6.8764 | 8462 tok/s | 194s
+step 500/600 | loss 6.8035 val 6.8136 | 8166 tok/s | 251s
+step 600/600 | loss 6.6783 val 6.7942 | 8057 tok/s | 305s
+done. best_val_loss=6.7942
+=== sum ===
+device=mps dtype=float32 model=gt
+params=5,920,608
+train_tokens=7,800,254 val_tokens=205,049
+step 100/600 | loss 7.6363 val 7.6725 | 7700 tok/s | 53s
+step 200/600 | loss 7.2107 val 7.1897 | 7439 tok/s | 110s
+step 300/600 | loss 6.8272 val 6.9862 | 7208 tok/s | 170s
+step 400/600 | loss 6.9782 val 6.8749 | 6976 tok/s | 235s
+step 500/600 | loss 6.7993 val 6.8079 | 6768 tok/s | 303s
+step 600/600 | loss 6.6768 val 6.7896 | 6735 tok/s | 365s
+done. best_val_loss=6.7896
+=== tanh (LimeTree residual) ===
+device=mps dtype=float32 model=gt
+params=6,069,218
+train_tokens=7,800,254 val_tokens=205,049
+step 100/600 | loss 7.6373 val 7.6384 | 6136 tok/s | 67s
+step 200/600 | loss 7.1939 val 7.2078 | 6079 tok/s | 135s
+step 300/600 | loss 6.9624 val 6.9983 | 6098 tok/s | 202s
+step 400/600 | loss 6.6865 val 6.8446 | 5877 tok/s | 279s
+step 500/600 | loss 6.8073 val 6.8096 | 5833 tok/s | 351s
+step 600/600 | loss 6.7000 val 6.8055 | 5794 tok/s | 424s
+done. best_val_loss=6.8055
+=== stability: sum at depth (n_layers=6, ctx=512) ===
+usage: train.py [-h] --model {gt,b1,b2} --out_dir OUT_DIR
+                [--data_dir DATA_DIR] [--d_model D_MODEL]
+                [--n_layers N_LAYERS] [--n_heads N_HEADS] [--ctx CTX]
+                [--window WINDOW] [--batch_size BATCH_SIZE]
+                [--max_steps MAX_STEPS] [--eval_interval EVAL_INTERVAL]
+                [--eval_iters EVAL_ITERS] [--lr LR] [--wd WD]
+                [--warmup_frac WARMUP_FRAC] [--min_lr_frac MIN_LR_FRAC]
+                [--clip CLIP] [--gate_form GATE_FORM] [--merge_mlp]
+                [--use_expander] [--seed SEED] [--device DEVICE]
+                [--dtype DTYPE] [--samples SAMPLES] [--sample_len SAMPLE_LEN]
+                [--prompt PROMPT]
+train.py: error: the following arguments are required: --model

@@ -1,0 +1,5 @@
+A     | N32=0.991 N128=0.964 N256=0.602 (chance 0.25) | grad_peak=2.2
+sum   | N32=1.0 N128=1.0 N256=1.0 (chance 0.25) | grad_peak=2.2
+tanh  | N32=1.0 N128=0.999 N256=0.991 (chance 0.25) | grad_peak=2.2
+
+wrote results/merge_in_lm_cycled.json

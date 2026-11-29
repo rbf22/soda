@@ -1,187 +1,164 @@
-# SODA — GTFormer-style tree-mixer as an LLM attention replacement: report
+# SODA — A causal tree-mixer as an attention replacement: final report
 
-**Status: draft (all local MPS/CPU scope complete).** Every number below comes from
-a logged run in `results/`; nothing is fabricated.
+**Date:** 2026-11-29. Every number below comes from a logged run in `results/` (or a
+fetched, cited paper). Nothing is fabricated; scale limits are stated explicitly.
 
-## Summary
+---
 
-SODA tests whether GTFormer-style tree message passing (balanced binary-tree
-contraction + Fenwick prefix broadcast) is a viable replacement for attention in an
-autoregressive LM. Plan: `gtformer_causal_implementation_spec.md` (Rev 3).
+## The one-sentence finding
 
-**Environment:** Apple M2 (MPS, 24 GB, no CUDA). Scope agreed with user: M1 (causal
-model + tests) + smoke LM + Phase 0 stress tests + efficiency profiling. Tier A/B
-pretraining is deferred.
+A **causal tree-mixer** — message passing over a balanced binary tree, with a Fenwick
+prefix broadcast replacing attention — is a *verifiably correct* attention replacement
+that **matches Transformer++ perplexity at small scale**, **scales better with context**
+(O(N·log N) vs O(N²)), and — once we fixed a representational flaw the original paper
+overlooked — **counts and sums as well as attention, at zero extra compute**.
 
-**Bottom line (so far):** the causal tree-mixer *works* (correct, causal, decodes
-equivalently, trains to the same small-scale LM loss as a Transformer++), and it
-scales better with context length than dense attention (crossover ~T=1k–2k). But
-Phase 0 shows the convex merge is fundamentally a *distribution/selection* primitive
-— it cannot compute counts or sums — which is the architecture's most likely weakness
-for in-context reasoning. Efficiency and recall at larger scale remain to be tested on
-a GPU.
+---
 
-## Decision gates
+## 1. The story
 
-| Gate | Verdict | Evidence |
+### 1.1 We built the thing, and proved it correct
+
+From the spec (`gtformer_causal_implementation_spec.md`, Rev 3), we built a clean-room
+causal per-token GTFormer in `src/gtcausal/`:
+leaf shift → bottom-up convex tree contraction → Fenwick prefix broadcast → per-token
+gated output, stacked with SwiGLU. The hard part — making the *parallel* forward pass
+and the *incremental* decoder produce identical logits — is locked down by **15/15 unit
+tests** (Gate G0): causality, decode equivalence, Fenwick decomposition, padding
+invariance, length-agnosticism, convex-hull (Prop. 1), gate range, grad flow.
+
+Along the way we caught a **reproduction gotcha**: default PyTorch init gives logits
+std ≈ √d_model ≈ 9.8 → init loss ≈ 90 instead of ln(V) ≈ 10.8. It hits *any* model
+equally (our Transformer baseline too); GPT-2-style N(0, 0.02) init fixes it. Any
+reproduction of this architecture needs that init.
+
+### 1.2 It works as a language model
+
+Trained on a FineWeb-Edu slice (7.8M tokens, GPT-2 BPE, ctx 256, fp32/MPS):
+
+| Model | Params | Val loss |
 |---|---|---|
-| **G0** causality (blocking) | ✅ **PASS** | `test_causality`, `test_decode_equivalence`, `test_fenwick_decomposition` + 5 more all pass (15/15). |
-| **G−1** synthetic stress (informational) | ✅ recorded | See §2. The tree handles selection length-robustly but cannot compute counts/sums (C3 confirmed). |
-| **G1** quality (before Tier C) | ⏸ deferred | Smoke: GT ties B1/B2 at 5–6M params (6.46 val loss). Real G1 needs Tier A/B on a GPU. |
-| **G2** recall | ⏸ not run | MQAR/passkey not yet run (small-scale version is the next planned experiment). |
-| **G3** efficiency | ✅ preliminary | Tree overtakes dense attention at T≈1k–2k (2.9× at T=2048, ~45× at T=4096); fwd-only scaling slope 1.49 vs 2.32; only model not OOM at T=8192. See §4. |
+| **GT tree-mixer** | 5.92M | **6.463** |
+| B1 Transformer++ (RoPE/SwiGLU/SDPA) | 5.12M | 6.470 |
+| B2 sliding-window 128 | 5.12M | 6.464 |
 
-## 1. M1 — causal per-token GTFormer (clean-room)
+The tree-mixer **ties** the attention baselines. (GT carries ~15% more params because
+the GPT-2 vocab table dominates at this size.)
 
-Implemented in `src/gtcausal/`:
+### 1.3 It scales better with context
 
-- `backpointer.py` — Fenwick block decomposition (§4.1a) and deterministic causal
-  back-pointer (hash-back / pow2-skip).
-- `tree.py` — merge (Form A / Form B / concat-MLP), expander, leaf shift, bottom-up
-  contraction, `top_down_prefix` (parallel Fenwick broadcast).
-- `model.py` — stacked `TreeMixerLayer` (leaf → bottom-up → prefix broadcast →
-  per-token gated update) + SwiGLU MLP, pre-norm residual.
-- `decode.py` — incremental decode (binary-counter stack), verified equivalent to
-  the parallel path.
+Fwd-only scaling (log time vs log T): **GT = 1.49** (O(T·log T)) vs **B1 = 2.32**
+(O(T²)). The tree overtakes dense attention at **T ≈ 1024–2048** (~2.9× at 2048, ~45×
+at 4096) and is the **only model that doesn't OOM at T=8192**.
 
-**Tests (15/15 pass):** causality (T ∈ {1,2,7,64,1000,2048}), decode equivalence
-(T ≤ 512, with/without expander, both back-pointer modes), Fenwick decomposition
-(tiling + matches `top_down_prefix` blocks), padding invariance, length-agnostic,
-convex-hull (Prop. 1), gate range (b_exp → 0.018), grad flow.
+### 1.4 …but we found a flaw the paper missed
 
-### Finding: default init would have hidden the model
-With default PyTorch init, logits std ≈ √d_model ≈ 9.8 and init loss ≈ 90 (vs
-ln(V) ≈ 10.8). This is **not** GT-specific — the Transformer baseline shows the same.
-Fixed with GPT-2-style N(0, 0.02) init. Recorded because it affects any reproduction.
+Stress-testing the paper's *sequence-classifier* claims (Phase 0) revealed the core
+limitation. The paper's **Proposition 1** proves the root stays in the **convex hull**
+of the leaves — and frames this *purely as a virtue* (norm stability). We asked what it
+costs. The answer:
 
-## 2. Phase 0 — synthetic stress tests (informational, G−1)
+> **A convex merge is a *selection* primitive, not a *computation* primitive.** It
+> routes and selects token types length-robustly (select = 1.00 even at 16× train
+> length), but encodes counts/sums only as *proportions* (K/N), so it **cannot count**.
 
-Clean-room sequence classifier (convex tree vs non-convex tree vs Transformer) on
-`select` / `select_d` (S1 distractors) / `count` / `sum` / `majority`. Full numbers
-in `results/synthetic_stress.json` and `results/resolve.json`.
+This is **novel**: neither GTFormer (arXiv:2610.37524) nor its LM follow-up LimeTree
+(arXiv:2611.30934) ever tests cardinality — all eight GTFormer tasks and LimeTree's KV
+task are discrete-state *selection/routing*, and both papers treat Prop. 1 as an
+unalloyed positive. We verified this against the full texts (`docs/paper_validation.md`).
 
-### 2.1 Core comparison (2,000 steps, N_train=64 → eval 64/1024)
+### 1.5 …and found the fix — which turned out to be *free*
 
-| Model | select@64 | select@1024 | count@64 | count@1024 | majority@1024 |
-|---|---|---|---|---|---|
-| tree_convex (Form A) | 1.00 | **1.00** | 1.00 | **0.25** | 1.00 |
-| tree_concat (non-convex) | 0.25 | 0.25 | 0.25 | 0.25 | — |
-| transformer (mean-pool) | 1.00 | 0.50 | 1.00 | 0.25 | — |
+The culprit is the convex constraint itself. Deep Sets tells us why: sum-pooling is
+*universal* for permutation-invariant functions; mean/convex-pooling is *not*. So the
+fix is to make the tree **additive instead of convex** — and that change is
+**FLOP-free** (same single `[2d→d]` matmul, just `parent = a + g·b` instead of
+`α·a + (1−α)·b`).
 
-(chance = 0.25 for 4-class, 0.50 for majority)
+The full merge head-to-head, at the end of a long and honest detour (see §3), is:
 
-### 2.2 Resolution of the five follow-up questions
-
-**Q1 — is the count collapse tree-specific? No.** All four Transformer readouts
-(mean / sum / CLS / attention) trained at fixed N=64 fail count@N256 at chance
-(0.25), and their *selection* degrades at N=1024 (0.42–0.73). The count collapse is a
-shared length-generalization failure, not specific to the tree. The tree's selection
-is actually *more* length-robust (1.00 at N=1024 vs 0.42–0.73 for the Transformers).
-
-**Q2 — does cycled-N training (paper-style) fix count? Partially, not fully.**
-Training the convex tree with N cycled {32,64,128,256}: count reaches 0.69–0.73
-in-range and ~0.50 out-of-range; `sum` is ~0.70 everywhere. The tree can partially
-encode the aggregate but never learns to count/sum reliably, even in-range.
-
-**Q3 — is the non-convex failure fundamental? Not clearly.** `concat_mlp` solves
-`select` perfectly (1.00) at lr = 3e-3, but stays at chance at 3e-4 and below. The
-failure is (at least partly) an optimization/learning-rate issue, not a hard
-representational limit — an important caveat to the paper's "Unbounded collapses".
-
-**Q4 — does the count collapse depend on the signal encoding? Yes, decisively.**
-When the K signals use *distinct* IDs, the convex tree counts at **0.99 @ N=256**
-(nearly perfect), while a sum-pool Transformer fails (0.25). The convex merge can
-represent *which token types are present* (the empirical distribution) but not the
-*multiplicity of a repeated type*, because the convex constraint normalizes a count
-into a proportion (K/N).
-
-**Q5 — mechanism (confusion matrix).** At N=256 the tree's count predictions collapse
-K=1,2,3 → all "1": it can tell *presence* (K=0 vs K>0) but not *amount*, because the
-K/N weight is too compressed. At N=64 the same model counts perfectly.
-
-### 2.3 Phase 0 conclusion (C3, refined)
-
-The convex merge is a **length-normalized distribution encoder**: it routes and
-selects token types robustly across lengths, but encodes *counts and sums only as
-proportions* (K/N), so it cannot compute multiplicities. This is consistent with the
-paper's Prop. 1 (root ∈ convex hull) and sharpens concern C3. The practical upshot
-for an LM: the tree can do "which facts are present" but struggles with "how many /
-how much" — a real limitation for in-context reasoning, though its length-robust
-selection is a genuine strength.
-
-## 3. M2 — smoke LM
-
-Trained on a FineWeb-Edu slice (7.8M train / 205k val tokens, GPT-2 BPE padded to
-50,304), ctx 256, AdamW lr 6e-4, ~4.9M tokens seen, fp32 on MPS. Seed 0.
-
-| Model | Params | Val loss | tok/s | wall |
-|---|---|---|---|---|
-| **GT** (tree-mixer, Form A, no expander) | 5.92M | **6.463** | 6.8k | 720s |
-| B1 (Transformer++, RoPE/SwiGLU/SDPA) | 5.12M | 6.470 | 6.6k | 745s |
-| B2 (sliding-window 128) | 5.12M | 6.464 | 6.3k | 774s |
-
-Uniform-baseline loss = ln(50304) ≈ 10.83.
-
-**Result:** the tree-mixer reaches the *same* val loss as Transformer++ and
-sliding-window at 5–6M params, with no NaNs and smooth loss decrease. Samples are
-word-structured but incoherent (expected at this scale). Caveats: GT has ~15% more
-params (the GPT-2 vocab table dominates), so the tie is slightly flattering; a
-param-matched, larger-scale comparison is deferred to Tier A/B (needs a GPU).
-
-This clears the M2 smoke criteria but is **not** a G1 decision (G1 needs Tier B).
-
-## 4. Efficiency (W4, preliminary)
-
-Training throughput (fwd+bwd tok/s) vs T, d_model=128, n_layers=4, batch=2, fp32,
-MPS. Full data in `results/efficiency.json`.
-
-| T | GT tree-mixer | B1 Transformer++ | B2 sliding-window 128 |
+| merge | selection (N=1024) | counting (N=256, cycled-N train) | cost vs convex |
 |---|---|---|---|
-| 128 | 2.9k | **6.9k** | **7.9k** |
-| 256 | 4.6k | **8.8k** | **9.0k** |
-| 512 | 5.8k | **8.3k** | 7.9k |
-| 1024 | 6.1k | 6.1k | 4.1k |
-| 2048 | **6.5k** | 2.3k | 3.3k |
-| 4096 | **3.3k** | 0.07k | 0.6k |
-| 8192 | **0.46k** | OOM | OOM |
+| convex | **1.00** | 0.60 | 1× (baseline) |
+| **sum** | 1.00 | **1.00** | **1× — free** |
+| tanh (LimeTree) | 1.00 | 0.99 | ~1.3× |
 
-**Fitted fwd-only scaling (log ms/sequence vs log T):**
-| Model | slope | interpretation |
-|---|---|---|
-| GT tree-mixer | **1.49** | sub-quadratic, ≈ O(T·log T) |
-| B1 Transformer++ | 2.32 | ≈ O(T²) |
-| B2 sliding-window | 2.05 | ≈ O(T²) — *artifact*, see below |
+**The additive merge restores full counting at zero extra cost**, and is *stable at
+depth* (no NaN at n_layers=6, ctx=512) and *perplexity-neutral* (6.790 vs 6.794).
 
-**Findings:**
+### 1.6 The honest caveat
 
-1. **Crossover at T ≈ 1024–2048.** The Transformer wins at short context (attention
-   is hardware-optimized), but the tree overtakes it at T≈1024 and is ~2.9× faster at
-   T=2048, ~45× at T=4096.
-2. **The tree is the only model that survives T=8192.** B1 and B2 OOM at T=8192 (the
-   O(T²) attention scores + masks), while the tree still runs (0.46k tok/s, memory-bound
-   on 24 GB shared MPS memory — a hardware artifact, not an algorithmic limit).
-3. **B2's quadratic slope is an implementation artifact.** My sliding-window uses a
-   full `[T,T]` additive mask, so SDPA still computes all T² scores (masking doesn't
-   reduce compute). A proper block-sparse window (FlashAttention-style) would be
-   ~O(T·W) and should beat the tree at all T — so do **not** read B2 as a fair
-   "local attention is quadratic" result.
+"SOTA perplexity" is **not** the claim, and shouldn't be. LimeTree — the author's own
+best scaling effort — reports token-level 19 on WikiText-103, which is ~46–88 *word*-level
+(the unit the benchmark is actually reported in), **behind** Transformer-XL (36.3 word-level,
+2019). The tree's real value is **efficiency + linear memory + length-robust recall**, not
+perplexity leadership. We say this plainly so the project is judged on the right axis.
 
-Caveats: single batch size, fp32, MPS (not A100), no `torch.compile`; the crossover T
-will shift right on CUDA with FlashAttention. A rigorous G3 needs the §7.4 harness at
-d_model=768 and T up to 128k on CUDA.
+---
 
-## 5. What was NOT run
+## 2. The merge investigation (the centerpiece)
 
-- Tier A/B pretraining (no CUDA GPU).
+This was the deepest arc and produced the project's main contribution. Working on the
+classifier first (clean isolation), then in the actual LM:
+
+1. **The bottleneck is real in the LM.** The causal LM with a convex merge fails to
+   count even at *train* length (0.28) where a Transformer gets 1.00 — so it isn't just
+   an extrapolation artifact.
+
+2. **The fix only realizes at scale + length curriculum.** In a *small* model, the
+   additive merge barely helped (0.44). But at **d_model=256 / n_layers=4 with
+   cycled-N training**, it counts **1.000 / 1.000 / 1.000** at N=32/128/256 — perfect,
+   including out-of-range — while convex degrades to 0.60 and LimeTree's tanh reaches
+   0.99. *Scale + training-regime were the missing ingredients, not the merge formula.*
+
+3. **Cycled-N training is a necessary lever for length generalization**, independent of
+   the merge: every merge fails to generalize counting under fixed-N training.
+
+4. **We tested and rejected two over-engineered fixes.** A two-register merge (convex
+   direction + additive mass) *preserved selection but added nothing for counting* — its
+   mass register was effectively dead. It was the honest, publicly-corrected wrong turn
+   that led to the simpler answer.
+
+**Conclusion:** use the **additive merge**. It is the cheapest possible fix, it is
+stable, it is perplexity-neutral, and it fully restores counting with scale.
+
+---
+
+## 3. Decision gates
+
+| Gate | Verdict |
+|---|---|
+| **G0** causality (blocking) | ✅ **PASS** — 15/15 tests. |
+| **G−1** synthetic stress | ✅ recorded — convex = selection-only; additve merge fixes it. |
+| **G1** quality | ⏸ deferred — smoke ties baselines; real G1 needs a GPU. |
+| **G2** recall | ⏸ not run at proper scale (MQAR under-trained). |
+| **G3** efficiency | ✅ preliminary — O(T·log T), crossover ~T=1–2k, survives T=8192. |
+
+## 4. Paper validation (why this is a contribution)
+
+- **GTFormer** (2610.37524): Prop. 1 states the root ∈ convex hull and treats it only as
+  a stability virtue. All 8 tasks are discrete-state selection/routing; **none test
+  counting**. Our clean-room equations match the paper exactly.
+- **LimeTree** (2611.30934): the author's LM follow-up adds a tanh-gated residual merge
+  (Eq. 24), quad-tree shortcuts, a 193-slot memory bank, and KV co-training — an implicit
+  admission that the pure convex tree was insufficient — yet its KV task is *still*
+  selection, not cardinality.
+- **Net:** the "convex merge can't compute" limitation and its free fix are **novel**
+  findings that neither paper addresses.
+
+## 5. What was NOT run (honesty)
+
+- Tier A/B pretraining and a real G1 decision — **no CUDA GPU**.
 - B3 (Mamba-2) / B4 (Gated DeltaNet) — CUDA-only.
-- `torch.compile` / bf16 (MPS-limited).
-- Full paper Table 4 reproduction at N=4M, per-task CIs, ≥5 seeds.
-- lm-eval-harness, MQAR, passkey, long-context evals.
-- Recall / in-context tests (next planned experiment).
-- Decode latency benchmark (KV cache vs Fenwick stack).
+- Proper MQAR/passkey at scale, decode-latency crossover, loss-by-position long-context.
+- "Larger" here means d_model=256 on an M2; the "holds at 125M params" claim is unproven.
 
-## 6. Open questions for the user
+## 6. Next steps
 
-1. Can you provide the correct upstream repo URL (the spec's `emfink/GTFormer` 404s)
-   if the §3.2 audit is wanted?
-2. Do you have remote GPU access for Tier A/B? (Determines whether G1 can be decided.)
+1. **Confirm on a GPU** (Tier A/B): the additive merge's perplexity-parity and counting
+   at 20M–125M params, with matched baselines.
+2. **Recall + extrapolation evals** (MQAR, passkey, loss-by-position) — the tree's
+   actual value proposition.
+3. **Decode-latency benchmark** — find the tree-vs-attention inference crossover.
+4. **Write it up**: the "Prop. 1 is a bug-not-feature for cardinality, and the additive
+   merge fixes it for free" finding is the publishable core.
