@@ -208,14 +208,27 @@ was confounded. Both are now addressed:
 - **Architecture pivot — #2 PNA channel mix does not beat RMSNorm-sum:** PNA retains
   multi-type counting (~0.91 @ N1024) but selection is no better than raw sum
   (~0.66/0.43/0.41 at N=1024/4096/8192). RMSNorm-sum remains the best balanced merge.
-- **Architecture pivot — #5 Fenwick prefix attention implemented:** each token now
-  optionally attends over its O(log N) prefix blocks (content-based softmax), added as
-  a residual to the fixed fold. Parallel↔decode equivalence and causality are covered
-  by tests (**201/201 pass**). Causal selection/counting probe is running.
+- **Architecture pivot — #5 Fenwick prefix attention is implemented but unvalidated:**
+  each token optionally attends over its O(log N) prefix blocks, residual to the fixed
+  fold. Parallel↔decode equivalence and causality are covered (**201/201 tests**). The
+  causal probe showed no consistent selection gain and fixed-N counting still collapsed;
+  because the probe lacks a Transformer ceiling, this is **inconclusive**, not a clean
+  negative.
 - **Architecture pivot — #1 size-aware convex is partial:** giving the readout `log(N)`
   preserves selection (2/3 seeds at 1.00 through 8k; third at 0.74–0.76) and improves
   multi-type counting over plain convex, but does not match `sum`; single-type counting
   still collapses at long N (0.24/0.49/0.25 at N1024). A cheap add-on, not a full fix.
+
+### Architecture search summary
+
+| idea | verdict |
+|---|---|
+| #1 size-aware convex | partial: preserves selection, helps some counting, not robust |
+| #2 PNA channel mix | no gain over raw sum; RMSNorm-sum is better |
+| **#3 RMSNorm-sum** | **best balanced: counting retained, mid-range selection restored, perplexity-neutral** |
+| #4 tree + local attention | perplexity-tied across 3 seeds; lower variance |
+| #5 Fenwick prefix attention | implemented + tested; causal probe inconclusive |
+| #6 matrix-valued associative memory | not implemented; clearest remaining route to exact recall |
 
 Full triage (implemented / deferred / discarded) is in `docs/review_followup.md`.
 
