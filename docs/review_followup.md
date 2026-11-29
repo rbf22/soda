@@ -56,6 +56,10 @@ Every recommendation is classified: **implement now**, **defer (reason)**, or
 - **#1 size-aware convex (3 seeds):** selection preserved (2/3 seeds 1.00 through 8k;
   third 0.74–0.76), multi-type counting improves over plain convex, but single-type
   counting still collapses at N1024 (0.24/0.49/0.25). Cheap add-on, not a full fix.
+- **#4 tree + local64 (3 seeds):** tree-only 6.774±0.048, convex+local64
+  6.769±0.022, sum+local64 6.761±0.019. **Perplexity-tied**; local64 lowers variance,
+  but the seed-0 improvement did not replicate. Candidate for local recall, not a
+  confirmed quality fix.
 - **Multi-seed round 2 running:** counting key configs (3 seeds), extended counting
   (3 seeds), selection to 8k (3 seeds, including normalized sums), and one d=256/4L
   cycled counting point. Easier MQAR (4 pairs, higher LR, longer) queued.

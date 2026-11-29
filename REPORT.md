@@ -193,10 +193,11 @@ was confounded. Both are now addressed:
   Convex stays at 0.74–0.76 at N=2048–8192; `sum` falls 0.85→0.51→0.32→0.26;
   tanh is intermediate (0.58/0.51/0.51). **Sum wins counting; convex wins long-range
   selection.** No single merge dominates both.
-- **Architecture pivot — #4 local attention works:** adding block-causal local attention
-  (block=64) to the tree improves seed-0 smoke val loss from **6.794 (tree-only) to
-  6.743 (convex+local64) / 6.739 (sum+local64)** at +74k params. Single-seed, but this is
-  the first architecture change that improves LM quality rather than just validation.
+- **Architecture pivot — #4 local attention is perplexity-tied:** 3-seed means are
+  tree-only **6.774±0.048**, convex+local64 **6.769±0.022**, sum+local64
+  **6.761±0.019**. Local64 lowers variance, but the mean improvement is within seed
+  noise; the seed-0 "win" did not replicate. It may still help exact local recall,
+  but no LM-quality edge is established.
 - **Architecture pivot — #1 size-aware convex is partial:** giving the readout `log(N)`
   preserves selection (2/3 seeds at 1.00 through 8k; third at 0.74–0.76) and improves
   multi-type counting over plain convex, but does not match `sum`; single-type counting

@@ -22,3 +22,22 @@ device=mps dtype=float32 model=gt
 params=5,994,528
 train_tokens=7,800,254 val_tokens=205,049
 step 100/600 | loss 7.6163 val 7.6305 | 5317 tok/s | 77s
+step 200/600 | loss 7.3158 val 7.1666 | 5644 tok/s | 145s
+step 300/600 | loss 6.9090 val 6.9457 | 5529 tok/s | 222s
+step 400/600 | loss 6.8208 val 6.8236 | 5496 tok/s | 298s
+step 500/600 | loss 6.7234 val 6.7908 | 5442 tok/s | 376s
+step 600/600 | loss 6.7142 val 6.7799 | 5433 tok/s | 452s
+done. best_val_loss=6.7799
+device=mps dtype=float32 model=gt
+params=5,994,528
+train_tokens=7,800,254 val_tokens=205,049
+step 100/600 | loss 7.6177 val 7.6291 | 5310 tok/s | 77s
+step 200/600 | loss 7.3104 val 7.1605 | 5331 tok/s | 154s
+step 300/600 | loss 6.9018 val 6.9417 | 5309 tok/s | 231s
+step 400/600 | loss 6.8128 val 6.8174 | 5295 tok/s | 309s
+step 500/600 | loss 6.7199 val 6.7846 | 5308 tok/s | 386s
+step 600/600 | loss 6.7076 val 6.7726 | 5282 tok/s | 465s
+done. best_val_loss=6.7726
+tree_only mean 6.773176183700562 std 0.03361058907981984 n 5 [6.794248771667481, 6.80766749382019, 6.719482350349426, 6.771920180320739, 6.77256212234497]
+convex_local64 mean 6.768583734830221 std 0.022343230934879485 n 3 [6.783012533187867, 6.779891681671143, 6.742846989631653]
+sum_local64 mean 6.76107227007548 std 0.01934773237396661 n 3 [6.771920180320739, 6.77256212234497, 6.73873450756073]

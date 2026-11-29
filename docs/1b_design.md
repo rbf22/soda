@@ -58,10 +58,10 @@ counting; do not lock the backbone to pure sum before this comparison.
 - **#3 normalized sum:** `sum_scaled` (fixed 1/√2 per level) and `sum_rmsnorm` are
   implemented as cheap ablations.
 - **#4 tree + exact local attention:** `local_attn_block=64` adds block-causal SDPA
-  inside each layer, alongside the global tree path. This targets the local-precision
-  gap (window-128 tied the tree on smoke perplexity). Seed-0 smoke (600 steps) improves
-  val loss **6.794 → 6.743 (convex+local64) / 6.739 (sum+local64)** at +74k params;
-  multi-seed confirmation is the next step.
+  inside each layer, alongside the global tree path. Three-seed smoke means are
+  tree-only **6.774±0.048**, convex+local64 **6.769±0.022**, sum+local64
+  **6.761±0.019**: **perplexity-tied**, with lower variance but no quality edge.
+  It remains a candidate for exact local recall, not a confirmed perplexity fix.
 
 The 1B shortlist should therefore include **tree-only convex**, **tree + local64**, and
 **sum/tanh + local64**, not just a merge swap.

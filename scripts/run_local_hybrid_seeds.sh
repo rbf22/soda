@@ -14,7 +14,7 @@ done
 python3 - <<'PY'
 import json, glob, statistics
 specs = [
-    ("tree_only", ["results/seeds/gt_s*/summary.json"]),
+    ("tree_only", ["results/seeds/gt_s[0-9]/summary.json"]),
     ("convex_local64", ["results/smoke_gt_local64/summary.json", "results/seeds/gt_local64_s*/summary.json"]),
     ("sum_local64", ["results/smoke_gt_sum_local64/summary.json", "results/seeds/gt_sum_local64_s*/summary.json"]),
 ]
