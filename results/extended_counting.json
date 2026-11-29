@@ -1,0 +1,30 @@
+[
+  {
+    "merge": "convex",
+    "task": "count_multitype",
+    "acc@N64": 0.38,
+    "acc@N256": 0.292,
+    "acc@N1024": 0.282
+  },
+  {
+    "merge": "convex",
+    "task": "sum_varied",
+    "acc@N64": 0.546,
+    "acc@N256": 0.515,
+    "acc@N1024": 0.505
+  },
+  {
+    "merge": "sum_merge",
+    "task": "count_multitype",
+    "acc@N64": 0.999,
+    "acc@N256": 0.972,
+    "acc@N1024": 0.715
+  },
+  {
+    "merge": "sum_merge",
+    "task": "sum_varied",
+    "acc@N64": 0.395,
+    "acc@N256": 0.38,
+    "acc@N1024": 0.36
+  }
+]
