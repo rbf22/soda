@@ -18,6 +18,14 @@ Every recommendation is classified: **implement now**, **defer (reason)**, or
   collapses at N128/256, while **cycled-N gives 1.000/1.000/1.000**. Width + curriculum
   matter; extra depth is not required. **d_model=256 rows dropped at user request to
   save time**; the 64/128 grid is saved in `results/counting_ablation.json`.
+- **Extended counting (seeded):** `sum` restores multi-type count (0.999/0.972/0.715)
+  but varied-range sums remain harder than convex — claim *counting*, not arbitrary sums.
+- **Loss-by-position (ctx=512):** GT is flat, but local-only window-128 is equally flat
+  and slightly better at long positions — no long-range advantage demonstrated yet.
+- **Selection at 2k–8k (seeded):** convex 1.00/0.76/0.74/0.76; sum
+  0.85/0.51/0.32/0.26; tanh 0.999/0.58/0.51/0.51. **Sum wins counting but loses
+  long-range selection; convex wins routing.** The 1B design now calls for a merge
+  comparison / hybrid, not an unconditional sum default.
 
 ## 1. G0 / precision / long decode
 

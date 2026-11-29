@@ -26,7 +26,7 @@ So: **shrink the readout/leaf, and spend the saved budget on depth** (more tree 
 | vocab_size | 50304 | GPT-2 BPE, per spec |
 | d_model | 1024 | |
 | n_layers | **24** | depth reinvestment (vs ~15 at full width) |
-| gate_form | **"sum"** | additive merge — restores counting, zero cost |
+| gate_form | **"sum"** | counting-oriented candidate; see merge trade-off below |
 | leaf_mlp_hidden | **2048 (2d)** | halved from 4d |
 | gate_mlp_hidden | **2048 (2d)** | halved from 4d (the biggest lever) |
 | mlp_ratio | 4.0 | SwiGLU standard |
@@ -34,6 +34,21 @@ So: **shrink the readout/leaf, and spend the saved budget on depth** (more tree 
 | use_expander | False | paper's best variant; keeps decode memory O(log T) |
 | use_shift | True | left-neighbour leaf binding |
 | max_train_len | 2048 | |
+
+## Merge trade-off (important)
+
+`gate_form="sum"` is a **counting-oriented candidate, not an unconditional LM default**.
+The seeded selection-length probe (2k–8k) shows:
+
+| merge | selection @ N8192 | counting @ N256 (cycled) |
+|---|---|---|
+| convex | **0.76** | fails |
+| sum | 0.26 | **1.00** |
+| tanh | 0.51 | ~0.99 |
+
+So the 1B run should compare **convex vs sum vs tanh vs a hybrid** (convex routing +
+additive counting channel). For a long-context LM, routing/recall may matter more than
+counting; do not lock the backbone to pure sum before this comparison.
 
 ## Parameter breakdown (d=1024)
 
@@ -64,7 +79,8 @@ The readout is the knob that buys speed at possible quality cost. Ablate, at fix
 
 1. **Readout width:** gate_mlp_hidden ∈ {4d, 2d, d, "bare linear `u + W_td·P`"}.
 2. **Leaf width:** leaf_mlp_hidden ∈ {4d, 2d, "single linear [2d→d]"}.
-3. **Merge:** sum vs tanh-residual (LimeTree) — confirm sum holds perplexity at scale.
+3. **Merge:** convex vs sum vs tanh-residual vs hybrid — measure the counting/routing
+   trade-off and perplexity at scale, not just counting.
 4. **Depth vs width:** n_layers ∈ {16, 24, 32} at fixed params.
 
 Success criterion: the winning config keeps perplexity within a few % of the full-width

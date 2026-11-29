@@ -11,8 +11,8 @@ A **causal tree-mixer** — message passing over a balanced binary tree, with a 
 prefix broadcast replacing attention — is a *verifiably correct* attention replacement
 that **matches Transformer++ perplexity at small scale**, **scales better with context**
 (O(N·log N) vs O(N²)), and — once we fixed a representational flaw the original paper
-overlooked — **restores robust counting at zero extra compute** (arbitrary varied-range
-sums remain harder, and are an open limitation).
+overlooked — **a free additive merge restores counting, but at the cost of long-range
+selection; the two are a real trade-off, not a single winner**.
 
 ---
 
@@ -123,10 +123,14 @@ classifier first (clean isolation), then in the actual LM:
    mass register was effectively dead. It was the honest, publicly-corrected wrong turn
    that led to the simpler answer.
 
-**Conclusion:** use the **additive merge**. It is the cheapest possible fix, it is
-stable, it is perplexity-neutral, and it restores counting with **width + a length
-curriculum** (d_model=128 / 2L / cycled-N already gives 1.00 at N=32/128/256); extra
-depth is not required.
+**Conclusion:** the merge choice is a **trade-off, not a single winner**:
+- **convex** is the best length-robust router (0.74–0.76 selection at 4k–8k) but cannot count;
+- **sum** is the best counting fix (1.00 at N=32/128/256 with width + curriculum) but loses
+  selection at long N (0.26 at 8k);
+- **tanh** is the compromise (good counting, intermediate long-range selection).
+
+For a long-context LM, the principled next step is a **hybrid** (convex routing + additive
+counting channel, or a convex/tanh mix), not an unconditional switch to pure `sum`.
 
 ---
 
@@ -163,6 +167,10 @@ was confounded. Both are now addressed:
   (6.48/6.51/6.47/6.46) and slightly better at the longest bucket. At smoke scale there
   is **no evidence of a long-range advantage** — length-robust does not yet mean
   "uses long context."
+- **Selection at 2k–8k (seeded):** the additive merge's unboundedness costs routing.
+  Convex stays at 0.74–0.76 at N=2048–8192; `sum` falls 0.85→0.51→0.32→0.26;
+  tanh is intermediate (0.58/0.51/0.51). **Sum wins counting; convex wins long-range
+  selection.** No single merge dominates both.
 
 Full triage (implemented / deferred / discarded) is in `docs/review_followup.md`.
 
