@@ -1,12 +1,23 @@
 # SODA
 
+[![tests](https://github.com/rbf22/soda/actions/workflows/tests.yml/badge.svg)](https://github.com/rbf22/soda/actions/workflows/tests.yml)
+
 **Public repo:** https://github.com/rbf22/soda  
-**Report:** https://github.com/rbf22/soda/blob/main/REPORT.md
+**Report:** https://github.com/rbf22/soda/blob/main/REPORT.md  
+**Standalone finding:** https://github.com/rbf22/soda/blob/main/docs/finding.md
 
 A clean-room implementation and evaluation of a **causal, per-token GTFormer-style
 tree-mixer language model**. SODA tests whether tree message passing (balanced
 binary tree contraction + Fenwick prefix broadcast) is a viable replacement for
 attention in an autoregressive LLM.
+
+## Key finding
+
+The paper's convex merge (Proposition 1) keeps the root in the leaf convex hull —
+great for norm stability, but it makes the tree a **selection/mean primitive that
+cannot count**. An **additive merge restores counting at zero extra FLOPs**, but loses
+long-range selection at 2k–8k. The honest result is a **trade-off**, and it motivates
+a hybrid. See [docs/finding.md](docs/finding.md) for the evidence and limitations.
 
 The design and evaluation plan come from `gtformer_causal_implementation_spec.md`
 (Rev 3), which analyzes *GTFormer* (arXiv:2610.37524v1).
@@ -24,9 +35,9 @@ src/gtcausal/        clean-room causal model (config, tree, backpointer, model, 
 src/baselines/       matched baselines (Transformer++, sliding window, Mamba-2, ...)
 src/synthetic_stress/  Phase 0 synthetic stress tests (S1–S7)
 tests/               unit tests (§4.6)
-configs/             training configs (tierA / tierB)
+configs/             training configs (tierA / tierB / tierC 1B)
 scripts/             train.py, eval_*.py, bench_*.py
-docs/                upstream_audit.md and other notes
+docs/                finding.md, review_followup.md, 1b_design.md, ...
 results/             raw JSON/CSV per run
 REPORT.md            final report
 ```

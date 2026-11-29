@@ -26,3 +26,8 @@ step 200/600 | loss 7.3564 val 7.2663 | 7124 tok/s | 115s
 step 300/600 | loss 7.0828 val 7.0141 | 7120 tok/s | 173s
 step 400/600 | loss 6.9207 val 6.8940 | 7151 tok/s | 229s
 step 500/600 | loss 6.8137 val 6.8673 | 7279 tok/s | 281s
+step 600/600 | loss 6.7131 val 6.8101 | 7343 tok/s | 335s
+done. best_val_loss=6.8101
+device=mps dtype=float32 model=gt
+params=5,920,608
+train_tokens=7,800,254 val_tokens=205,049
