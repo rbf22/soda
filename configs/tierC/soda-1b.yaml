@@ -1,0 +1,30 @@
+# SODA 1B — training-efficient tree-mixer config (Tier C target)
+# See docs/1b_design.md for the rationale and FLOPs accounting.
+# Fields mirror src/gtcausal/config.py GTCausalConfig (a YAML loader is TODO).
+
+vocab_size: 50304
+d_model: 1024
+n_layers: 24
+max_train_len: 2048
+
+gate_form: "sum"            # additive merge (restores counting, zero cost)
+merge_mlp: false
+share_across_levels: true
+use_shift: true
+use_expander: false         # O(log T) decode memory
+expander_mode: "hash_back"
+b_exp_init: -4.0
+b_override_init: 0.2
+level_embedding: false
+seed: 0
+
+# --- reduced per-token overhead (the training-speed lever) ---
+leaf_mlp_hidden: 2048       # 2*d_model (was 4*d_model)
+gate_mlp_hidden: 2048       # 2*d_model (was 4*d_model)
+merge_mlp_ratio: 4
+mlp_ratio: 4.0              # SwiGLU
+swiglu_mlp: true
+
+norm_eps: 1.0e-5
+
+# ~983M params (embedding 51.5M + 24 layers x 38.8M)

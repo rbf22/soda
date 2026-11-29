@@ -1,0 +1,77 @@
+# SODA 1B design — training-efficient tree-mixer
+
+## The principle
+
+From the FLOPs accounting (REPORT §"training speed"), the tree-mixer's per-token,
+per-layer cost is dominated by three *per-token MLPs*, not by the tree itself:
+
+| component | current FLOPs/token | params/layer (d=1024) |
+|---|---|---|
+| leaf shift (2d→4d→d) | 24d² | 12.6M |
+| token-output gate+update (2×[3d→4d→d]) | 66d² | 34.6M |
+| SwiGLU | 24d² | 12.6M |
+| merges (bottom-up + top-down) | 8d² | 2.1M |
+| **total** | **122d²** | **61.9M** |
+
+The merges — the actual tree — are only **6%** of the cost. The rest is overhead we
+inherited by applying the paper's *classifier* readout (Eqs. 12–13) at **every layer**.
+
+So: **shrink the readout/leaf, and spend the saved budget on depth** (more tree levels
+= more sequential computation + longer effective range, which is the tree's strength).
+
+## The config (`soda-1b`)
+
+| field | value | rationale |
+|---|---|---|
+| vocab_size | 50304 | GPT-2 BPE, per spec |
+| d_model | 1024 | |
+| n_layers | **24** | depth reinvestment (vs ~15 at full width) |
+| gate_form | **"sum"** | additive merge — restores counting, zero cost |
+| leaf_mlp_hidden | **2048 (2d)** | halved from 4d |
+| gate_mlp_hidden | **2048 (2d)** | halved from 4d (the biggest lever) |
+| mlp_ratio | 4.0 | SwiGLU standard |
+| share_across_levels | True | merge weights shared across tree levels |
+| use_expander | False | paper's best variant; keeps decode memory O(log T) |
+| use_shift | True | left-neighbour leaf binding |
+| max_train_len | 2048 | |
+
+## Parameter breakdown (d=1024)
+
+| component | params |
+|---|---|
+| embedding (50304×1024) | 51.5M |
+| per layer: leaf 6.3M + merge 2.1M + tok_out 17.8M + swiglu 12.6M | 38.8M |
+| × 24 layers | 931M |
+| **total** | **≈ 983M (~1B)** |
+
+## FLOPs and the crossover
+
+Per-token-per-layer FLOPs drop from **122d² → 78d²** (the readout 66→34d², leaf 24→12d²).
+
+| d_model | crossover T (vs Transformer++ 32d² + 4T·d) |
+|---|---|
+| 128 | ~1.5k |
+| 1024 | ~11.8k |
+| 2048 | ~23.6k |
+
+At d=1024 the crossover moves from ~23k (full-width design) to **~12k** — so at a
+4k–16k training context the tree is now *competitive*, not 3–4× slower.
+
+## Ablations to run (quality vs speed trade-off)
+
+The readout is the knob that buys speed at possible quality cost. Ablate, at fixed
+~1B params and same token budget:
+
+1. **Readout width:** gate_mlp_hidden ∈ {4d, 2d, d, "bare linear `u + W_td·P`"}.
+2. **Leaf width:** leaf_mlp_hidden ∈ {4d, 2d, "single linear [2d→d]"}.
+3. **Merge:** sum vs tanh-residual (LimeTree) — confirm sum holds perplexity at scale.
+4. **Depth vs width:** n_layers ∈ {16, 24, 32} at fixed params.
+
+Success criterion: the winning config keeps perplexity within a few % of the full-width
+design while training ~2× faster (measured tok/s, not FLOPs).
+
+## What this still needs
+
+A GPU. The config is a plan; confirming "~2× faster training at 1B with no perplexity
+loss" requires the Tier C run the spec already anticipated, and the `merge_mlp`/readout
+ablations above are exactly the §7.5 set narrowed to the lever that matters most.
