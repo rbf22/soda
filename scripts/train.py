@@ -44,6 +44,7 @@ def build_model(args):
             gate_mlp_hidden=args.gate_mlp_hidden,
             local_attn_block=args.local_attn_block,
             local_attn_heads=args.local_attn_heads,
+            prefix_attention=args.prefix_attention,
         )
         return GTCausalLM(cfg)
     if args.model == "b1":
@@ -119,6 +120,7 @@ def main():
     ap.add_argument("--gate_mlp_hidden", type=int, default=0)   # 0 => 4*d_model
     ap.add_argument("--local_attn_block", type=int, default=0)  # 0 = off; e.g. 64
     ap.add_argument("--local_attn_heads", type=int, default=4)
+    ap.add_argument("--prefix_attention", action="store_true")  # attend over Fenwick prefix blocks
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default=None)
     ap.add_argument("--dtype", default="float32")

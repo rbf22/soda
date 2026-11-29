@@ -54,6 +54,8 @@ class TreeMixerLayer(nn.Module):
             if config.local_attn_block > 0
             else None
         )
+        self.prefix_q = nn.Linear(d, d, bias=False) if config.prefix_attention else None
+        self.prefix_k = nn.Linear(d, d, bias=False) if config.prefix_attention else None
 
     def _merge(self, level: int, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
         if self.config.share_across_levels:
@@ -87,6 +89,8 @@ class TreeMixerLayer(nn.Module):
             S.append(self._merge(l, h[:, 0::2], h[:, 1::2]))
 
         P = top_down_prefix(S, self._merge, L)
+        if self.prefix_q is not None:
+            P = P + self._prefix_attention(u, S, L)
         tree_out = self.tok_out(u, P)
         x = x + tree_out
 
@@ -98,6 +102,25 @@ class TreeMixerLayer(nn.Module):
         if T != T_pad:
             x = x[:, :T]
         return x
+
+    def _prefix_attention(self, u: torch.Tensor, S, L: int) -> torch.Tensor:
+        """Content-based attention over the O(log T) Fenwick blocks of each prefix."""
+        if L == 0:
+            return torch.zeros_like(u)
+        B, T, D = u.shape
+        device = u.device
+        t = torch.arange(T, device=device)
+        levels = torch.arange(L, device=device)
+        idx = (t[:, None] >> (levels[None, :] + 1)) * 2
+        mask = ((t[:, None] >> levels[None, :]) & 1).bool()
+        blocks = torch.stack([S[k][:, idx[:, k]] for k in range(L)], dim=2)  # [B,T,L,D]
+        q = self.prefix_q(u)
+        k = self.prefix_k(blocks)
+        scores = (q.unsqueeze(2) * k).sum(dim=-1) / (D ** 0.5)
+        scores = scores.masked_fill(~mask.unsqueeze(0), -1e4)
+        weights = scores.softmax(dim=2)
+        weights = weights * mask.any(dim=1).unsqueeze(0).unsqueeze(-1)  # t=0 -> zero
+        return (weights.unsqueeze(-1) * blocks).sum(dim=2)
 
     def _backpointer(self, level: int, n: int) -> torch.Tensor:
         from .backpointer import get_backpointer

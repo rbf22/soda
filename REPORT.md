@@ -205,9 +205,13 @@ was confounded. Both are now addressed:
   without sacrificing the count signal; 8k selection remains the open weakness. The
   actual LM smoke is **perplexity-neutral**: 6.792 vs tree-only 6.794 / raw sum 6.790
   (seed 0, 600 steps).
-- **Architecture pivot — #2 PNA channel mix implemented:** convex + additive + max
-  channel groups in one node, with independent gates. Multi-seed counting/selection
-  probe is queued.
+- **Architecture pivot — #2 PNA channel mix does not beat RMSNorm-sum:** PNA retains
+  multi-type counting (~0.91 @ N1024) but selection is no better than raw sum
+  (~0.66/0.43/0.41 at N=1024/4096/8192). RMSNorm-sum remains the best balanced merge.
+- **Architecture pivot — #5 Fenwick prefix attention implemented:** each token now
+  optionally attends over its O(log N) prefix blocks (content-based softmax), added as
+  a residual to the fixed fold. Parallel↔decode equivalence and causality are covered
+  by tests (**201/201 pass**). Causal selection/counting probe is running.
 - **Architecture pivot — #1 size-aware convex is partial:** giving the readout `log(N)`
   preserves selection (2/3 seeds at 1.00 through 8k; third at 0.74–0.76) and improves
   multi-type counting over plain convex, but does not match `sum`; single-type counting

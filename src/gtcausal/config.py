@@ -35,6 +35,7 @@ class GTCausalConfig:
     swiglu_mlp: bool = True              # token-wise SwiGLU between layers (spec 4.3)
     local_attn_block: int = 0             # 0 = off; >0 = block-causal local attention branch
     local_attn_heads: int = 4
+    prefix_attention: bool = False        # attend over O(log N) Fenwick prefix blocks
 
     # --- norm ---
     norm_eps: float = 1e-5
