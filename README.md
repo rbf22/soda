@@ -1,5 +1,8 @@
 # SODA
 
+**Public repo:** https://github.com/rbf22/soda  
+**Report:** https://github.com/rbf22/soda/blob/main/REPORT.md
+
 A clean-room implementation and evaluation of a **causal, per-token GTFormer-style
 tree-mixer language model**. SODA tests whether tree message passing (balanced
 binary tree contraction + Fenwick prefix broadcast) is a viable replacement for
