@@ -38,3 +38,7 @@ PYTHONPATH=src python3 -m pytest -q
 
 Developed on Apple M2 (MPS, no CUDA). Tier A/B pretraining is infeasible on this
 hardware; see REPORT.md for what would need a real GPU.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
