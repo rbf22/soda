@@ -58,7 +58,8 @@ counting; do not lock the backbone to pure sum before this comparison.
 - **#3 normalized sum:** `sum_scaled` (fixed 1/√2 per level) hurts; **`sum_rmsnorm` is
   the best balanced merge so far** — it retains counting (0.940 @ N1024) while lifting
   selection to 0.995/0.905/0.573 at N=1024/2048/4096 (raw sum: 0.67/0.51/0.42).
-  8k selection remains weak (0.34).
+  8k selection remains weak (0.34). The actual LM smoke is perplexity-neutral
+  (6.792 vs tree-only 6.794 / raw sum 6.790, seed 0), making it the leading candidate.
 - **#4 tree + exact local attention:** `local_attn_block=64` adds block-causal SDPA
   inside each layer, alongside the global tree path. Three-seed smoke means are
   tree-only **6.774±0.048**, convex+local64 **6.769±0.022**, sum+local64

@@ -1,0 +1,4 @@
+{'task': 'count_multitype', 'merge': 'convex', 'seed': 0, 'acc@N64': 0.7580729166666667, 'acc@N256': 0.5869791666666667, 'acc@N1024': 0.19036458333333334}
+{'task': 'count_multitype', 'merge': 'convex', 'seed': 1, 'acc@N64': 0.75390625, 'acc@N256': 0.58984375, 'acc@N1024': 0.2799479166666667}
+{'task': 'count_multitype', 'merge': 'convex', 'seed': 2, 'acc@N64': 0.2950520833333333, 'acc@N256': 0.31197916666666664, 'acc@N1024': 0.31197916666666664}
+{'task': 'count_multitype', 'merge': 'sum_merge', 'seed': 0, 'acc@N64': 1.0, 'acc@N256': 0.9997395833333333, 'acc@N1024': 0.9416666666666667}

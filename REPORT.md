@@ -202,7 +202,9 @@ was confounded. Both are now addressed:
   selection means at N=1024/2048/4096/8192 are raw sum 0.67/0.51/0.42/0.36, 1/√2-scaled
   0.34/0.25/0.25/0.24, and **RMSNorm-sum 0.995/0.905/0.573/0.34**. Crucially, RMSNorm
   **retains counting** (0.940 @ N1024 vs raw sum 0.932). It improves mid-range routing
-  without sacrificing the count signal; 8k selection remains the open weakness.
+  without sacrificing the count signal; 8k selection remains the open weakness. The
+  actual LM smoke is **perplexity-neutral**: 6.792 vs tree-only 6.794 / raw sum 6.790
+  (seed 0, 600 steps).
 - **Architecture pivot — #2 PNA channel mix implemented:** convex + additive + max
   channel groups in one node, with independent gates. Multi-seed counting/selection
   probe is queued.
