@@ -1,0 +1,6 @@
+=== gt (d_model=128, n_layers=4) ===
+  T=  128 | fwd+bwd 5500.0±14.0 tok/s | fwd 24614.0±73.0 tok/s | mem 1301.6 MB
+  T=  256 | fwd+bwd 7152.0±64.0 tok/s | fwd 29110.0±167.0 tok/s | mem 1482.7 MB
+  T=  512 | fwd+bwd 8220.0±89.0 tok/s | fwd 31646.0±185.0 tok/s | mem 2789.9 MB
+  T= 1024 | fwd+bwd 9029.0±85.0 tok/s | fwd 32980.0±622.0 tok/s | mem 5376.4 MB
+  T= 2048 | fwd+bwd 9223.0±50.0 tok/s | fwd 34040.0±279.0 tok/s | mem 9156.1 MB

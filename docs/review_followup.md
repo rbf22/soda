@@ -30,6 +30,9 @@ Every recommendation is classified: **implement now**, **defer (reason)**, or
   comparison / hybrid, not an unconditional sum default.
 - **Three-seed smoke (600 steps):** GT 6.774±0.048, B1 6.818±0.010, B2 6.813±0.010.
   GT is slightly better on average but more variable — competitive, not a decisive win.
+- **MQAR (d=96/3L/2000):** convex 0.089/0.071, sum 0.180/0.094, tanh 0.244/0.130,
+  Transformer 0.070/0.064 (8/32 pairs; chance 0.0625). **Inconclusive** — the
+  Transformer fails the ceiling check, so the task/readout setup is not valid yet.
 
 ## 1. G0 / precision / long decode
 
@@ -80,11 +83,11 @@ Every recommendation is classified: **implement now**, **defer (reason)**, or
 
 | item | decision | reason |
 |---|---|---|
-| warmup/repeats/CI | implement | cheap change to harness |
+| warmup/repeats/CI | implemented; full MPS run pending | harness smoke passed on CPU |
 | fused SDPA check | covered | B1 already uses `F.scaled_dot_product_attention` |
-| memory measurement | implement MPS/CUDA | cheap harness change |
-| MQAR proper scale | defer to GPU | first run showed setup under-trained; needs compute |
-| passkey / loss-by-position | implement simple versions later | separate eval workstream |
+| memory measurement | implemented; full MPS run pending | harness reports peak MPS/CUDA memory |
+| MQAR proper scale | inconclusive; defer | Transformer also near chance (0.070/0.064), so no valid ceiling; needs simpler task/readout |
+| passkey / loss-by-position | loss-by-position done; passkey via select-length | select-length is a one-signal retrieval probe to 8k |
 | decode latency | defer | needs optimized decoder + KV-cache Transformer |
 | Mamba-2 / Gated DeltaNet | defer to CUDA | not runnable on MPS |
 | CPU/MPS linear-attention baseline | defer | separate architecture; not a correctness blocker |

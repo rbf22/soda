@@ -1,0 +1,22 @@
+[
+  {
+    "model": "A",
+    "acc_8pairs": 0.089,
+    "acc_32pairs": 0.071
+  },
+  {
+    "model": "sum",
+    "acc_8pairs": 0.18,
+    "acc_32pairs": 0.094
+  },
+  {
+    "model": "tanh",
+    "acc_8pairs": 0.244,
+    "acc_32pairs": 0.13
+  },
+  {
+    "model": "transformer",
+    "acc_8pairs": 0.07,
+    "acc_32pairs": 0.064
+  }
+]

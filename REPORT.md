@@ -194,7 +194,10 @@ Full triage (implemented / deferred / discarded) is in `docs/review_followup.md`
 
 - Tier A/B pretraining and a real G1 decision — **no CUDA GPU**.
 - B3 (Mamba-2) / B4 (Gated DeltaNet) — CUDA-only.
-- Proper MQAR/passkey at scale, decode-latency crossover, loss-by-position long-context.
+- Proper MQAR remains **inconclusive**: at d=96/3L/2000 steps even the Transformer stays
+  near chance (0.070/0.064), so the task/readout setup fails the ceiling check. Passkey is
+  approximated by the select-length probe; loss-by-position is run at ctx=512.
+- Decode-latency crossover, Mamba-2/Gated DeltaNet, and a CPU/MPS linear-attention baseline.
 - "Larger" here means d_model=256 on an M2; the "holds at 125M params" claim is unproven.
 
 ## 6. Next steps
