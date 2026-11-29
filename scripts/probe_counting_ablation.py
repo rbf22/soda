@@ -49,7 +49,7 @@ def main():
                 train(model, Ls, args.steps, args.batch, 3e-4, 0, device)
                 row = {"d_model": d, "n_layers": layers, "curriculum": curriculum}
                 for N in (32, 128, 256):
-                    row[f"acc@N{N}"] = round(eval_acc(model, args.batch, N + 2, 0, device), 3)
+                    row[f"acc@N{N}"] = round(eval_acc(model, args.batch, N + 2, 0, device, n_batches=50), 3)
                 results.append(row)
                 print(row, flush=True)
 

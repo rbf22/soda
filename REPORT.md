@@ -105,11 +105,13 @@ classifier first (clean isolation), then in the actual LM:
    count even at *train* length (0.28) where a Transformer gets 1.00 — so it isn't just
    an extrapolation artifact.
 
-2. **The fix only realizes at scale + length curriculum.** In a *small* model, the
-   additive merge barely helped (0.44). But at **d_model=256 / n_layers=4 with
-   cycled-N training**, it counts **1.000 / 1.000 / 1.000** at N=32/128/256 — perfect,
-   including out-of-range — while convex degrades to 0.60 and LimeTree's tanh reaches
-   0.99. *Scale + training-regime were the missing ingredients, not the merge formula.*
+2. **The curriculum, not scale, is the lever (reviewer correction).** My first successful
+   run changed width, depth, and curriculum together (d_model=256 / 4L / cycled-N), so
+   the report initially credited scale. A follow-up ablation separates them: at
+   **d_model=64 / 2L**, fixed-N training stays at chance (0.27/0.25/0.25), while
+   **cycled-N alone gives 1.000/1.000/1.000** at N=32/128/256. The original "needs scale"
+   conclusion was confounded; **the length curriculum is what lets the additive merge
+   learn a count instead of the K/N shortcut.**
 
 3. **Cycled-N training is a necessary lever for length generalization**, independent of
    the merge: every merge fails to generalize counting under fixed-N training.
@@ -120,7 +122,8 @@ classifier first (clean isolation), then in the actual LM:
    that led to the simpler answer.
 
 **Conclusion:** use the **additive merge**. It is the cheapest possible fix, it is
-stable, it is perplexity-neutral, and it fully restores counting with scale.
+stable, it is perplexity-neutral, and it fully restores counting **with a length
+curriculum** (cycled-N), without needing extra width or depth.
 
 ---
 
@@ -128,11 +131,28 @@ stable, it is perplexity-neutral, and it fully restores counting with scale.
 
 | Gate | Verdict |
 |---|---|
-| **G0** causality (blocking) | ✅ **PASS** — 15/15 tests. |
+| **G0** causality (blocking) | ✅ **PASS** — **152/152 tests**, parametrized over convex/sum/tanh, including bf16/fp16, long-T decode, gradcheck, and checkpoint resume. |
 | **G−1** synthetic stress | ✅ recorded — convex = selection-only; additive merge fixes it. |
 | **G1** quality | ⏸ deferred — smoke ties baselines; real G1 needs a GPU. |
 | **G2** recall | ⏸ not run at proper scale (MQAR under-trained). |
 | **G3** efficiency | ✅ preliminary — O(T·log T), crossover ~T=1–2k, survives T=8192. |
+
+### 3.1 Reviewer follow-up (implemented)
+
+The public review correctly flagged that G0 was convex-only and that the scale claim
+was confounded. Both are now addressed:
+
+- **G0 × {convex, sum, tanh}**: causality, decode equivalence (with/without expander),
+  padding, length-agnosticism, grad flow; plus explicit sum-not-hull semantics.
+- **Correctness/regressions**: exhaustive Fenwick (already 0…4095), edge lengths,
+  batch independence, determinism, O(log N) decode state, float64 gradcheck, fp16/bf16,
+  CPU↔MPS parity, sum decode to T=2048 with drift bound, 24-layer activation norms,
+  init regression, 1B YAML/meta config, checkpoint+optimizer+RNG resume.
+- **Experiment harnesses**: task-generator label/overlap tests, width/depth/curriculum
+  ablation, multi-seed sweep, repeated/memory-aware efficiency benchmark, checkable
+  LimeTree token→word conversion script.
+
+Full triage (implemented / deferred / discarded) is in `docs/review_followup.md`.
 
 ## 4. Paper validation (why this is a contribution)
 

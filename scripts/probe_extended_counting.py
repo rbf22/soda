@@ -20,7 +20,7 @@ def main():
             train(model, task_fn, steps, batch, 0, Ns=[16, 32, 64, 128, 256])
             row = {"merge": merge, "task": task}
             for N in (64, 256, 1024):
-                row[f"acc@N{N}"] = round(acc(model, task_fn, N, batch, 0), 3)
+                row[f"acc@N{N}"] = round(acc(model, task_fn, N, batch, 0, n_batches=50), 3)
             results.append(row)
             print(row, flush=True)
     os.makedirs("results", exist_ok=True)

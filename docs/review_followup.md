@@ -3,6 +3,20 @@
 Every recommendation is classified: **implement now**, **defer (reason)**, or
 **discard (reason)**. Results and file links are added as work lands.
 
+## Completed so far
+
+- **152 tests pass** (`tests/`): G0 parametrized over A/sum/tanh; edge lengths;
+  batch independence; determinism; O(log N) decode state; float64 gradcheck;
+  fp16/bf16 + CPU/MPS parity; sum decode to T=2048 with drift bound; 24-layer
+  activation-norm checks; init regression; 1B YAML/meta config; checkpoint +
+  optimizer + RNG resume; synthetic task-generator labels/overlap.
+- `train.py --resume` now restores model, optimizer, step, and RNG state.
+- `bench_efficiency.py` now reports repeats (mean±std), peak memory, and slope SE.
+- `scripts/limetree_ppl_conversion.py` makes the token→word PPL conversion checkable.
+- **Early ablation result:** at d_model=64 / n_layers=2, `sum` counts **1.00** at
+  N=32/128/256 with **cycled-N** training, vs chance with fixed-N. Curriculum —
+  not scale — is the lever (the earlier scale result was confounded).
+
 ## 1. G0 / precision / long decode
 
 | item | decision | reason |

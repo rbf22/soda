@@ -13,9 +13,9 @@ The design and evaluation plan come from `gtformer_causal_implementation_spec.md
 
 ## Status
 
-- **M1 (causal model + tests) — DONE.** Gate G0 passed: `test_causality`,
-  `test_decode_equivalence`, `test_fenwick_decomposition` and the other five
-  required unit tests all pass (`PYTHONPATH=src python3 -m pytest`).
+- **M1 (causal model + tests) — DONE.** Gate G0 passed: **152/152 tests** across
+  convex/sum/tanh merges, including bf16/fp16, long-T decode, gradcheck, activation
+  norms, and checkpoint resume (`PYTHONPATH=src python3 -m pytest`).
 
 ## Layout
 
