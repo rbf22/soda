@@ -52,9 +52,19 @@ at this size.
 
 ### 1.3 It scales better with context
 
-Fwd-only scaling (log time vs log T): **GT = 1.49** (O(T·log T)) vs **B1 = 2.32**
-(O(T²)). The tree overtakes dense attention at **T ≈ 1024–2048** (~2.9× at 2048, ~45×
-at 4096) and is the **only model that doesn't OOM at T=8192**.
+Repeated benchmark (3 repeats, d_model=128, n_layers=4, batch=2, MPS):
+
+| T | GT fwd+bwd tok/s | B1 Transformer tok/s | B2 sliding tok/s |
+|---|---|---|---|
+| 1024 | **9,029 ± 85** | 3,082 ± 177 | 5,644 ± 381 |
+| 2048 | **9,223 ± 50** | 3,211 ± 309 | 4,254 ± 655 |
+| 4096 | **8,380 ± 35** | 655 ± 181 | 1,604 ± 185 |
+
+Fwd-only log-log scaling: **GT = 0.925 ± 0.026** (near-linear) vs **B1 = 1.617 ± 0.109**.
+Peak memory at T=4096: **GT 16.5GB vs B1 26.0GB**. The tree is ~2.9× faster at
+T=2048 and ~13× at T=4096. B2's naive full `[T,T]` mask makes it an unfair
+local-attention baseline (its flat ~24GB memory is an implementation artifact).
+Caveat: MPS, not CUDA/FlashAttention — the crossover will shift on real GPUs.
 
 ### 1.4 …but we found a flaw the paper missed
 
@@ -146,7 +156,7 @@ counting channel, or a convex/tanh mix), not an unconditional switch to pure `su
 | **G−1** synthetic stress | ✅ recorded — convex = selection-only; additive merge fixes it. |
 | **G1** quality | ⏸ deferred — smoke ties baselines; real G1 needs a GPU. |
 | **G2** recall | ⏸ not run at proper scale (MQAR under-trained). |
-| **G3** efficiency | ✅ preliminary — O(T·log T), crossover ~T=1–2k, survives T=8192. |
+| **G3** efficiency | ✅ preliminary — repeated MPS benchmark: slope 0.925±0.026 vs B1 1.617±0.109; ~2.9× faster at 2k, ~13× at 4k; lower peak memory. |
 
 ### 3.1 Reviewer follow-up (implemented)
 

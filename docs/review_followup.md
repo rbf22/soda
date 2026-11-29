@@ -33,6 +33,10 @@ Every recommendation is classified: **implement now**, **defer (reason)**, or
 - **MQAR (d=96/3L/2000):** convex 0.089/0.071, sum 0.180/0.094, tanh 0.244/0.130,
   Transformer 0.070/0.064 (8/32 pairs; chance 0.0625). **Inconclusive** — the
   Transformer fails the ceiling check, so the task/readout setup is not valid yet.
+- **Repeated/memory-aware efficiency (3 repeats, MPS):** GT fwd-only slope
+  **0.925±0.026** vs B1 **1.617±0.109**; ~2.9× faster at T=2048, ~13× at T=4096;
+  peak memory at 4096 **16.5GB vs 26.0GB**. B2's naive full mask is an unfair local
+  baseline (artifact noted).
 
 ## 1. G0 / precision / long decode
 

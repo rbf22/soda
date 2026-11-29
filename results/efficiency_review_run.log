@@ -4,3 +4,25 @@
   T=  512 | fwd+bwd 8220.0±89.0 tok/s | fwd 31646.0±185.0 tok/s | mem 2789.9 MB
   T= 1024 | fwd+bwd 9029.0±85.0 tok/s | fwd 32980.0±622.0 tok/s | mem 5376.4 MB
   T= 2048 | fwd+bwd 9223.0±50.0 tok/s | fwd 34040.0±279.0 tok/s | mem 9156.1 MB
+  T= 4096 | fwd+bwd 8380.0±35.0 tok/s | fwd 32015.0±591.0 tok/s | mem 16454.9 MB
+=== b1 (d_model=128, n_layers=4) ===
+  T=  128 | fwd+bwd 8055.0±249.0 tok/s | fwd 30249.0±80.0 tok/s | mem 14867.4 MB
+  T=  256 | fwd+bwd 9032.0±388.0 tok/s | fwd 26697.0±164.0 tok/s | mem 14974.4 MB
+  T=  512 | fwd+bwd 6672.0±983.0 tok/s | fwd 8613.0±2166.0 tok/s | mem 14974.4 MB
+  T= 1024 | fwd+bwd 3082.0±177.0 tok/s | fwd 8640.0±234.0 tok/s | mem 15051.9 MB
+  T= 2048 | fwd+bwd 3211.0±309.0 tok/s | fwd 7896.0±86.0 tok/s | mem 15771.3 MB
+  T= 4096 | fwd+bwd 655.0±181.0 tok/s | fwd 3145.0±663.0 tok/s | mem 25999.1 MB
+=== b2 (d_model=128, n_layers=4) ===
+  T=  128 | fwd+bwd 6953.0±83.0 tok/s | fwd 25493.0±378.0 tok/s | mem 24415.7 MB
+  T=  256 | fwd+bwd 7460.0±191.0 tok/s | fwd 23047.0±320.0 tok/s | mem 24520.6 MB
+  T=  512 | fwd+bwd 6672.0±254.0 tok/s | fwd 16146.0±604.0 tok/s | mem 23654.5 MB
+  T= 1024 | fwd+bwd 5644.0±381.0 tok/s | fwd 11935.0±261.0 tok/s | mem 23792.9 MB
+  T= 2048 | fwd+bwd 4254.0±655.0 tok/s | fwd 9015.0±435.0 tok/s | mem 24512.2 MB
+  T= 4096 | fwd+bwd 1604.0±185.0 tok/s | fwd 2816.0±597.0 tok/s | mem 25999.1 MB
+
+=== scaling (fwd-only, log ms vs log T) ===
+  gt: slope=0.925 ± 0.026
+  b1: slope=1.617 ± 0.109
+  b2: slope=1.583 ± 0.111
+
+wrote results/efficiency_review.json
