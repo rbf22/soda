@@ -55,6 +55,6 @@ def test_select_label():
 def test_train_eval_no_exact_overlap():
     train = task_count(100, 64, 0)[0]
     ev = task_count(100, 64, 10_000)[0]
-    train_set = {row.tobytes() for row in train.numpy()}
-    ev_set = {row.tobytes() for row in ev.numpy()}
+    train_set = {tuple(row) for row in train.tolist()}
+    ev_set = {tuple(row) for row in ev.tolist()}
     assert len(train_set & ev_set) == 0

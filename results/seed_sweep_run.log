@@ -31,3 +31,55 @@ done. best_val_loss=6.8101
 device=mps dtype=float32 model=gt
 params=5,920,608
 train_tokens=7,800,254 val_tokens=205,049
+step 100/600 | loss 7.6160 val 7.5855 | 7567 tok/s | 54s
+step 200/600 | loss 7.2512 val 7.1606 | 7484 tok/s | 109s
+step 300/600 | loss 7.1420 val 6.9325 | 7583 tok/s | 162s
+step 400/600 | loss 6.7263 val 6.8219 | 7763 tok/s | 211s
+step 500/600 | loss 6.8957 val 6.8077 | 7756 tok/s | 264s
+step 600/600 | loss 6.7364 val 6.8269 | 7829 tok/s | 314s
+done. best_val_loss=6.8077
+device=mps dtype=float32 model=b1
+params=5,124,576
+train_tokens=7,800,254 val_tokens=205,049
+step 100/600 | loss 7.7458 val 7.6689 | 8477 tok/s | 48s
+step 200/600 | loss 7.3337 val 7.2771 | 8462 tok/s | 97s
+step 300/600 | loss 7.2496 val 7.0097 | 8340 tok/s | 147s
+step 400/600 | loss 6.8103 val 6.9037 | 8489 tok/s | 193s
+step 500/600 | loss 6.7799 val 6.8092 | 8463 tok/s | 242s
+step 600/600 | loss 6.9166 val 6.8390 | 8472 tok/s | 290s
+done. best_val_loss=6.8092
+device=mps dtype=float32 model=b2
+params=5,124,576
+train_tokens=7,800,254 val_tokens=205,049
+step 100/600 | loss 7.7455 val 7.6684 | 8212 tok/s | 50s
+step 200/600 | loss 7.3293 val 7.2757 | 7659 tok/s | 107s
+step 300/600 | loss 7.2435 val 7.0042 | 7750 tok/s | 159s
+step 400/600 | loss 6.8058 val 6.8995 | 7929 tok/s | 207s
+step 500/600 | loss 6.7768 val 6.8054 | 8042 tok/s | 255s
+step 600/600 | loss 6.9114 val 6.8353 | 8150 tok/s | 302s
+done. best_val_loss=6.8054
+device=mps dtype=float32 model=gt
+params=5,920,608
+train_tokens=7,800,254 val_tokens=205,049
+step 100/600 | loss 7.4593 val 7.6122 | 7942 tok/s | 52s
+step 200/600 | loss 7.2328 val 7.1808 | 7801 tok/s | 105s
+step 300/600 | loss 6.8923 val 6.9453 | 7930 tok/s | 155s
+step 400/600 | loss 6.8880 val 6.8614 | 7785 tok/s | 210s
+step 500/600 | loss 6.7628 val 6.7839 | 7867 tok/s | 260s
+step 600/600 | loss 6.7826 val 6.7195 | 7799 tok/s | 315s
+done. best_val_loss=6.7195
+device=mps dtype=float32 model=b1
+params=5,124,576
+train_tokens=7,800,254 val_tokens=205,049
+step 100/600 | loss 7.6348 val 7.6352 | 8513 tok/s | 48s
+step 200/600 | loss 7.1205 val 7.2871 | 8064 tok/s | 102s
+step 300/600 | loss 7.0061 val 7.0681 | 7984 tok/s | 154s
+step 400/600 | loss 7.1224 val 6.8809 | 7619 tok/s | 215s
+step 500/600 | loss 6.7008 val 6.8613 | 7786 tok/s | 263s
+step 600/600 | loss 6.6305 val 6.8290 | 7899 tok/s | 311s
+done. best_val_loss=6.8290
+device=mps dtype=float32 model=b2
+params=5,124,576
+train_tokens=7,800,254 val_tokens=205,049
+step 100/600 | loss 7.6352 val 7.6358 | 8142 tok/s | 50s
+step 200/600 | loss 7.1232 val 7.2868 | 8346 tok/s | 98s
