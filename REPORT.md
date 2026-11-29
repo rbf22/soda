@@ -162,3 +162,16 @@ stable, it is perplexity-neutral, and it fully restores counting with scale.
 3. **Decode-latency benchmark** — find the tree-vs-attention inference crossover.
 4. **Write it up**: the "Prop. 1 is a bug-not-feature for cardinality, and the additive
    merge fixes it for free" finding is the publishable core.
+5. **Recurrence (open).** A gated linear recurrence alongside the convex merge preserved
+   selection perfectly (1.00 @ N1024) but did *not* restore counting (gated leaks via
+   sigmoid decay; plain-sum state grows ~O(N) and the readout can't disentangle it). Not
+   a quick win — needs SSM-style bounded-decay + magnitude normalization if pursued.
+
+## 7. The 1B plan (ready, not yet run)
+
+A training-efficient 1B design is specified in `docs/1b_design.md` +
+`configs/tierC/soda-1b.yaml`: d_model=1024, n_layers=24, `sum` merge, leaf/gate MLP
+halved (4d→2d) to cut the per-token overhead 122d²→78d² and reinvest in depth
+(~983M params, verified). Launch script `scripts/run_1b.sh` is ready. It **cannot run on
+MPS** (16GB to hold fp32+AdamW, months of wall-clock): needs a CUDA GPU, ~20B tokens,
+and ~6–18 H100/A100-days (see `docs/1b_design.md` "Compute estimate").

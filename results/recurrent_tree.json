@@ -1,0 +1,44 @@
+[
+  {
+    "model": "recur_gated",
+    "task": "select",
+    "acc@N64": 1.0,
+    "acc@N256": 1.0,
+    "acc@N1024": 1.0
+  },
+  {
+    "model": "recur_gated",
+    "task": "count",
+    "acc@N64": 0.696,
+    "acc@N256": 0.505,
+    "acc@N1024": 0.25
+  },
+  {
+    "model": "recur_gated",
+    "task": "sum",
+    "acc@N64": 0.688,
+    "acc@N256": 0.692,
+    "acc@N1024": 0.69
+  },
+  {
+    "model": "recur_sum",
+    "task": "select",
+    "acc@N64": 1.0,
+    "acc@N256": 1.0,
+    "acc@N1024": 0.427
+  },
+  {
+    "model": "recur_sum",
+    "task": "count",
+    "acc@N64": 1.0,
+    "acc@N256": 1.0,
+    "acc@N1024": 0.249
+  },
+  {
+    "model": "recur_sum",
+    "task": "sum",
+    "acc@N64": 0.63,
+    "acc@N256": 0.631,
+    "acc@N1024": 0.434
+  }
+]

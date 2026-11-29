@@ -75,3 +75,20 @@ design while training ~2× faster (measured tok/s, not FLOPs).
 A GPU. The config is a plan; confirming "~2× faster training at 1B with no perplexity
 loss" requires the Tier C run the spec already anticipated, and the `merge_mlp`/readout
 ablations above are exactly the §7.5 set narrowed to the lever that matters most.
+
+## Compute estimate (GPU)
+
+At ~1B params × ~20B tokens (20 tok/param), training FLOPs ≈ 6 × 1e9 × 20e9 = 1.2e20.
+
+| GPU | bf16 peak | ~50% MFU | Transformer-equiv time |
+|---|---|---|---|
+| A100 | 312 TF | 156 TF | ~9 days |
+| H100 | 990 TF | 495 TF | ~3 days |
+
+The tree's per-token overhead (78d² vs a Transformer's 32d², at ctx 2048 where the
+attention T·d term is still small) makes it roughly **2× the Transformer time**, so
+~6–18 days on H100/A100 for a full 20B-token run. A shorter "does it match baseline
+loss curve" check at ~5B tokens would be ~2–5 days.
+
+**Launch:** `scripts/run_1b.sh` (config + hyperparameters ready; requires the ~20B-token
+data shard, not the 7.8M smoke slice).

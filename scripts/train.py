@@ -39,6 +39,8 @@ def build_model(args):
             gate_form=args.gate_form,
             merge_mlp=args.merge_mlp,
             use_expander=args.use_expander,
+            leaf_mlp_hidden=args.leaf_mlp_hidden,
+            gate_mlp_hidden=args.gate_mlp_hidden,
         )
         return GTCausalLM(cfg)
     if args.model == "b1":
@@ -110,6 +112,8 @@ def main():
     ap.add_argument("--gate_form", default="A")
     ap.add_argument("--merge_mlp", action="store_true")
     ap.add_argument("--use_expander", action="store_true")
+    ap.add_argument("--leaf_mlp_hidden", type=int, default=0)   # 0 => 4*d_model
+    ap.add_argument("--gate_mlp_hidden", type=int, default=0)   # 0 => 4*d_model
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default=None)
     ap.add_argument("--dtype", default="float32")

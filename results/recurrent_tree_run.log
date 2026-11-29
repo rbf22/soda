@@ -1,0 +1,8 @@
+recur_gated  select | N64=1.0 N256=1.0 N1024=1.0
+recur_gated  count  | N64=0.696 N256=0.505 N1024=0.25
+recur_gated  sum    | N64=0.688 N256=0.692 N1024=0.69
+recur_sum    select | N64=1.0 N256=1.0 N1024=0.427
+recur_sum    count  | N64=1.0 N256=1.0 N1024=0.249
+recur_sum    sum    | N64=0.63 N256=0.631 N1024=0.434
+
+wrote results/recurrent_tree.json
