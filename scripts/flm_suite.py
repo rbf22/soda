@@ -114,7 +114,7 @@ def main():
 
     print(f"== FLM suite; STEPS={STEPS}; seeds={SEEDS}; device={device}; NB={NB}; d={D_MODEL} n={N_LAYERS} mem={MEM_STATE} ctx={ctx}; ORDERED ==")
     print(f"{'arm':22s} {'cN32':>6s} {'cN128':>6s} {'cN256':>6s} {'MQAR8':>6s} {'sec':>6s}", flush=True)
-    for kind, _ in ARMS:
+    for kind in ARMS:
         if kind in done:
             print(f"{kind:22s} SKIP (already in results)", flush=True)
             continue
