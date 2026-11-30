@@ -11,6 +11,12 @@ tree-mixer language model**. SODA tests whether tree message passing (balanced
 binary tree contraction + Fenwick prefix broadcast) is a viable replacement for
 attention in an autoregressive LLM.
 
+**Reframed as a *Fenwick Language Model (FLM)*:** `sum_rmsnorm` causal Fenwick tree
++ matrix-valued Fenwick associative memory `mem` (`A=I`; `associative_mem_mode="fenwick"`
+**default**; `"global"` additional global model for speed; optional `(M,z,c)` count register; optional
+local64) — sub-quadratic, `O(log N)`, exact recall + counting. See
+[docs/fenwick_language_model.md](docs/fenwick_language_model.md) and `REPORT.md`.
+
 ## Key finding
 
 The paper's convex merge (Proposition 1) keeps the root in the leaf convex hull —
@@ -24,7 +30,7 @@ The design and evaluation plan come from `gtformer_causal_implementation_spec.md
 
 ## Status
 
-- **M1 (causal model + tests) — DONE.** Gate G0 passed: **152/152 tests** across
+- **M1 (causal model + tests) — DONE.** Gate G0 passed: **222/222 tests** (was 152) across
   convex/sum/tanh merges, including bf16/fp16, long-T decode, gradcheck, activation
   norms, and checkpoint resume (`PYTHONPATH=src python3 -m pytest`).
 - **Smoke LM (3 seeds, 600 steps):** GT **6.774±0.048** vs Transformer++ 6.818±0.010
@@ -39,7 +45,7 @@ src/synthetic_stress/  Phase 0 synthetic stress tests (S1–S7)
 tests/               unit tests (§4.6)
 configs/             training configs (tierA / tierB / tierC 1B)
 scripts/             train.py, eval_*.py, bench_*.py
-docs/                finding.md, review_followup.md, 1b_design.md, ...
+docs/                fenwick_language_model.md, finding.md, review_followup.md, 1b_design.md, ...
 results/             raw JSON/CSV per run
 REPORT.md            final report
 ```

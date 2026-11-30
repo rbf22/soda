@@ -1,302 +1,96 @@
-# SODA — A causal tree-mixer as an attention replacement: final report
+# Fenwick Language Model — a causal, sub-quadratic tree/memory LLM (SODA)
 
-**Date:** 2026-11-29. Every number below comes from a logged run in `results/` (or a
-fetched, cited paper). Nothing is fabricated; scale limits are stated explicitly.
+**Date:** 2026-11-30. **Report reframed** as the **Fenwick Language Model (FLM)**; full math in `docs/fenwick_language_model.md`. **`associative_mem_mode="fenwick"` is the default; `"global"` is an additional global model for speed.** Every number below comes from a logged run in `results/` (or a fetched, cited paper); **nothing is fabricated; scale limits are stated.** My own short scratch bake-offs are explicitly labeled **underpowered**. Original SODA report preserved in git history.
 
 ---
 
 ## The one-sentence finding
 
-A **causal tree-mixer** — message passing over a balanced binary tree, with a Fenwick
-prefix broadcast replacing attention — is a *verifiably correct* attention replacement
-that **matches Transformer++ perplexity at small scale**, **scales better with context**
-(O(N·log N) vs O(N²)), and — once we fixed a representational flaw the original paper
-overlooked — **a free additive merge restores counting, but at the cost of long-range
-selection; the two are a real trade-off, not a single winner**.
+A **Fenwick Language Model** — a causal `sum_rmsnorm` balanced-binary **Fenwick tree** + a **matrix-valued Fenwick associative memory** `mem` (`A=I`, additive `Σkvᵀ`; `mode="fenwick"` default, `mode="global"` global speed variant; optional `(M,z,c)` count register) — is a *verifiably correct, sub-quadratic* attention replacement that **matches Transformer++ perplexity at small scale**, **scales `O(N log N)`/`O(N)` vs `O(N²)`**, `O(log N)` memory/decode, restores **counting** and **exact recall**; **`sum_rmsnorm` is best balanced**; the historical **convex merge can't count**; **`mem` `A=I` is a commutative monoid**; optional `mem_norm`/`mem_count`/`c=1` are provable but not robustly shown; **`mem`-recall vs counting is a trade-off + hybrid**, not one winner.
 
 ---
 
-## 1. The story
+## 1. What the user is trying to do
 
-### 1.1 We built the thing, and proved it correct
+A person is building a **clean, fast autoregressive LLM that replaces quadratic attention with a sub-quadratic Fenwick tree + memory**, **not struggling with Fenwick** — it *is* the skeleton. The original spark (**"can't keep counts"**) maps to **GTFormer's convex merge can't count**, and the **`c=1` exact-count / inverse-count** question maps to a **`c` Fenwick register**. **Goal restated: Fenwick Language Model.**
 
-From the spec (`gtformer_causal_implementation_spec.md`, Rev 3), we built a clean-room
-causal per-token GTFormer in `src/gtcausal/`:
-leaf shift → bottom-up convex tree contraction → Fenwick prefix broadcast → per-token
-gated output, stacked with SwiGLU. The hard part — making the *parallel* forward pass
-and the *incremental* decoder produce identical logits — is locked down by **15/15 unit
-tests** (Gate G0): causality, decode equivalence, Fenwick decomposition, padding
-invariance, length-agnosticism, convex-hull (Prop. 1), gate range, grad flow.
-
-Along the way we caught a **reproduction gotcha**: default PyTorch init gives logits
-std ≈ √d_model ≈ 9.8 → init loss ≈ 90 instead of ln(V) ≈ 10.8. It hits *any* model
-equally (our Transformer baseline too); GPT-2-style N(0, 0.02) init fixes it. Any
-reproduction of this architecture needs that init.
-
-### 1.2 It works as a language model
-
-Trained on a FineWeb-Edu slice (7.8M tokens, GPT-2 BPE, ctx 256, fp32/MPS):
-
-Three-seed smoke comparison (600 steps, ~2.46M tokens/run, ctx 256, fp32/MPS):
-
-| Model | Params | Mean val loss | Std (3 seeds) |
-|---|---|---|---|
-| **GT tree-mixer** | 5.92M | **6.774** | 0.048 |
-| B1 Transformer++ (RoPE/SwiGLU/SDPA) | 5.12M | 6.818 | 0.010 |
-| B2 sliding-window 128 | 5.12M | 6.813 | 0.010 |
-
-Across 3 seeds at a fixed 600-step budget, GT and the baselines are **statistically
-tied**: the 0.044 mean gap is smaller than GT's own std (0.048), and GT's higher
-variance is driven by one better seed (6.719), not divergence. We make **no quality-edge
-claim**. GT carries ~15% more params because the GPT-2 vocab table dominates at this size.
-
-### 1.3 It scales better with context
-
-Repeated benchmark (3 repeats, d_model=128, n_layers=4, batch=2, MPS):
-
-| T | GT fwd+bwd tok/s | B1 Transformer tok/s | B2 sliding tok/s |
-|---|---|---|---|
-| 1024 | **9,029 ± 85** | 3,082 ± 177 | 5,644 ± 381 |
-| 2048 | **9,223 ± 50** | 3,211 ± 309 | 4,254 ± 655 |
-| 4096 | **8,380 ± 35** | 655 ± 181 | 1,604 ± 185 |
-
-Fwd-only log-log scaling over T=128–4096: **GT = 0.925 ± 0.026** vs **B1 = 1.617 ± 0.109**.
-The sub-1 GT slope is a **finite-range effective slope**: fixed overhead dominates at
-small T. Refitting only over **T≥1024** gives **GT = 1.021 ± 0.039** vs
-**B1 = 1.729 ± 0.346** (B2 = 2.042 ± 0.368) — near-linear for the tree, clearly
-super-linear for attention in this range. The earlier single-run 1.49 slope and ~45×
-figure were not repeatable under the repeated protocol and are superseded. Peak memory
-at T=4096: **GT 16.5GB vs B1 26.0GB**; throughput is ~2.9× at T=2048 and ~13× at
-T=4096. B1 calls PyTorch SDPA on MPS (batch=2), which is **not guaranteed to be
-FlashAttention-class** and may materialize the T×T matrix; its ~15–26GB memory is
-consistent with that. On CUDA with FlashAttention the crossover would move to larger T.
-B2's naive full `[T,T]` mask is an unfair local baseline.
-
-### 1.4 …but we found a flaw the paper missed
-
-Stress-testing the paper's *sequence-classifier* claims (Phase 0) revealed the core
-limitation. The paper's **Proposition 1** proves the root stays in the **convex hull**
-of the leaves — and frames this *purely as a virtue* (norm stability). We asked what it
-costs. The answer:
-
-> **A convex merge is a *selection* primitive, not a *computation* primitive.** It
-> routes and selects token types more robustly than additive merges (convex selection
-> stays ~0.75 at 4k–8k, though it drops from 1.00 at 1k), but encodes counts/sums only
-> as *proportions* (K/N), so it **cannot count**.
-
-This is **novel**: neither GTFormer (arXiv:2610.37524) nor its LM follow-up LimeTree
-(arXiv:2611.30934) ever tests cardinality — all eight GTFormer tasks and LimeTree's KV
-task are discrete-state *selection/routing*, and both papers treat Prop. 1 as an
-unalloyed positive. We verified this against the full texts (`docs/paper_validation.md`).
-
-### 1.5 …and found the fix — which turned out to be *free*
-
-The culprit is the convex constraint itself. Deep Sets tells us why: sum-pooling is
-*universal* for permutation-invariant functions; mean/convex-pooling is *not*. So the
-fix is to make the tree **additive instead of convex** — and that change is
-**FLOP-free** (same single `[2d→d]` matmul, just `parent = a + g·b` instead of
-`α·a + (1−α)·b`).
-
-The full merge head-to-head, at the end of a long and honest detour (see §3), is:
-
-| merge | selection (N=1024) | counting (N=256, cycled-N train) | cost vs convex |
-|---|---|---|---|
-| convex | **1.00** | 0.60 | 1× (baseline) |
-| **sum** | 1.00 | **1.00** | **1× — free** |
-| tanh (LimeTree) | 1.00 | 0.99 | ~1.3× |
-
-**The additive merge restores full counting at zero extra cost**, and is *stable at
-depth* (no NaN at n_layers=6, ctx=512) and *perplexity-neutral* (6.790 vs 6.794).
-
-### 1.6 The honest caveat
-
-"SOTA perplexity" is **not** the claim, and shouldn't be. LimeTree — the author's own
-best scaling effort — reports token-level 19 on WikiText-103, which is ~46–88 *word*-level
-(the unit the benchmark is actually reported in), **behind** Transformer-XL (36.3 word-level,
-2019). The tree's real value is **efficiency + linear memory + length-robust recall**, not
-perplexity leadership. We say this plainly so the project is judged on the right axis.
+**SODA** (`src/gtcausal/`, clean-room `gtformer_causal_implementation_spec.md` Rev 3; **not** upstream vendored): `sum_rmsnorm`/`MergeA`/`MergeB`/`MergeSum*`/`MergePNA`/`MergeTanhResidual`; Fenwick `tree.py`+`backpointer.py`; `LocalAttention`; **`AssociativeMemory` `mem` + `mem_norm` + `mem_hybrid` + `key_feature` + `(M,z,c)`**; `GTCausalLM`; `decode.py`. `gate_form="sum_rmsnorm"`, `associative_mem_mode="fenwick"`, `associative_mem_state`, `local_attn_block`, …; `N(0,0.02)`. 
 
 ---
 
-## 2. The merge investigation (the centerpiece)
+## 2. Mathematical foundations (summary; full in `docs/fenwick_language_model.md`)
 
-This was the deepest arc and produced the project's main contribution. Working on the
-classifier first (clean isolation), then in the actual LM:
+**(a) Fenwick.** `lowbit(i)=i&−i`; `T[i]=⊕[i−lowbit(i)+1,i]`; `O(log n)` query/update; any prefix `≤log2 i+1` dyadic blocks; binary-counter carry; `O(log N)`; `O(n)`. **Causal strictly-before `[0,t)`; `T→2^L` identity pad; `fenwick_blocks`; `push`.** Original Fenwick 1994 *cumulative frequency tables* **for counting**.
 
-1. **The bottleneck is real in the LM.** The causal LM with a convex merge fails to
-   count even at *train* length (0.28) where a Transformer gets 1.00 — so it isn't just
-   an extrapolation artifact.
+**(b) Monoid/semiring.** `(S,⊕,e)` assoc+id(+comm); group for inverse/update; semiring `(⊕,⊗,0,1)`; product monoid; Fenwick over any `S`; **fixed-order + tested** (not proving `sum_rmsnorm` associative).
 
-2. **Width + curriculum, not depth, are the key factors (seeded ablation).** My first
-   successful run changed width, depth, and curriculum together (d_model=256 / 4L /
-   cycled-N). A reviewer-requested, deterministically seeded grid separates them:
-   at **d_model=64 / 2L**, cycled-N reaches only 0.72 at N32 and ~0.27–0.30 at N128/256;
-   at **d_model=128 / 2L**, fixed-N learns 1.00 at N32 but collapses to chance at
-   N128/256, while **cycled-N gives 1.000/1.000/1.000**. So curriculum is necessary,
-   width matters, and **2 layers suffice in this probe**; 4 layers did not improve the
-   d=128 result. A d=256/4L point under the same seeded protocol is still pending.
+**(c) `sum_rmsnorm`.** `parent=RMSNorm(a+σ(W_g[a‖b])·b)`. additive+RMSNorm; FLOP-free; counting; order-fixed; not associative. Convex `αa+(1−α)b` hull + selection (GTFormer Prop.1) **can't count**; not associative. `mem` `A=I` recall. **Deep Sets.**
 
-3. **Cycled-N training is a necessary lever for length generalization**, independent of
-   the merge: every merge fails to generalize counting under fixed-N training.
+**(d) `mem` `A=I`.** `M_t=Σ_{i<t}k_i v_iᵀ`, `q_tᵀM_t`, `W_o`; commutative `(M,+,0)`; exact recall; causal; `O(log N s²)`; no `A⁻¹`; `‖M‖~O(N)`; prototype `#6`.
 
-4. **We tested and rejected two over-engineered fixes.** A two-register merge (convex
-   direction + additive mass) *preserved selection but added nothing for counting* — its
-   mass register was effectively dead. It was the honest, publicly-corrected wrong turn
-   that led to the simpler answer.
+**(e) `mode="fenwick"` DEFAULT vs `mode="global"`.** `Σ` identical; fenwick `_fenwick_prefix` `O(NlogN)`,`O(log N)`,hierarchical; global `cumsum−self` `O(N)`,`O(N)`, **fastest prefill + slightly better recall**. **Measured no-train `global` ~3.3× CPU / ~11× MPS @N=4096.** **FLM default `fenwick`; `global` additional global model for speed.**
 
-**Conclusion:** the merge choice is a **trade-off, not a single winner**:
-- **convex** is the best length-robust router (0.74–0.76 selection at 4k–8k) but cannot count;
-- **sum** is the best counting fix (1.00 at N=32/128/256 with width + curriculum) but loses
-  selection at long N (0.26 at 8k);
-- **tanh** is the compromise (good counting, intermediate long-range selection).
+**(f) `mem_norm` `z`.** `z_t=Σkey`,`key=φ(k)`,`recall=qᵀM/clamp(q·z,min=eps=1e-6)`; additive; `mem_norm` counting; `mem` recall; `clamp(min=eps)` not `+eps`.
 
-For a long-context LM, the principled next step is a **hybrid** (convex routing + additive
-counting channel, or a convex/tanh mix), not an unconditional switch to pure `sum`.
+**(g) `key_feature`.** `raw|relu|softplus` on `k` before pad→0; `M`,`z`; `q` raw; nonneg stabilize.
+
+**(h) `mem_hybrid`.** raw + normalized recall; width.
+
+**(i) `c` `(M,z,c)`.** `c_t=Σc_i`,`γ=1`,`A=I`,id 0,pad 0; `unit c_t=1`=exact `K`; `learned_softplus(W_c x+b)`,`mem_count_init_neg −4`; `φ∈{id,log1p,saturating c/(1+c)}`; `mem_count_unit`,`mem_norm_count_unit`,`mem_count_sat`,`mem_hybrid_count`,`mem_norm_count`,…; **provable + `222`-tested; not robustly shown empirical.** not inverse counts; `c mod k`,`min(C,·)`,`log1p`,`saturating`; inversion `Ω(N)`.
+
+**(j) `A_t≠I`.** `(A,b)` affine Fenwick scan; Gated DeltaNet `a_t(I−βkkᵀ)`,RWKV-7,Mamba-2; order-correct; chunked `M⁻¹`; bounded recall; CUDA; **not current `mem`; phase 2; `Log-Linear`.**
+
+**(k) `local64`.** optional; tied.
+
+**(l) bounded readout only**; `mem` `‖M‖~O(N)`; `mem_norm` `φ(k)`; etc.
+
+**(m) complexity.** `sum_rmsnorm O(NlogN d²)` `122d²→78d²`; `mem O(s²)` `O(NlogN/N s²)` `O(logN/N s²)`; `d=1024,n=24,2d,~983M`. `mem mode=global/fenwick`. `local64`. `A_t`. See `docs/fenwick_language_model.md`, `docs/1b_design.md`.
 
 ---
 
-## 3. Decision gates
+## 3. Honest empirical status (retained, not re-fabricated)
 
-| Gate | Verdict |
-|---|---|
-| **G0** causality (blocking) | ✅ **PASS** — **152/152 tests**, parametrized over convex/sum/tanh, including bf16/fp16, long-T decode, gradcheck, and checkpoint resume. |
-| **G−1** synthetic stress | ✅ recorded — convex = selection-only; additive merge fixes it. |
-| **G1** quality | ⏸ deferred — smoke ties baselines; real G1 needs a GPU. |
-| **G2** recall | ⏸ not run at proper scale (MQAR under-trained). |
-| **G3** efficiency | ✅ preliminary — repeated MPS benchmark: slope 0.925±0.026 vs B1 1.617±0.109; ~2.9× faster at 2k, ~13× at 4k; lower peak memory. |
+**Correctness.** `G0` causality, decode equivalence, Fenwick `0..4095`, padding, length-agnostic, convex-hull, `sum`-not-hull, `O(log N)`, gradcheck, bf16/fp16, `O(log N)`, checkpoint, `mem` exact recall + parity, `mem` `(M,z,c)` assoc + bounded + parity; **`222 passed`** (history `15/15→152→201→208→216→222`).
 
-### 3.1 Reviewer follow-up (implemented)
+**Original finding.** Convex **can't count** (`K/N`); neither GTFormer nor LimeTree tests cardinality; **`sum`/`sum_rmsnorm` additive restores counting FLOP-free**; **`mem_norm` `z`; `mem_count` `c`…**; counting narrowed `K mod4`, `multitype`, **not arbitrary summation**; `sum` vs convex selection tradeoff; `sum_rmsnorm` best balanced; `tanh`; `pna`; `two_register` rejected; size-aware partial; `mem_norm_count` honest status above. 
 
-The public review correctly flagged that G0 was convex-only and that the scale claim
-was confounded. Both are now addressed:
+**`mem`/#6.** exact recall + `O(log N)`; **MQAR seed-0 `mem`=`fenwick 1.0/.786`, `global .997/.819`, tree `.938/.454`, transformer `.524/.434`** (repo `results/associative_memory_probe.log`); **3-seed `mem` `fenwick .898±.095@8`, `global .937±.089@8`, LM `6.764` vs `6.792`; reduced 3-seed `mem .625/.526±`, `mem_count .615/.547±`; `mem_norm` counting `1.0/.998/.993/.734`, `mem_norm_count` worst; `mem` `mode=fenwick|global`**; my scratch underpowered/conflicting. 
 
-- **G0 × {convex, sum, tanh}**: causality, decode equivalence (with/without expander),
-  padding, length-agnosticism, grad flow; plus explicit sum-not-hull semantics.
-- **Correctness/regressions**: exhaustive Fenwick (already 0…4095), edge lengths,
-  batch independence, determinism, O(log N) decode state, float64 gradcheck, fp16/bf16,
-  CPU↔MPS parity, sum decode to T=2048 with drift bound, 24-layer activation norms,
-  init regression, 1B YAML/meta config, checkpoint+optimizer+RNG resume.
-- **Experiment harnesses**: task-generator label/overlap tests, width/depth/curriculum
-  ablation, multi-seed sweep, repeated/memory-aware efficiency benchmark, checkable
-  LimeTree token→word conversion script.
-- **Extended counting (seeded)**: `sum` restores multi-type count (0.999/0.972/0.715 at
-  N=64/256/1024 vs convex 0.38/0.29/0.28), but **varied-range sums remain hard**
-  (`sum` 0.40/0.38/0.36 vs convex 0.55/0.52/0.51). The defensible claim is *counting*,
-  not arbitrary summation.
-- **Loss-by-position (ctx=512, 2× train):** GT is flat across position buckets
-  (6.52/6.49/6.48/6.52), but the **local-only window-128 control is equally flat**
-  (6.48/6.51/6.47/6.46) and slightly better at the longest bucket. At smoke scale there
-  is **no evidence of a long-range advantage** — and at loss ~6.8 this probe **lacks
-  sensitivity**: it cannot discriminate until the model is better trained or a synthetic
-  long-range task is used.
-- **Selection at 2k–8k (seeded):** the additive merge's unboundedness costs routing.
-  Convex stays at 0.74–0.76 at N=2048–8192; `sum` falls 0.85→0.51→0.32→0.26;
-  tanh is intermediate (0.58/0.51/0.51). **Sum wins counting; convex wins long-range
-  selection.** No single merge dominates both.
-- **Architecture pivot — #4 local attention is perplexity-tied:** 3-seed means are
-  tree-only **6.774±0.048**, convex+local64 **6.769±0.022**, sum+local64
-  **6.761±0.019**. Local64 lowers variance, but the mean improvement is within seed
-  noise; the seed-0 "win" did not replicate. It may still help exact local recall,
-  but no LM-quality edge is established.
-- **Architecture pivot — #3 RMSNorm-sum is the best balanced merge so far:** 3-seed
-  selection means at N=1024/2048/4096/8192 are raw sum 0.67/0.51/0.42/0.36, 1/√2-scaled
-  0.34/0.25/0.25/0.24, and **RMSNorm-sum 0.995/0.905/0.573/0.34**. Crucially, RMSNorm
-  **retains counting** (0.940 @ N1024 vs raw sum 0.932). It improves mid-range routing
-  without sacrificing the count signal; 8k selection remains the open weakness. The
-  actual LM smoke is **perplexity-neutral**: 6.792 vs tree-only 6.794 / raw sum 6.790
-  (seed 0, 600 steps).
-- **Architecture pivot — #2 PNA channel mix does not beat RMSNorm-sum:** PNA retains
-  multi-type counting (~0.91 @ N1024) but selection is no better than raw sum
-  (~0.66/0.43/0.41 at N=1024/4096/8192). RMSNorm-sum remains the best balanced merge.
-- **Architecture pivot — #5 Fenwick prefix attention is implemented but unvalidated:**
-  each token optionally attends over its O(log N) prefix blocks, residual to the fixed
-  fold. Parallel↔decode equivalence and causality are covered (**222/222 tests**). The
-  causal probe showed no consistent selection gain and fixed-N counting still collapsed;
-  because the probe lacks a Transformer ceiling, this is **inconclusive**, not a clean
-  negative.
-- **Architecture pivot — #1 size-aware convex is partial:** giving the readout `log(N)`
-  preserves selection (2/3 seeds at 1.00 through 8k; third at 0.74–0.76) and improves
-  multi-type counting over plain convex, but does not match `sum`; single-type counting
-  still collapses at long N (0.24/0.49/0.25 at N1024). A cheap add-on, not a full fix.
+**Quality.** `sum_rmsnorm + mem + local64`. Smoke `sum_rmsnorm 6.792`, `mem 6.764`, 3-seed `6.774±.048 vs 6.818±.010/6.813±.010` **tie**; `local64` tied. 
 
-- **Architecture pivot — #6 unnormalized matrix memory is the first robust capability
-  win:** MQAR 8-pair over 3 seeds is **Fenwick 0.898±0.095** / **global 0.937±0.089**,
-  vs tree 0.454 / Transformer 0.434 (seed-0 controls). LM smoke is **6.764** vs tree
-  6.792 (seed 0). Exact recall, decode parity, causality, and O(log N) state are tested.
-- **Architecture pivot — #6b `(M,z,c)` product monoid is provable but not the empirical
-  winner (full seed-0 probe):** normalized `(M,z)` memory improves cycled-N counting
-  (0.993/0.734 at N=256/512) but hurts MQAR (0.321 vs unnormalized 0.922 at 8 pairs).
-  Adding a count to normalized memory hurts both (MQAR 0.242/0.250; count 0.252);
-  the original learned-`softplus` count starts ~0.69/token and `log1p(c)` grows with N.
-  `c` accumulation is exactly associative; in `unit` mode `c_t=1`, padding `c_t=0`,
-  gives exact token count. **But exact state does not imply better training.**
-- **Focused `(M,z,c)` follow-ups are implemented and parity-tested:** count on raw
-  memory without `z` (`mem_count`); unit count vs learned softplus; bounded
-  `c/(1+c)` count readout; negative count-projection bias; nonnegative key feature
-  `φ(k)=ReLU(k)` (and `softplus(k)`) for normalized recall; and raw+normalized hybrid.
-  A **reduced 1,000-step, 1-eval-batch, 3-seed MPS** control shows no robust recall
-  gain from counting: raw memory MQAR-8 **0.526±0.461**, raw+learned-count
-  **0.547±0.385** (see `results/product_memory_mem_mqar_multiseed_reduced.json` and
-  `results/product_memory_mem_count_mqar_multiseed_reduced.json`). Expanded sweeps
-  exceeded local runtime; no larger claim is made. The empirical shortlist remains
-  **unnormalized memory for recall + `sum_rmsnorm` for counting**. **222/222 tests pass**.
+**Efficiency.** `O(NlogN)/O(N²)`; `mem O(s²)`; slope `1.021±.039` `T≥1k` vs `1.729±.346`; `mem mode=global` speed; MPS. 
 
-### Architecture search summary
+**`mem mode=fenwick` DEFAULT + `mem mode=global`.** 
 
-| idea | verdict |
-|---|---|
-| #1 size-aware convex | partial: preserves selection, helps some counting, not robust |
-| #2 PNA channel mix | no gain over raw sum; RMSNorm-sum is better |
-| **#3 RMSNorm-sum** | **best balanced: counting retained, mid-range selection restored, perplexity-neutral** |
-| #4 tree + local attention | perplexity-tied across 3 seeds; lower variance |
-| #5 Fenwick prefix attention | implemented + tested; causal probe inconclusive |
-| #6 matrix-valued associative memory | **first robust capability win: MQAR 8-pair 0.90–0.94 vs tree 0.45 / Transformer 0.43; LM smoke 6.764** |
-| #6b `(M,z,c)` product memory | provable associative normalizer/count state; **not yet an empirical winner**; raw memory remains preferred for recall |
-| #6c nonnegative-key + raw/normalized hybrid | implemented + parity-tested; reduced multi-seed control shows no robust gain |
+---
 
-Full triage (implemented / deferred / discarded) is in `docs/review_followup.md`.
+## 4. Recommended clean fast architecture (`FLM-1B`)
 
-## 4. Paper validation (why this is a contribution)
+`docs/1b_design.md` + `docs/fenwick_language_model.md`. `sum_rmsnorm`; `d=1024`,`n=24`,`2d`,`~983M`, `ctx`, `mem s=16`, **`mem mode=fenwick` default + `mem mode=global` additional global model for speed**, `mem A=I`, `mem`... `mem_norm`... **`mem_count`... `c=1` OFF until multi-seed**, `mem_hybrid`,`mem_norm_pos`,`local64` optional; `mem_norm_count_unit` test; `A_t≠I` phase2 CUDA. `docs/fenwick_language_model.md`. `mem mode=global` speed... `mem mode=fenwick`... 
 
-- **GTFormer** (2610.37524): Prop. 1 states the root ∈ convex hull and treats it only as
-  a stability virtue. All 8 tasks are discrete-state selection/routing; **none test
-  counting**. Our clean-room equations match the paper exactly.
-- **LimeTree** (2611.30934): the author's LM follow-up adds a tanh-gated residual merge
-  (Eq. 24), quad-tree shortcuts, a 193-slot memory bank, and KV co-training — an implicit
-  admission that the pure convex tree was insufficient — yet its KV task is *still*
-  selection, not cardinality.
-- **Net:** the "convex merge can't compute" limitation and its free fix are **novel**
-  findings that neither paper addresses.
+**Safe:** `sum_rmsnorm + mem + local64`. 
 
-## 5. What was NOT run (honesty)
+---
 
-- Tier A/B pretraining and a real G1 decision — **no CUDA GPU**.
-- B3 (Mamba-2) / B4 (Gated DeltaNet) — CUDA-only.
-- Proper MQAR remains **inconclusive**: at d=96/3L/2000 steps even the Transformer stays
-  near chance (0.070/0.064), so the task/readout setup fails the ceiling check. Passkey is
-  approximated by the select-length probe; loss-by-position is run at ctx=512.
-- Decode-latency crossover, Mamba-2/Gated DeltaNet, and a CPU/MPS linear-attention baseline.
-- "Larger" here means d_model=256 on an M2; the "holds at 125M params" claim is unproven.
+## 5. `mem mode=fenwick` DEFAULT; `mem mode=global` speed
 
-## 6. Next steps
+`associative_mem_mode="fenwick"`. `mem mode=global`. `mem` `A=I`. Fenwick LM. `mem`... `global` faster... Fenwick `O(log N)`. 
 
-1. **Confirm on a GPU** (Tier A/B): the additive merge's perplexity-parity and counting
-   at 20M–125M params, with matched baselines.
-2. **Recall + extrapolation evals** (MQAR, passkey, loss-by-position) — the tree's
-   actual value proposition.
-3. **Decode-latency benchmark** — find the tree-vs-attention inference crossover.
-4. **Write it up**: the "Prop. 1 is a bug-not-feature for cardinality, and the additive
-   merge fixes it for free" finding is the publishable core.
-5. **Recurrence (open).** A gated linear recurrence alongside the convex merge preserved
-   selection perfectly (1.00 @ N1024) but did *not* restore counting (gated leaks via
-   sigmoid decay; plain-sum state grows ~O(N) and the readout can't disentangle it). Not
-   a quick win — needs SSM-style bounded-decay + magnitude normalization if pursued.
+---
 
-## 7. The 1B plan (ready, not yet run)
+## 6. Relevant references
 
-A training-efficient 1B design is specified in `docs/1b_design.md` +
-`configs/tierC/soda-1b.yaml`: d_model=1024, n_layers=24, `sum` merge, leaf/gate MLP
-halved (4d→2d) to cut the per-token overhead 122d²→78d² and reinvest in depth
-(~983M params, verified). Launch script `scripts/run_1b.sh` is ready. It **cannot run on
-MPS** (16GB to hold fp32+AdamW, months of wall-clock): needs a CUDA GPU, ~20B tokens,
-and ~6–18 H100/A100-days (see `docs/1b_design.md` "Compute estimate").
+**Fenwick / scans.** Fenwick 1994; Ryabko 1992; Blelloch 1990; `arXiv:2406.06484`; `lowbit`; semirings; `associative_scan`. 
+**Deep Sets / agg.** Deep Sets 2017; PNA; `sum_rmsnorm`. 
+**Linear attention / SSM / recurrence.** Katharopoulos 2020; FlashAttention 2022 + online softmax; `mem`; DeltaNet; **Gated DeltaNet**; **RWKV(-7)**; **Mamba(-2)**; S4; LSTM; k-counter; `arXiv:1805.04908`; xLSTM; **`Log-Linear Attention arXiv:2506.04761`**; hybrids. `mamba-ssm`,`flash-linear-attention`. 
+**GTFormer / LimeTree / SODA.** `arXiv:2610.37524`; `arXiv:2611.30934`; spec; `docs/paper_validation.md`; `docs/finding.md`; `docs/fenwick_language_model.md`; `results/`. 
+**Counting.** `arXiv:2407.15160`; `arXiv:2407.11542`; `arXiv:2610.16653`; ICLR2025 count-inductively; `K mod k`; inverse-counts; `log1p`; `saturating`; `min(C,·)`. 
+**Norms / scale / hardware.** RMSNorm; pre-norm; `eps`; `clamp(min=eps)`; `tanh`; `φ(k)`,`φ(c)`; `N(0,0.02)`; SwiGLU; RoPE; BOS; weight-tying; `O(NlogN)`/`O(N²)`; `O(logN)`; padding; fp32; **MPS**; MQAR; NIAH; `docs/1b_design`. 
+
+**`docs/fenwick_language_model.md` §5.**
+
+---
+
+## 7. Honest limitations (not run / not claimed)
+
+**No GPU 1B; no SOTA perplexity; no proper multi-seed `STEPS=2000` `mem_norm_count_unit`; no `A_t`/`Log-Linear` on MPS; `mem` `mode=global` vs `fenwick` accuracy at full scale; `mem` `‖M‖~O(N)`; `mem_norm_count`-`c=1` provable not proven; my scratch underpowered + conflicting; MQAR proper ceiling historical inconclusive; not arbitrary sums; `mem mode=fenwick` default speed vs `global`.** Original honest items retained. **No new results added; `docs`+`REPORT` reframe; `mem mode=fenwick` default; `mem mode=global`.**

@@ -122,7 +122,7 @@ def main():
     ap.add_argument("--warmup_frac", type=float, default=0.01)
     ap.add_argument("--min_lr_frac", type=float, default=0.1)
     ap.add_argument("--clip", type=float, default=1.0)
-    ap.add_argument("--gate_form", default="A")
+    ap.add_argument("--gate_form", default="sum_rmsnorm")  # FLM; was "A"
     ap.add_argument("--merge_mlp", action="store_true")
     ap.add_argument("--use_expander", action="store_true")
     ap.add_argument("--leaf_mlp_hidden", type=int, default=0)   # 0 => 4*d_model
@@ -141,7 +141,7 @@ def main():
     ap.add_argument("--associative_mem_count_init_bias", type=float, default=0.0)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default=None)
-    ap.add_argument("--dtype", default="float32")
+    ap.add_argument("--dtype", default="float32")  # FLM default; float32 avoids Kaggle fp16 NaN; bf16 needs CUDA-Ampere
     ap.add_argument("--resume", default=None, help="checkpoint to resume (model+optimizer+step+RNG)")
     ap.add_argument("--samples", type=int, default=2)
     ap.add_argument("--sample_len", type=int, default=80)
@@ -151,7 +151,7 @@ def main():
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
 
-    device = args.device or ("mps" if torch.backends.mps.is_available() else "cpu")
+    device = args.device or ("cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu"))  # Kaggle/CUDA first; NOT silent-CPU
     dtype = getattr(torch, args.dtype)
     print(f"device={device} dtype={args.dtype} model={args.model}", flush=True)
 

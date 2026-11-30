@@ -1,3 +1,16 @@
+# Fenwick Language Model 1B design — training-efficient Fenwick tree + memory
+
+**Fenwick Language Model (FLM).** `sum_rmsnorm` causal Fenwick tree + `mem` `A=I`
+(`associative_mem_state`, `associative_mem_mode="fenwick"` **default**, `"global"`
+additional global model for speed; optional `mem_norm`/`mem_hybrid`/`(M,z,c)`, `mem_norm_count_unit`,
+`local64`). See `docs/fenwick_language_model.md`. **Recommended `gate_form="sum_rmsnorm"`.**
+(Original SODA `sum` config retained below; `sum_rmsnorm` = best balanced, #3.)
+Honest status in `REPORT.md`; `mem` recall + `mem_norm` counting; `c=1` provable not
+proven. `mem mode=fenwick` default `O(log N)`; `mem mode=global` faster prefill `O(N)`.
+`mem` `‖M‖~O(N)`. No new results; config plan only; needs GPU.
+
+---
+
 # SODA 1B design — training-efficient tree-mixer
 
 ## The principle
@@ -26,7 +39,7 @@ So: **shrink the readout/leaf, and spend the saved budget on depth** (more tree 
 | vocab_size | 50304 | GPT-2 BPE, per spec |
 | d_model | 1024 | |
 | n_layers | **24** | depth reinvestment (vs ~15 at full width) |
-| gate_form | **"sum"** | counting-oriented candidate; see merge trade-off below |
+| gate_form | **"sum_rmsnorm"** | best balanced (was `sum`); counting + routing; see trade-off; **`mem`+`local64`; `mem mode=fenwick` default** |
 | leaf_mlp_hidden | **2048 (2d)** | halved from 4d |
 | gate_mlp_hidden | **2048 (2d)** | halved from 4d (the biggest lever) |
 | mlp_ratio | 4.0 | SwiGLU standard |
