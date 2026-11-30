@@ -43,7 +43,7 @@ torch.set_num_threads(4)
 
 # (arm-name, kwargs for GTCausalLM; None => TransformerLM)
 ARM_KWARGS = {
-    "tree": {},
+    "tree": {"associative_mem_state": 0},
     "mem": {"associative_mem_state": MEM_STATE, "associative_mem_mode": "fenwick"},
     "mem_global": {"associative_mem_state": MEM_STATE, "associative_mem_mode": "global"},
     "mem_norm": {"associative_mem_state": MEM_STATE, "associative_mem_mode": "fenwick", "associative_mem_normalize": True},
@@ -65,8 +65,7 @@ def make(kind, seed, vocab, ctx):
     if kind == "transformer":
         return TransformerLM(vocab, D_MODEL, N_LAYERS, 4, ctx)
     kw = dict(vocab_size=vocab, d_model=D_MODEL, n_layers=N_LAYERS, gate_form="sum_rmsnorm",
-              swiglu_mlp=True, merge_mlp=False, max_train_len=ctx,
-              associative_mem_state=MEM_STATE, **ARM_KWARGS[kind])
+              swiglu_mlp=True, merge_mlp=False, max_train_len=ctx, **ARM_KWARGS[kind])
     return GTCausalLM(GTCausalConfig(**kw))
 
 def train(model, fn, Ls, steps, batch, lr, seed, mqar=False):
