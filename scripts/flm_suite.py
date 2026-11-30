@@ -16,13 +16,20 @@ Arms (all sum_rmsnorm unless noted):
 Metrics: counting (cycled-N causal) acc@N32/128/256 ; MQAR acc@8pairs.
 Seed-light (STEPS/SEEDS env) — provisional, not full protocol.
 """
-import sys, os, json, time
+import sys, os, json, time, argparse
 sys.path.insert(0, "src"); sys.path.insert(0, "scripts")
 import torch, torch.nn.functional as F
 from gtcausal import GTCausalConfig, GTCausalLM
 from baselines import TransformerLM
 from probe_merge_in_lm import counting_batch
 from probe_recall_count import make_mqar
+
+ap = argparse.ArgumentParser()
+ap.add_argument("--out", default="results/flm_suite.json", help="results JSON path")
+ap.add_argument("--gpu", default=None, help="CUDA_VISIBLE_DEVICES for this process (e.g. 0 or 1)")
+args = ap.parse_args()
+if args.gpu is not None:
+    os.environ["CUDA_VISIBLE_DEVICES"] = args.gpu
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 STEPS = int(os.environ.get("STEPS", "5000"))
@@ -90,7 +97,7 @@ def mqar_acc(model, fn, L, batch, n_batches):
 def main():
     t0 = time.time()
     mqar_fn = make_mqar(8, 4)
-    results_path = "results/flm_suite.json"
+    results_path = args.out
     results = []
     if os.path.exists(results_path):
         try:
@@ -149,7 +156,7 @@ def main():
             results.append({"arm": kind, "error": str(e), "seeds": SEEDS})
             os.makedirs("results", exist_ok=True)
             json.dump(results, open(results_path, "w"), indent=2)
-    print(f"\nwall={time.time()-t0:.1f}s  wrote {results_path}", flush=True)
+    print(f"\nwall={time.time()-t0:.1f}s  wrote {results_path} (device={device})", flush=True)
 
 if __name__ == "__main__":
     main()
