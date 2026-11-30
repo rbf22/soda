@@ -72,7 +72,7 @@ def train(model, fn, Ls, steps, batch, lr, seed, mqar=False):
     opt = torch.optim.AdamW(model.parameters(), lr=lr); model.train()
     for s in range(steps):
         L = Ls[s % len(Ls)]
-        x = fn(batch, L, seed + s)
+        x = fn(batch, L, seed + s).to(device)
         logits = model(x)
         loss = F.cross_entropy(logits[:, :-1].reshape(-1, logits.shape[-1]), x[:, 1:].reshape(-1))
         opt.zero_grad(set_to_none=True); loss.backward(); opt.step()
@@ -110,6 +110,8 @@ def main():
     mqar_eval_len = 18   # key,value,...,key,value pairs at L=18
     counting_eval_max = 258   # N=256 -> L=258
     ctx = max(CTX, mqar_eval_len, counting_eval_max + 8)
+    VOCAB_COUNTING = 22   # counting_batch uses tokens up to ANS0+max_count = 18+4 = 22
+    VOCAB_MQAR = 12       # make_mqar(8,4) uses keys 0..7, values 8..11
 
     print(f"== FLM suite; STEPS={STEPS}; seeds={SEEDS}; device={device}; NB={NB}; d={D_MODEL} n={N_LAYERS} mem={MEM_STATE} ctx={ctx}; ORDERED ==")
     print(f"{'arm':22s} {'cN32':>6s} {'cN128':>6s} {'cN256':>6s} {'MQAR8':>6s} {'sec':>6s}", flush=True)
@@ -117,16 +119,15 @@ def main():
         if kind in done:
             print(f"{kind:22s} SKIP (already in results)", flush=True)
             continue
-        vocab = 12 if kind == "transformer" else 22
         per_seed = {"c32": [], "c128": [], "c256": [], "mqar8": []}
         t = time.time()
         try:
             for seed in SEEDS:
                 torch.manual_seed(seed)
                 if kind == "transformer":
-                    m = TransformerLM(vocab, D_MODEL, N_LAYERS, 4, ctx).to(device)
+                    m = TransformerLM(VOCAB_COUNTING, D_MODEL, N_LAYERS, 4, ctx).to(device)
                 else:
-                    m = make(kind, seed, vocab, ctx).to(device)
+                    m = make(kind, seed, VOCAB_COUNTING, ctx).to(device)
                 train(m, counting_batch, [18, 34, 66, 130], STEPS, 48, 3e-4, seed)
                 per_seed["c32"].append(counting_acc(m, 32, 48, NB))
                 per_seed["c128"].append(counting_acc(m, 128, 48, NB))
@@ -134,9 +135,9 @@ def main():
             for seed in SEEDS:
                 torch.manual_seed(seed)
                 if kind == "transformer":
-                    mm = TransformerLM(vocab, D_MODEL, N_LAYERS, 4, ctx).to(device)
+                    mm = TransformerLM(VOCAB_MQAR, D_MODEL, N_LAYERS, 4, ctx).to(device)
                 else:
-                    mm = make(kind, seed, vocab, ctx).to(device)
+                    mm = make(kind, seed, VOCAB_MQAR, ctx).to(device)
                 train(mm, mqar_fn, [mqar_eval_len - 2], STEPS, 48, 1e-3, seed, mqar=True)
                 per_seed["mqar8"].append(mqar_acc(mm, mqar_fn, mqar_eval_len, 48, NB))
             row = {"arm": kind, "n_seeds": len(SEEDS),
@@ -151,8 +152,11 @@ def main():
             json.dump(results, open(results_path, "w"), indent=2)
             print(f"{kind:22s} {row['count_N32']:6.3f} {row['count_N128']:6.3f} {row['count_N256']:6.3f} {row['mqar8']:6.3f} {time.time()-t:6.1f}", flush=True)
         except Exception as e:
-            print(f"{kind:22s} ERROR {e}", flush=True)
-            results.append({"arm": kind, "error": str(e), "seeds": SEEDS})
+            import traceback
+            tb = traceback.format_exc()
+            print(f"{kind:22s} ERROR {type(e).__name__}: {e}", flush=True)
+            print(f"  {tb}", flush=True)
+            results.append({"arm": kind, "error": f"{type(e).__name__}: {e}", "seeds": SEEDS, "traceback": tb})
             os.makedirs("results", exist_ok=True)
             json.dump(results, open(results_path, "w"), indent=2)
     print(f"\nwall={time.time()-t0:.1f}s  wrote {results_path} (device={device})", flush=True)
