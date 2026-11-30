@@ -219,11 +219,13 @@ was confounded. Both are now addressed:
   multi-type counting over plain convex, but does not match `sum`; single-type counting
   still collapses at long N (0.24/0.49/0.25 at N1024). A cheap add-on, not a full fix.
 
-- **Architecture pivot — #6 matrix-valued Fenwick memory implemented:** each token
-  contributes a key/value outer-product matrix; Fenwick blocks compose by addition and
-  decode keeps O(log N) matrix states. Exact associative recall, parallel↔decode parity,
-  causality, and state-size tests pass (**208/208 total**). MQAR + causal-selection
-  capability probe (with Transformer ceiling) is running.
+- **Architecture pivot — #6 matrix-valued Fenwick memory is the first clear capability
+  win:** MQAR (4 train pairs → 8 eval) reaches **1.000/0.786** for Fenwick and
+  **0.997/0.819** for global, vs RMSNorm-sum tree **0.938/0.454** and Transformer
+  **0.524/0.434**. Exact recall, parallel↔decode parity, causality, and O(log N) matrix
+  state are tested (**208/208 total**). Global is slightly better in this probe; Fenwick
+  retains the structured decode-state advantage. Causal selection remains inconclusive
+  because even the Transformer fails that setup.
 
 ### Architecture search summary
 
@@ -234,7 +236,7 @@ was confounded. Both are now addressed:
 | **#3 RMSNorm-sum** | **best balanced: counting retained, mid-range selection restored, perplexity-neutral** |
 | #4 tree + local attention | perplexity-tied across 3 seeds; lower variance |
 | #5 Fenwick prefix attention | implemented + tested; causal probe inconclusive |
-| #6 matrix-valued associative memory | implemented; exact recall + decode parity tested; capability probe running |
+| #6 matrix-valued associative memory | **first clear capability win: MQAR 8-pair 0.79–0.82 vs tree 0.45 / Transformer 0.43** |
 
 Full triage (implemented / deferred / discarded) is in `docs/review_followup.md`.
 

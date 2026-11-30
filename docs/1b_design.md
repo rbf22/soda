@@ -65,9 +65,14 @@ counting; do not lock the backbone to pure sum before this comparison.
   tree-only **6.774±0.048**, convex+local64 **6.769±0.022**, sum+local64
   **6.761±0.019**: **perplexity-tied**, with lower variance but no quality edge.
   It remains a candidate for exact local recall, not a confirmed perplexity fix.
+- **#6 matrix-valued associative memory:** key/value outer-product states with Fenwick
+  partitioning. MQAR 8-pair accuracy is **0.786 (Fenwick) / 0.819 (global)** vs tree
+  0.454 and Transformer 0.434 — the first clear capability win. The 1B shortlist should
+  include **RMSNorm-sum + associative memory**, with Fenwick vs global as an ablation.
 
 The 1B shortlist should therefore include **RMSNorm-sum**, **RMSNorm-sum + local64**,
-and **convex + local64**, not just a raw sum/convex swap.
+**RMSNorm-sum + Fenwick matrix memory**, and **RMSNorm-sum + global matrix memory** —
+not just a raw sum/convex swap.
 
 ## Parameter breakdown (d=1024)
 

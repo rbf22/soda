@@ -1,1 +1,8 @@
 {'task': 'mqar', 'model': 'transformer', 'acc_4pairs': 0.524, 'acc_8pairs': 0.434}
+{'task': 'mqar', 'model': 'tree', 'acc_4pairs': 0.938, 'acc_8pairs': 0.454}
+{'task': 'mqar', 'model': 'fenwick', 'acc_4pairs': 1.0, 'acc_8pairs': 0.786}
+{'task': 'mqar', 'model': 'global', 'acc_4pairs': 0.997, 'acc_8pairs': 0.819}
+{'task': 'select', 'model': 'transformer', 'acc@N32': 0.0, 'acc@N128': 0.0, 'acc@N256': 0.001, 'acc@N512': 0.004, 'acc@N1024': 0.001}
+{'task': 'select', 'model': 'tree', 'acc@N32': 0.0, 'acc@N128': 0.0, 'acc@N256': 0.0, 'acc@N512': 0.0, 'acc@N1024': 0.118}
+{'task': 'select', 'model': 'fenwick', 'acc@N32': 0.0, 'acc@N128': 0.0, 'acc@N256': 0.0, 'acc@N512': 0.0, 'acc@N1024': 0.0}
+{'task': 'select', 'model': 'global', 'acc@N32': 0.0, 'acc@N128': 0.0, 'acc@N256': 0.0, 'acc@N512': 0.145, 'acc@N1024': 0.098}
