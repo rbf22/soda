@@ -38,6 +38,10 @@ class GTCausalConfig:
     prefix_attention: bool = False        # attend over O(log N) Fenwick prefix blocks
     associative_mem_state: int = 0         # 0 = off; >0 = matrix-valued associative memory dim
     associative_mem_mode: str = "fenwick"  # "fenwick" | "global"
+    associative_mem_normalize: bool = False  # add z register and normalize readout
+    associative_mem_count: bool = False      # add exact additive c register
+    associative_mem_count_readout: str = "log1p"  # identity | log1p | saturating
+    associative_mem_eps: float = 1e-6
 
     # --- norm ---
     norm_eps: float = 1e-5
@@ -49,6 +53,8 @@ class GTCausalConfig:
             raise ValueError(f"unknown expander_mode: {self.expander_mode}")
         if self.associative_mem_mode not in ("fenwick", "global"):
             raise ValueError(f"unknown associative_mem_mode: {self.associative_mem_mode}")
+        if self.associative_mem_count_readout not in ("identity", "log1p", "saturating"):
+            raise ValueError(f"unknown associative_mem_count_readout: {self.associative_mem_count_readout}")
         if self.leaf_mlp_hidden == 0:
             self.leaf_mlp_hidden = 4 * self.d_model
         if self.gate_mlp_hidden == 0:

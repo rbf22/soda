@@ -58,7 +58,13 @@ class TreeMixerLayer(nn.Module):
         self.prefix_q = nn.Linear(d, d, bias=False) if config.prefix_attention else None
         self.prefix_k = nn.Linear(d, d, bias=False) if config.prefix_attention else None
         self.assoc_mem = (
-            AssociativeMemory(d, config.associative_mem_state, config.associative_mem_mode)
+            AssociativeMemory(
+                d, config.associative_mem_state, config.associative_mem_mode,
+                normalize=config.associative_mem_normalize,
+                use_count=config.associative_mem_count,
+                count_readout=config.associative_mem_count_readout,
+                eps=config.associative_mem_eps,
+            )
             if config.associative_mem_state > 0
             else None
         )

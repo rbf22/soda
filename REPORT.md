@@ -223,10 +223,10 @@ was confounded. Both are now addressed:
   MQAR 8-pair accuracy over 3 seeds is **Fenwick 0.898±0.095** and **global
   0.937±0.089**, vs tree 0.454 / Transformer 0.434 (seed-0 controls). The actual LM
   smoke is also promising: **6.764** for both memory modes vs RMSNorm-sum tree 6.792
-  (seed 0). Exact recall, parallel↔decode parity, causality, and O(log N) matrix state
-  are tested (**208/208 total**). Global is slightly better in this probe; Fenwick
-  retains the structured decode-state advantage. Causal selection remains inconclusive
-  because even the Transformer fails that setup.
+  (seed 0). It has now been extended to the full **`(M,z,c)` product monoid**:
+  normalized recall `qᵀM/(qᵀz+ε)` plus an exact additive count register with bounded
+  readout. Exact recall/count, associative state addition, boundedness, causality, and
+  parallel↔decode parity are tested (**216/216 total**). Capability comparison is running.
 
 ### Architecture search summary
 

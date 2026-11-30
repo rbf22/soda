@@ -86,8 +86,10 @@ class GTCausalDecoder:
             k = layer.assoc_mem.k_proj(u)
             v = layer.assoc_mem.v_proj(u)
             leaf_matrix = k.unsqueeze(-1) * v.unsqueeze(-2)
+            z = k if layer.assoc_mem.normalize else None
+            c = F.softplus(layer.assoc_mem.c_proj(u)) if layer.assoc_mem.use_count else None
             tree_out = tree_out + layer.assoc_mem.query(q, st.assoc_stack)
-            layer.assoc_mem.push(st.assoc_stack, leaf_matrix)
+            layer.assoc_mem.push(st.assoc_stack, leaf_matrix, z, c)
         x = x_in + tree_out
         if layer.swiglu is not None:
             x = x + layer.swiglu(layer.norm2(x))

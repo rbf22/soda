@@ -47,6 +47,9 @@ def build_model(args):
             prefix_attention=args.prefix_attention,
             associative_mem_state=args.associative_mem_state,
             associative_mem_mode=args.associative_mem_mode,
+            associative_mem_normalize=args.associative_mem_normalize,
+            associative_mem_count=args.associative_mem_count,
+            associative_mem_count_readout=args.associative_mem_count_readout,
         )
         return GTCausalLM(cfg)
     if args.model == "b1":
@@ -125,6 +128,9 @@ def main():
     ap.add_argument("--prefix_attention", action="store_true")  # attend over Fenwick prefix blocks
     ap.add_argument("--associative_mem_state", type=int, default=0)  # 0=off; e.g. 32/64
     ap.add_argument("--associative_mem_mode", default="fenwick", choices=["fenwick", "global"])
+    ap.add_argument("--associative_mem_normalize", action="store_true")  # z register + bounded readout
+    ap.add_argument("--associative_mem_count", action="store_true")     # exact additive c register
+    ap.add_argument("--associative_mem_count_readout", default="log1p", choices=["identity", "log1p", "saturating"])
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default=None)
     ap.add_argument("--dtype", default="float32")

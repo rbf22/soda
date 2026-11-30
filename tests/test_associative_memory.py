@@ -56,3 +56,73 @@ def test_associative_memory_state_is_logarithmic():
         mem.push(stack, torch.randn(1, 4, 4))
         assert len(stack) == bin(t).count("1")
         assert len(stack) <= t.bit_length()
+
+
+def test_normalized_exact_recall():
+    mem = AssociativeMemory(4, 4, normalize=True)
+    with torch.no_grad():
+        mem.o_proj.weight.copy_(torch.eye(4))
+    keys = torch.eye(4)[:3]
+    values = torch.tensor([[1.0, 2.0, 3.0, 4.0], [5.0, 6.0, 7.0, 8.0], [9.0, 10.0, 11.0, 12.0]])
+    stack = []
+    for k, v in zip(keys, values):
+        M = (k.unsqueeze(-1) * v.unsqueeze(-2)).unsqueeze(0)
+        mem.push(stack, M, z=k.unsqueeze(0))
+    for k, v in zip(keys, values):
+        out = mem.query(k.unsqueeze(0), stack)
+        assert torch.allclose(out[0], v, atol=1e-6), (out, v)
+
+
+def test_exact_count_register_and_readout():
+    mem = AssociativeMemory(4, 4, use_count=True, count_readout="identity")
+    with torch.no_grad():
+        # output[0] = count feature, other outputs zero
+        mem.o_proj.weight.zero_()
+        mem.o_proj.weight[0, -1] = 1.0
+    stack = []
+    for c in (1.0, 2.0, 3.0):
+        mem.push(stack, torch.zeros(1, 4, 4), c=torch.tensor([[c]]))
+    total = sum(block[3] for block in stack)
+    assert torch.allclose(total, torch.tensor([[6.0]]))
+    out = mem.query(torch.zeros(1, 4), stack)
+    assert torch.allclose(out[0, 0], torch.tensor(6.0))
+
+
+def test_saturating_count_readout_is_bounded():
+    from gtcausal.associative_memory import _count_feature
+    c = torch.tensor([[0.0], [1.0], [1000.0]])
+    bounded = _count_feature(c, "saturating")
+    assert ((bounded >= 0) & (bounded <= 1)).all()
+
+
+@pytest.mark.parametrize("mode", ["fenwick", "global"])
+@pytest.mark.parametrize("gate", ["A", "sum_rmsnorm"])
+def test_product_monoid_decode_equivalence(mode, gate):
+    cfg = GTCausalConfig(vocab_size=64, d_model=16, n_layers=1, gate_form=gate,
+                         associative_mem_state=8, associative_mem_mode=mode,
+                         associative_mem_normalize=True, associative_mem_count=True,
+                         max_train_len=128)
+    model = GTCausalLM(cfg).eval()
+    for T in (1, 2, 7, 31, 64, 128):
+        ids = torch.randint(0, 64, (1, T))
+        with torch.no_grad():
+            a = model(ids)
+            b = decode_logits(model, ids)
+        diff = (a - b).abs().max().item()
+        assert diff < 1e-4, (mode, gate, T, diff)
+
+
+def test_product_state_addition_is_associative():
+    mem = AssociativeMemory(4, 4, normalize=True, use_count=True)
+    Ms = [torch.randn(1, 4, 4) for _ in range(7)]
+    zs = [torch.randn(1, 4) for _ in range(7)]
+    cs = [torch.rand(1, 1) for _ in range(7)]
+    stack = []
+    for M, z, c in zip(Ms, zs, cs):
+        mem.push(stack, M, z, c)
+    sum_M = sum(block[1] for block in stack)
+    sum_z = sum(block[2] for block in stack)
+    sum_c = sum(block[3] for block in stack)
+    assert torch.allclose(sum_M, sum(Ms))
+    assert torch.allclose(sum_z, sum(zs))
+    assert torch.allclose(sum_c, sum(cs))
