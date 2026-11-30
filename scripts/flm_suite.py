@@ -1,7 +1,7 @@
 """FLM experiment suite — ONE script, runs arms IN ORDER, writes partial
 results after every arm so nothing is lost if we hit a bug.
 
-Arms:
+Arms (all sum_rmsnorm unless noted):
   tree              GTCausalLM sum_rmsnorm, no mem            (convex-like baseline)
   mem               GTCausalLM sum_rmsnorm + mem fenwick      (FLM core)
   mem_global        GTCausalLM sum_rmsnorm + mem global       (FLM, cumsum speed mode)
@@ -11,7 +11,7 @@ Arms:
   mem_norm_count_unit   mem_norm + exact count register
   mem_hybrid_count      mem_hybrid + exact count register
   mem+local64       mem + local attention block 64
-  transformer       B1 Transformer++ baseline (ctx-sized rope)
+  transformer       B1 Transformer++ baseline
 
 Metrics: counting (cycled-N causal) acc@N32/128/256 ; MQAR acc@8pairs.
 Seed-light (STEPS/SEEDS env) — provisional, not full protocol.
@@ -25,36 +25,41 @@ from probe_merge_in_lm import counting_batch
 from probe_recall_count import make_mqar
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
-STEPS = int(os.environ.get("STEPS", "200"))
-SEEDS = [int(s) for s in os.environ.get("SEEDS", "0,1").split(",")]
-NB = int(os.environ.get("NB", "8"))
+STEPS = int(os.environ.get("STEPS", "5000"))
+SEEDS = [int(s) for s in os.environ.get("SEEDS", "0,1,2").split(",")]
+NB = int(os.environ.get("NB", "20"))
+D_MODEL = int(os.environ.get("D_MODEL", "128"))
+N_LAYERS = int(os.environ.get("N_LAYERS", "4"))
+MEM_STATE = int(os.environ.get("MEM_STATE", "16"))
+CTX = int(os.environ.get("CTX", "1024"))
 torch.set_num_threads(4)
 
 # (arm-name, kwargs for GTCausalLM; None => TransformerLM)
-ARMS = [
-    ("tree", {}),
-    ("mem", {"associative_mem_state": 8, "associative_mem_mode": "fenwick"}),
-    ("mem_global", {"associative_mem_state": 8, "associative_mem_mode": "global"}),
-    ("mem_norm", {"associative_mem_state": 8, "associative_mem_mode": "fenwick", "associative_mem_normalize": True}),
-    ("mem_hybrid", {"associative_mem_state": 8, "associative_mem_mode": "fenwick", "associative_mem_hybrid": True}),
-    ("mem_count_unit", {"associative_mem_state": 8, "associative_mem_mode": "fenwick", "associative_mem_count": True,
-                        "associative_mem_count_mode": "unit", "associative_mem_count_readout": "saturating"}),
-    ("mem_norm_count_unit", {"associative_mem_state": 8, "associative_mem_mode": "fenwick",
-                             "associative_mem_normalize": True, "associative_mem_count": True,
-                             "associative_mem_count_mode": "unit", "associative_mem_count_readout": "saturating"}),
-    ("mem_hybrid_count", {"associative_mem_state": 8, "associative_mem_mode": "fenwick", "associative_mem_hybrid": True,
-                          "associative_mem_count": True, "associative_mem_count_mode": "unit",
-                          "associative_mem_count_readout": "saturating"}),
-    ("mem+local64", {"associative_mem_state": 8, "associative_mem_mode": "fenwick", "local_attn_block": 64}),
-    ("transformer", None),
-]
+ARM_KWARGS = {
+    "tree": {},
+    "mem": {"associative_mem_state": MEM_STATE, "associative_mem_mode": "fenwick"},
+    "mem_global": {"associative_mem_state": MEM_STATE, "associative_mem_mode": "global"},
+    "mem_norm": {"associative_mem_state": MEM_STATE, "associative_mem_mode": "fenwick", "associative_mem_normalize": True},
+    "mem_hybrid": {"associative_mem_state": MEM_STATE, "associative_mem_mode": "fenwick", "associative_mem_hybrid": True},
+    "mem_count_unit": {"associative_mem_state": MEM_STATE, "associative_mem_mode": "fenwick", "associative_mem_count": True,
+                       "associative_mem_count_mode": "unit", "associative_mem_count_readout": "saturating"},
+    "mem_norm_count_unit": {"associative_mem_state": MEM_STATE, "associative_mem_mode": "fenwick",
+                            "associative_mem_normalize": True, "associative_mem_count": True,
+                            "associative_mem_count_mode": "unit", "associative_mem_count_readout": "saturating"},
+    "mem_hybrid_count": {"associative_mem_state": MEM_STATE, "associative_mem_mode": "fenwick", "associative_mem_hybrid": True,
+                         "associative_mem_count": True, "associative_mem_count_mode": "unit",
+                         "associative_mem_count_readout": "saturating"},
+    "mem+local64": {"associative_mem_state": MEM_STATE, "associative_mem_mode": "fenwick", "local_attn_block": 64},
+}
+ARMS = list(ARM_KWARGS.keys()) + ["transformer"]
 
 def make(kind, seed, vocab, ctx):
     torch.manual_seed(seed)
     if kind == "transformer":
-        return TransformerLM(vocab, 48, 1, 4, ctx)
-    kw = dict(vocab_size=vocab, d_model=48, n_layers=1, gate_form="sum_rmsnorm",
-              swiglu_mlp=True, merge_mlp=False, max_train_len=ctx, **dict(v for _, v in ARMS if _ == kind)[0])
+        return TransformerLM(vocab, D_MODEL, N_LAYERS, 4, ctx)
+    kw = dict(vocab_size=vocab, d_model=D_MODEL, n_layers=N_LAYERS, gate_form="sum_rmsnorm",
+              swiglu_mlp=True, merge_mlp=False, max_train_len=ctx,
+              associative_mem_state=MEM_STATE, **ARM_KWARGS[kind])
     return GTCausalLM(GTCausalConfig(**kw))
 
 def train(model, fn, Ls, steps, batch, lr, seed, mqar=False):
@@ -98,9 +103,9 @@ def main():
 
     mqar_eval_len = 18   # key,value,...,key,value pairs at L=18
     counting_eval_max = 258   # N=256 -> L=258
-    ctx = max(mqar_eval_len, counting_eval_max) + 8   # transformer ctx covers all eval lengths
+    ctx = max(CTX, mqar_eval_len, counting_eval_max + 8)
 
-    print(f"== FLM suite; STEPS={STEPS}; seeds={SEEDS}; device={device}; NB={NB}; ctx={ctx}; ORDERED ==")
+    print(f"== FLM suite; STEPS={STEPS}; seeds={SEEDS}; device={device}; NB={NB}; d={D_MODEL} n={N_LAYERS} mem={MEM_STATE} ctx={ctx}; ORDERED ==")
     print(f"{'arm':22s} {'cN32':>6s} {'cN128':>6s} {'cN256':>6s} {'MQAR8':>6s} {'sec':>6s}", flush=True)
     for kind, _ in ARMS:
         if kind in done:
@@ -113,7 +118,7 @@ def main():
             for seed in SEEDS:
                 torch.manual_seed(seed)
                 if kind == "transformer":
-                    m = TransformerLM(vocab, 48, 1, 4, ctx).to(device)
+                    m = TransformerLM(vocab, D_MODEL, N_LAYERS, 4, ctx).to(device)
                 else:
                     m = make(kind, seed, vocab, ctx).to(device)
                 train(m, counting_batch, [18, 34, 66, 130], STEPS, 48, 3e-4, seed)
@@ -123,9 +128,9 @@ def main():
             for seed in SEEDS:
                 torch.manual_seed(seed)
                 if kind == "transformer":
-                    mm = TransformerLM(12, 48, 1, 4, ctx).to(device)
+                    mm = TransformerLM(vocab, D_MODEL, N_LAYERS, 4, ctx).to(device)
                 else:
-                    mm = make(kind, seed, 12, ctx).to(device)
+                    mm = make(kind, seed, vocab, ctx).to(device)
                 train(mm, mqar_fn, [mqar_eval_len - 2], STEPS, 48, 1e-3, seed, mqar=True)
                 per_seed["mqar8"].append(mqar_acc(mm, mqar_fn, mqar_eval_len, 48, NB))
             row = {"arm": kind, "n_seeds": len(SEEDS),
@@ -133,7 +138,8 @@ def main():
                    "count_N128": sum(per_seed["c128"]) / len(per_seed["c128"]),
                    "count_N256": sum(per_seed["c256"]) / len(per_seed["c256"]),
                    "mqar8": sum(per_seed["mqar8"]) / len(per_seed["mqar8"]),
-                   "seeds": SEEDS}
+                   "seeds": SEEDS,
+                   "d_model": D_MODEL, "n_layers": N_LAYERS, "mem_state": MEM_STATE, "steps": STEPS}
             results.append(row)
             os.makedirs("results", exist_ok=True)
             json.dump(results, open(results_path, "w"), indent=2)
