@@ -219,6 +219,12 @@ was confounded. Both are now addressed:
   multi-type counting over plain convex, but does not match `sum`; single-type counting
   still collapses at long N (0.24/0.49/0.25 at N1024). A cheap add-on, not a full fix.
 
+- **Architecture pivot — #6 matrix-valued Fenwick memory implemented:** each token
+  contributes a key/value outer-product matrix; Fenwick blocks compose by addition and
+  decode keeps O(log N) matrix states. Exact associative recall, parallel↔decode parity,
+  causality, and state-size tests pass (**208/208 total**). MQAR + causal-selection
+  capability probe (with Transformer ceiling) is running.
+
 ### Architecture search summary
 
 | idea | verdict |
@@ -228,7 +234,7 @@ was confounded. Both are now addressed:
 | **#3 RMSNorm-sum** | **best balanced: counting retained, mid-range selection restored, perplexity-neutral** |
 | #4 tree + local attention | perplexity-tied across 3 seeds; lower variance |
 | #5 Fenwick prefix attention | implemented + tested; causal probe inconclusive |
-| #6 matrix-valued associative memory | not implemented; clearest remaining route to exact recall |
+| #6 matrix-valued associative memory | implemented; exact recall + decode parity tested; capability probe running |
 
 Full triage (implemented / deferred / discarded) is in `docs/review_followup.md`.
 

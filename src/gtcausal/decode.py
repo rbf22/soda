@@ -22,13 +22,14 @@ from .tree import next_power_of_two
 
 
 class _LayerState:
-    __slots__ = ("stack", "nodes", "prev_x", "use_expander")
+    __slots__ = ("stack", "nodes", "prev_x", "use_expander", "assoc_stack")
 
     def __init__(self, use_expander: bool):
         self.stack: List[Tuple[int, Optional[int], torch.Tensor]] = []  # (level, idx, S) oldest first
         self.nodes: Optional[Dict[int, List[torch.Tensor]]] = {} if use_expander else None
         self.prev_x: Optional[torch.Tensor] = None
         self.use_expander = use_expander
+        self.assoc_stack: List[Tuple[int, torch.Tensor]] = []  # matrix-valued Fenwick blocks
 
 
 class GTCausalDecoder:
@@ -80,6 +81,13 @@ class GTCausalDecoder:
             P = P + (weights.unsqueeze(-1) * blocks).sum(dim=1)
 
         tree_out = layer.tok_out(u.unsqueeze(1), P.unsqueeze(1)).squeeze(1)
+        if layer.assoc_mem is not None:
+            q = layer.assoc_mem.q_proj(u)
+            k = layer.assoc_mem.k_proj(u)
+            v = layer.assoc_mem.v_proj(u)
+            leaf_matrix = k.unsqueeze(-1) * v.unsqueeze(-2)
+            tree_out = tree_out + layer.assoc_mem.query(q, st.assoc_stack)
+            layer.assoc_mem.push(st.assoc_stack, leaf_matrix)
         x = x_in + tree_out
         if layer.swiglu is not None:
             x = x + layer.swiglu(layer.norm2(x))

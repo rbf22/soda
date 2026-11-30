@@ -36,6 +36,8 @@ class GTCausalConfig:
     local_attn_block: int = 0             # 0 = off; >0 = block-causal local attention branch
     local_attn_heads: int = 4
     prefix_attention: bool = False        # attend over O(log N) Fenwick prefix blocks
+    associative_mem_state: int = 0         # 0 = off; >0 = matrix-valued associative memory dim
+    associative_mem_mode: str = "fenwick"  # "fenwick" | "global"
 
     # --- norm ---
     norm_eps: float = 1e-5
@@ -45,6 +47,8 @@ class GTCausalConfig:
             raise ValueError(f"unknown gate_form: {self.gate_form}")
         if self.expander_mode not in ("hash_back", "pow2_skip"):
             raise ValueError(f"unknown expander_mode: {self.expander_mode}")
+        if self.associative_mem_mode not in ("fenwick", "global"):
+            raise ValueError(f"unknown associative_mem_mode: {self.associative_mem_mode}")
         if self.leaf_mlp_hidden == 0:
             self.leaf_mlp_hidden = 4 * self.d_model
         if self.gate_mlp_hidden == 0:

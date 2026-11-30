@@ -11,6 +11,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from .config import GTCausalConfig
+from .associative_memory import AssociativeMemory
 from .local_attention import LocalAttention
 from .tree import (
     Expander,
@@ -56,6 +57,11 @@ class TreeMixerLayer(nn.Module):
         )
         self.prefix_q = nn.Linear(d, d, bias=False) if config.prefix_attention else None
         self.prefix_k = nn.Linear(d, d, bias=False) if config.prefix_attention else None
+        self.assoc_mem = (
+            AssociativeMemory(d, config.associative_mem_state, config.associative_mem_mode)
+            if config.associative_mem_state > 0
+            else None
+        )
 
     def _merge(self, level: int, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
         if self.config.share_across_levels:
@@ -92,6 +98,8 @@ class TreeMixerLayer(nn.Module):
         if self.prefix_q is not None:
             P = P + self._prefix_attention(u, S, L)
         tree_out = self.tok_out(u, P)
+        if self.assoc_mem is not None:
+            tree_out = tree_out + self.assoc_mem(u)
         x = x + tree_out
 
         if self.local_attn is not None:
