@@ -60,10 +60,11 @@ Every recommendation is classified: **implement now**, **defer (reason)**, or
   6.769±0.022, sum+local64 6.761±0.019. **Perplexity-tied**; local64 lowers variance,
   but the seed-0 improvement did not replicate. Candidate for local recall, not a
   confirmed quality fix.
-- **#6 matrix-valued associative memory:** MQAR 4/8 pairs = Fenwick 1.000/0.786,
-  global 0.997/0.819, tree 0.938/0.454, Transformer 0.524/0.434. **First clear
-  capability win**; exact recall + decode parity + O(log N) state tested. Causal
-  selection remains inconclusive (Transformer fails).
+- **#6 matrix-valued associative memory:** MQAR 8-pair over 3 seeds = Fenwick
+  0.898±0.095, global 0.937±0.089, vs tree 0.454 / Transformer 0.434 (seed-0 controls).
+  LM smoke 6.764 vs tree 6.792 (seed 0). **First robust capability win**; exact recall +
+  decode parity + O(log N) state tested. Causal selection remains inconclusive
+  (Transformer fails).
 - **Multi-seed round 2 running:** counting key configs (3 seeds), extended counting
   (3 seeds), selection to 8k (3 seeds, including normalized sums), and one d=256/4L
   cycled counting point. Easier MQAR (4 pairs, higher LR, longer) queued.

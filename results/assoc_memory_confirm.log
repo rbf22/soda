@@ -1,0 +1,26 @@
+{'model': 'fenwick', 'seed': 1, 'acc_4pairs': 1.0, 'acc_8pairs': 1.0}
+{'model': 'fenwick', 'seed': 2, 'acc_4pairs': 0.9584375, 'acc_8pairs': 0.90671875}
+{'model': 'global', 'seed': 1, 'acc_4pairs': 1.0, 'acc_8pairs': 0.9975}
+{'model': 'global', 'seed': 2, 'acc_4pairs': 1.0, 'acc_8pairs': 0.9934375}
+device=mps dtype=float32 model=gt
+params=5,933,088
+train_tokens=7,800,254 val_tokens=205,049
+step 100/600 | loss 7.7663 val 7.6362 | 6488 tok/s | 63s
+step 200/600 | loss 7.2056 val 7.2066 | 6156 tok/s | 133s
+step 300/600 | loss 6.9266 val 6.9828 | 5854 tok/s | 210s
+step 400/600 | loss 6.8689 val 6.8859 | 5892 tok/s | 278s
+step 500/600 | loss 6.9414 val 6.7955 | 5873 tok/s | 349s
+step 600/600 | loss 6.8383 val 6.7637 | 5824 tok/s | 422s
+done. best_val_loss=6.7637
+LM fenwick val 6.763658738136291
+device=mps dtype=float32 model=gt
+params=5,933,088
+train_tokens=7,800,254 val_tokens=205,049
+step 100/600 | loss 7.7663 val 7.6362 | 6801 tok/s | 60s
+step 200/600 | loss 7.2056 val 7.2066 | 6862 tok/s | 119s
+step 300/600 | loss 6.9266 val 6.9828 | 6886 tok/s | 178s
+step 400/600 | loss 6.8689 val 6.8859 | 6872 tok/s | 238s
+step 500/600 | loss 6.9414 val 6.7955 | 6837 tok/s | 300s
+step 600/600 | loss 6.8383 val 6.7637 | 6927 tok/s | 355s
+done. best_val_loss=6.7637
+LM global val 6.7636583805084225

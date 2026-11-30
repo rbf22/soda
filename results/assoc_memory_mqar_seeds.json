@@ -1,0 +1,26 @@
+[
+  {
+    "model": "fenwick",
+    "seed": 1,
+    "acc_4pairs": 1.0,
+    "acc_8pairs": 1.0
+  },
+  {
+    "model": "fenwick",
+    "seed": 2,
+    "acc_4pairs": 0.9584375,
+    "acc_8pairs": 0.90671875
+  },
+  {
+    "model": "global",
+    "seed": 1,
+    "acc_4pairs": 1.0,
+    "acc_8pairs": 0.9975
+  },
+  {
+    "model": "global",
+    "seed": 2,
+    "acc_4pairs": 1.0,
+    "acc_8pairs": 0.9934375
+  }
+]

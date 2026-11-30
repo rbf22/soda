@@ -66,9 +66,10 @@ counting; do not lock the backbone to pure sum before this comparison.
   **6.761±0.019**: **perplexity-tied**, with lower variance but no quality edge.
   It remains a candidate for exact local recall, not a confirmed perplexity fix.
 - **#6 matrix-valued associative memory:** key/value outer-product states with Fenwick
-  partitioning. MQAR 8-pair accuracy is **0.786 (Fenwick) / 0.819 (global)** vs tree
-  0.454 and Transformer 0.434 — the first clear capability win. The 1B shortlist should
-  include **RMSNorm-sum + associative memory**, with Fenwick vs global as an ablation.
+  partitioning. MQAR 8-pair accuracy over 3 seeds is **0.898±0.095 (Fenwick)** and
+  **0.937±0.089 (global)**, vs tree 0.454 / Transformer 0.434 (seed-0 controls). LM smoke
+  is **6.764** for both modes vs RMSNorm-sum tree 6.792 (seed 0). This is the leading
+  capability candidate for the 1B run; Fenwick vs global remains an ablation.
 
 The 1B shortlist should therefore include **RMSNorm-sum**, **RMSNorm-sum + local64**,
 **RMSNorm-sum + Fenwick matrix memory**, and **RMSNorm-sum + global matrix memory** —
