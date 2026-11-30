@@ -27,11 +27,11 @@ def build(kind):
     ))
 
 
-def train(model, task_fn, steps=4000):
+def train(model, task_fn, device, steps=4000):
     opt = torch.optim.AdamW(model.parameters(), lr=1e-3)
     model.train()
     for s in range(steps):
-        x = task_fn(64, 10, s)
+        x = task_fn(64, 10, s).to(device)
         logits = model(x)
         loss = F.cross_entropy(logits[:, :-1].reshape(-1, VOCAB), x[:, 1:].reshape(-1))
         opt.zero_grad(set_to_none=True)
@@ -40,11 +40,11 @@ def train(model, task_fn, steps=4000):
 
 
 @torch.no_grad()
-def acc(model, task_fn, L):
+def acc(model, task_fn, L, device):
     model.eval()
     c = t = 0
     for i in range(100):
-        x = task_fn(64, L, 10_000 + i)
+        x = task_fn(64, L, 10_000 + i).to(device)
         pred = model(x)[:, -2].argmax(-1)
         c += (pred == x[:, -1]).sum().item()
         t += 64
@@ -59,10 +59,10 @@ def main():
         for seed in (1, 2):
             torch.manual_seed(seed)
             model = build(kind).to(device)
-            train(model, task_fn)
+            train(model, task_fn, device)
             row = {"model": kind, "seed": seed,
-                   "acc_4pairs": acc(model, task_fn, 10),
-                   "acc_8pairs": acc(model, task_fn, 18)}
+                   "acc_4pairs": acc(model, task_fn, 10, device),
+                   "acc_8pairs": acc(model, task_fn, 18, device)}
             rows.append(row)
             print(row, flush=True)
     json.dump(rows, open("results/assoc_memory_mqar_seeds.json", "w"), indent=2)
