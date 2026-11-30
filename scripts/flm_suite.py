@@ -1,0 +1,149 @@
+"""FLM experiment suite — ONE script, runs arms IN ORDER, writes partial
+results after every arm so nothing is lost if we hit a bug.
+
+Arms:
+  tree              GTCausalLM sum_rmsnorm, no mem            (convex-like baseline)
+  mem               GTCausalLM sum_rmsnorm + mem fenwick      (FLM core)
+  mem_global        GTCausalLM sum_rmsnorm + mem global       (FLM, cumsum speed mode)
+  mem_norm          GTCausalLM + mem_norm (z register)
+  mem_hybrid        GTCausalLM + mem_hybrid (raw+normed recall)
+  mem_count_unit    mem + exact count register c_t=1, saturating readout
+  mem_norm_count_unit   mem_norm + exact count register
+  mem_hybrid_count      mem_hybrid + exact count register
+  mem+local64       mem + local attention block 64
+  transformer       B1 Transformer++ baseline (ctx-sized rope)
+
+Metrics: counting (cycled-N causal) acc@N32/128/256 ; MQAR acc@8pairs.
+Seed-light (STEPS/SEEDS env) — provisional, not full protocol.
+"""
+import sys, os, json, time
+sys.path.insert(0, "src"); sys.path.insert(0, "scripts")
+import torch, torch.nn.functional as F
+from gtcausal import GTCausalConfig, GTCausalLM
+from baselines import TransformerLM
+from probe_merge_in_lm import counting_batch
+from probe_recall_count import make_mqar
+
+device = "cuda" if torch.cuda.is_available() else "cpu"
+STEPS = int(os.environ.get("STEPS", "200"))
+SEEDS = [int(s) for s in os.environ.get("SEEDS", "0,1").split(",")]
+NB = int(os.environ.get("NB", "8"))
+torch.set_num_threads(4)
+
+# (arm-name, kwargs for GTCausalLM; None => TransformerLM)
+ARMS = [
+    ("tree", {}),
+    ("mem", {"associative_mem_state": 8, "associative_mem_mode": "fenwick"}),
+    ("mem_global", {"associative_mem_state": 8, "associative_mem_mode": "global"}),
+    ("mem_norm", {"associative_mem_state": 8, "associative_mem_mode": "fenwick", "associative_mem_normalize": True}),
+    ("mem_hybrid", {"associative_mem_state": 8, "associative_mem_mode": "fenwick", "associative_mem_hybrid": True}),
+    ("mem_count_unit", {"associative_mem_state": 8, "associative_mem_mode": "fenwick", "associative_mem_count": True,
+                        "associative_mem_count_mode": "unit", "associative_mem_count_readout": "saturating"}),
+    ("mem_norm_count_unit", {"associative_mem_state": 8, "associative_mem_mode": "fenwick",
+                             "associative_mem_normalize": True, "associative_mem_count": True,
+                             "associative_mem_count_mode": "unit", "associative_mem_count_readout": "saturating"}),
+    ("mem_hybrid_count", {"associative_mem_state": 8, "associative_mem_mode": "fenwick", "associative_mem_hybrid": True,
+                          "associative_mem_count": True, "associative_mem_count_mode": "unit",
+                          "associative_mem_count_readout": "saturating"}),
+    ("mem+local64", {"associative_mem_state": 8, "associative_mem_mode": "fenwick", "local_attn_block": 64}),
+    ("transformer", None),
+]
+
+def make(kind, seed, vocab, ctx):
+    torch.manual_seed(seed)
+    if kind == "transformer":
+        return TransformerLM(vocab, 48, 1, 4, ctx)
+    kw = dict(vocab_size=vocab, d_model=48, n_layers=1, gate_form="sum_rmsnorm",
+              swiglu_mlp=True, merge_mlp=False, max_train_len=ctx, **dict(v for _, v in ARMS if _ == kind)[0])
+    return GTCausalLM(GTCausalConfig(**kw))
+
+def train(model, fn, Ls, steps, batch, lr, seed, mqar=False):
+    opt = torch.optim.AdamW(model.parameters(), lr=lr); model.train()
+    for s in range(steps):
+        L = Ls[s % len(Ls)]
+        x = fn(batch, L, seed + s)
+        logits = model(x)
+        loss = F.cross_entropy(logits[:, :-1].reshape(-1, logits.shape[-1]), x[:, 1:].reshape(-1))
+        opt.zero_grad(set_to_none=True); loss.backward(); opt.step()
+
+@torch.no_grad()
+def counting_acc(model, N, batch, n_batches):
+    model.eval(); c = t = 0
+    for i in range(n_batches):
+        x = counting_batch(batch, N + 2, 10_000 + i).to(device)
+        pred = model(x)[:, -2].argmax(-1); c += (pred == x[:, -1]).sum().item(); t += batch
+    return c / t
+
+@torch.no_grad()
+def mqar_acc(model, fn, L, batch, n_batches):
+    model.eval(); c = t = 0
+    for i in range(n_batches):
+        x = fn(batch, L, 10_000 + i).to(device)
+        pred = model(x)[:, -2].argmax(-1); c += (pred == x[:, -1]).sum().item(); t += batch
+    return c / t
+
+def main():
+    t0 = time.time()
+    mqar_fn = make_mqar(8, 4)
+    results_path = "results/flm_suite.json"
+    results = []
+    if os.path.exists(results_path):
+        try:
+            results = json.load(open(results_path))
+            if not isinstance(results, list):
+                results = []
+        except Exception:
+            results = []
+    done = {r["arm"] for r in results if "arm" in r}
+
+    mqar_eval_len = 18   # key,value,...,key,value pairs at L=18
+    counting_eval_max = 258   # N=256 -> L=258
+    ctx = max(mqar_eval_len, counting_eval_max) + 8   # transformer ctx covers all eval lengths
+
+    print(f"== FLM suite; STEPS={STEPS}; seeds={SEEDS}; device={device}; NB={NB}; ctx={ctx}; ORDERED ==")
+    print(f"{'arm':22s} {'cN32':>6s} {'cN128':>6s} {'cN256':>6s} {'MQAR8':>6s} {'sec':>6s}", flush=True)
+    for kind, _ in ARMS:
+        if kind in done:
+            print(f"{kind:22s} SKIP (already in results)", flush=True)
+            continue
+        vocab = 12 if kind == "transformer" else 22
+        per_seed = {"c32": [], "c128": [], "c256": [], "mqar8": []}
+        t = time.time()
+        try:
+            for seed in SEEDS:
+                torch.manual_seed(seed)
+                if kind == "transformer":
+                    m = TransformerLM(vocab, 48, 1, 4, ctx).to(device)
+                else:
+                    m = make(kind, seed, vocab, ctx).to(device)
+                train(m, counting_batch, [18, 34, 66, 130], STEPS, 48, 3e-4, seed)
+                per_seed["c32"].append(counting_acc(m, 32, 48, NB))
+                per_seed["c128"].append(counting_acc(m, 128, 48, NB))
+                per_seed["c256"].append(counting_acc(m, 256, 48, NB))
+            for seed in SEEDS:
+                torch.manual_seed(seed)
+                if kind == "transformer":
+                    mm = TransformerLM(12, 48, 1, 4, ctx).to(device)
+                else:
+                    mm = make(kind, seed, 12, ctx).to(device)
+                train(mm, mqar_fn, [mqar_eval_len - 2], STEPS, 48, 1e-3, seed, mqar=True)
+                per_seed["mqar8"].append(mqar_acc(mm, mqar_fn, mqar_eval_len, 48, NB))
+            row = {"arm": kind, "n_seeds": len(SEEDS),
+                   "count_N32": sum(per_seed["c32"]) / len(per_seed["c32"]),
+                   "count_N128": sum(per_seed["c128"]) / len(per_seed["c128"]),
+                   "count_N256": sum(per_seed["c256"]) / len(per_seed["c256"]),
+                   "mqar8": sum(per_seed["mqar8"]) / len(per_seed["mqar8"]),
+                   "seeds": SEEDS}
+            results.append(row)
+            os.makedirs("results", exist_ok=True)
+            json.dump(results, open(results_path, "w"), indent=2)
+            print(f"{kind:22s} {row['count_N32']:6.3f} {row['count_N128']:6.3f} {row['count_N256']:6.3f} {row['mqar8']:6.3f} {time.time()-t:6.1f}", flush=True)
+        except Exception as e:
+            print(f"{kind:22s} ERROR {e}", flush=True)
+            results.append({"arm": kind, "error": str(e), "seeds": SEEDS})
+            os.makedirs("results", exist_ok=True)
+            json.dump(results, open(results_path, "w"), indent=2)
+    print(f"\nwall={time.time()-t0:.1f}s  wrote {results_path}", flush=True)
+
+if __name__ == "__main__":
+    main()
