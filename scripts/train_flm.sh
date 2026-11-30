@@ -13,7 +13,8 @@ export PYTHONPATH=src
 
 # --- knobs (env-overridable) ---
 DATA_DIR=${DATA_DIR:-/kaggle/working/data/smoke}
-OUT_DIR=${OUT_DIR:-/kaggle/working/results/smoke_flm}
+SEED=${SEED:-0}
+OUT_DIR=${OUT_DIR:-/kaggle/working/results/smoke_flm_seed${SEED}}
 DEVICE=${DEVICE:-cuda}
 DTYPE=${DTYPE:-float32}
 MAX_TOKENS=${MAX_TOKENS:-1000000}
@@ -56,7 +57,7 @@ python3 scripts/train.py \
   --associative_mem_state "$MEM_STATE" --associative_mem_mode "$MEM_MODE" \
   --local_attn_block "$LOCAL64" \
   --lr "$LR" --wd 0.1 --warmup_frac 0.01 --min_lr_frac 0.1 --clip 1.0 \
-  --seed 0
+  --seed "$SEED"
   # FLM extras OFF by default. To test (unproven), append:
   #   --associative_mem_normalize | --associative_mem_hybrid | --associative_mem_key_feature relu|softplus
   #   --associative_mem_count --associative_mem_count_mode unit|learned_softplus
