@@ -112,6 +112,77 @@ def test_product_monoid_decode_equivalence(mode, gate):
         assert diff < 1e-4, (mode, gate, T, diff)
 
 
+def test_count_bias_decode_parity_and_exact_unit_count():
+    cfg = GTCausalConfig(vocab_size=32, d_model=8, n_layers=1, gate_form="sum_rmsnorm",
+                         associative_mem_state=4, associative_mem_count=True,
+                         associative_mem_count_mode="unit", associative_mem_count_readout="identity",
+                         max_train_len=32)
+    model = GTCausalLM(cfg).eval()
+    ids = torch.randint(0, 32, (1, 13))
+    with torch.no_grad():
+        parallel = model(ids)
+        incremental = decode_logits(model, ids)
+    assert torch.allclose(parallel, incremental, atol=1e-4)
+
+    mem = model.layers[0].assoc_mem
+    stack = []
+    for _ in range(13):
+        mem.push(stack, torch.zeros(1, 4, 4), c=torch.ones(1, 1))
+    total = sum(block[3] for block in stack)
+    assert torch.allclose(total, torch.tensor([[13.0]]))
+    assert mem.c_proj is None  # unit mode has no learned count projection
+
+
+def test_unit_count_forward_is_exact_and_padding_is_zero():
+    mem = AssociativeMemory(8, 4, use_count=True, count_mode="unit", count_readout="identity")
+    with torch.no_grad():
+        mem.k_proj.weight.zero_()
+        mem.v_proj.weight.zero_()
+        mem.q_proj.weight.zero_()
+        mem.o_proj.weight.zero_()
+        mem.o_proj.weight[0, -1] = 1.0
+    u = torch.randn(1, 13, 8)
+    out = mem(u)
+    assert torch.allclose(out[0, :, 0], torch.arange(13, dtype=out.dtype), atol=1e-6)
+
+
+def test_learned_count_bias_decode_parity():
+    cfg = GTCausalConfig(vocab_size=32, d_model=8, n_layers=1, gate_form="sum_rmsnorm",
+                         associative_mem_state=4, associative_mem_count=True,
+                         associative_mem_count_init_bias=-4.0, associative_mem_count_readout="saturating",
+                         max_train_len=32)
+    model = GTCausalLM(cfg).eval()
+    ids = torch.randint(0, 32, (1, 13))
+    with torch.no_grad():
+        parallel = model(ids)
+        incremental = decode_logits(model, ids)
+    assert torch.allclose(parallel, incremental, atol=1e-4)
+
+
+@pytest.mark.parametrize("key_feature", ["relu", "softplus"])
+def test_nonnegative_key_feature_decode_parity(key_feature):
+    cfg = GTCausalConfig(vocab_size=32, d_model=8, n_layers=1, gate_form="sum_rmsnorm",
+                         associative_mem_state=4, associative_mem_normalize=True,
+                         associative_mem_key_feature=key_feature, max_train_len=32)
+    model = GTCausalLM(cfg).eval()
+    ids = torch.randint(0, 32, (1, 13))
+    with torch.no_grad():
+        parallel = model(ids)
+        incremental = decode_logits(model, ids)
+    assert torch.allclose(parallel, incremental, atol=1e-4)
+
+
+def test_raw_plus_normalized_hybrid_decode_parity():
+    cfg = GTCausalConfig(vocab_size=32, d_model=8, n_layers=1, gate_form="sum_rmsnorm",
+                         associative_mem_state=4, associative_mem_hybrid=True, max_train_len=32)
+    model = GTCausalLM(cfg).eval()
+    ids = torch.randint(0, 32, (1, 13))
+    with torch.no_grad():
+        parallel = model(ids)
+        incremental = decode_logits(model, ids)
+    assert torch.allclose(parallel, incremental, atol=1e-4)
+
+
 def test_product_state_addition_is_associative():
     mem = AssociativeMemory(4, 4, normalize=True, use_count=True)
     Ms = [torch.randn(1, 4, 4) for _ in range(7)]

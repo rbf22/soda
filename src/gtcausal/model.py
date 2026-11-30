@@ -61,9 +61,13 @@ class TreeMixerLayer(nn.Module):
             AssociativeMemory(
                 d, config.associative_mem_state, config.associative_mem_mode,
                 normalize=config.associative_mem_normalize,
+                hybrid=config.associative_mem_hybrid,
+                key_feature=config.associative_mem_key_feature,
                 use_count=config.associative_mem_count,
+                count_mode=config.associative_mem_count_mode,
                 count_readout=config.associative_mem_count_readout,
                 eps=config.associative_mem_eps,
+                count_init_bias=config.associative_mem_count_init_bias,
             )
             if config.associative_mem_state > 0
             else None

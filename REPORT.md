@@ -210,7 +210,7 @@ was confounded. Both are now addressed:
   (~0.66/0.43/0.41 at N=1024/4096/8192). RMSNorm-sum remains the best balanced merge.
 - **Architecture pivot — #5 Fenwick prefix attention is implemented but unvalidated:**
   each token optionally attends over its O(log N) prefix blocks, residual to the fixed
-  fold. Parallel↔decode equivalence and causality are covered (**201/201 tests**). The
+  fold. Parallel↔decode equivalence and causality are covered (**222/222 tests**). The
   causal probe showed no consistent selection gain and fixed-N counting still collapsed;
   because the probe lacks a Transformer ceiling, this is **inconclusive**, not a clean
   negative.
@@ -219,14 +219,27 @@ was confounded. Both are now addressed:
   multi-type counting over plain convex, but does not match `sum`; single-type counting
   still collapses at long N (0.24/0.49/0.25 at N1024). A cheap add-on, not a full fix.
 
-- **Architecture pivot — #6 matrix-valued memory is the first robust capability win:**
-  MQAR 8-pair accuracy over 3 seeds is **Fenwick 0.898±0.095** and **global
-  0.937±0.089**, vs tree 0.454 / Transformer 0.434 (seed-0 controls). The actual LM
-  smoke is also promising: **6.764** for both memory modes vs RMSNorm-sum tree 6.792
-  (seed 0). It has now been extended to the full **`(M,z,c)` product monoid**:
-  normalized recall `qᵀM/(qᵀz+ε)` plus an exact additive count register with bounded
-  readout. Exact recall/count, associative state addition, boundedness, causality, and
-  parallel↔decode parity are tested (**216/216 total**). Capability comparison is running.
+- **Architecture pivot — #6 unnormalized matrix memory is the first robust capability
+  win:** MQAR 8-pair over 3 seeds is **Fenwick 0.898±0.095** / **global 0.937±0.089**,
+  vs tree 0.454 / Transformer 0.434 (seed-0 controls). LM smoke is **6.764** vs tree
+  6.792 (seed 0). Exact recall, decode parity, causality, and O(log N) state are tested.
+- **Architecture pivot — #6b `(M,z,c)` product monoid is provable but not the empirical
+  winner (full seed-0 probe):** normalized `(M,z)` memory improves cycled-N counting
+  (0.993/0.734 at N=256/512) but hurts MQAR (0.321 vs unnormalized 0.922 at 8 pairs).
+  Adding a count to normalized memory hurts both (MQAR 0.242/0.250; count 0.252);
+  the original learned-`softplus` count starts ~0.69/token and `log1p(c)` grows with N.
+  `c` accumulation is exactly associative; in `unit` mode `c_t=1`, padding `c_t=0`,
+  gives exact token count. **But exact state does not imply better training.**
+- **Focused `(M,z,c)` follow-ups are implemented and parity-tested:** count on raw
+  memory without `z` (`mem_count`); unit count vs learned softplus; bounded
+  `c/(1+c)` count readout; negative count-projection bias; nonnegative key feature
+  `φ(k)=ReLU(k)` (and `softplus(k)`) for normalized recall; and raw+normalized hybrid.
+  A **reduced 1,000-step, 1-eval-batch, 3-seed MPS** control shows no robust recall
+  gain from counting: raw memory MQAR-8 **0.526±0.461**, raw+learned-count
+  **0.547±0.385** (see `results/product_memory_mem_mqar_multiseed_reduced.json` and
+  `results/product_memory_mem_count_mqar_multiseed_reduced.json`). Expanded sweeps
+  exceeded local runtime; no larger claim is made. The empirical shortlist remains
+  **unnormalized memory for recall + `sum_rmsnorm` for counting**. **222/222 tests pass**.
 
 ### Architecture search summary
 
@@ -238,6 +251,8 @@ was confounded. Both are now addressed:
 | #4 tree + local attention | perplexity-tied across 3 seeds; lower variance |
 | #5 Fenwick prefix attention | implemented + tested; causal probe inconclusive |
 | #6 matrix-valued associative memory | **first robust capability win: MQAR 8-pair 0.90–0.94 vs tree 0.45 / Transformer 0.43; LM smoke 6.764** |
+| #6b `(M,z,c)` product memory | provable associative normalizer/count state; **not yet an empirical winner**; raw memory remains preferred for recall |
+| #6c nonnegative-key + raw/normalized hybrid | implemented + parity-tested; reduced multi-seed control shows no robust gain |
 
 Full triage (implemented / deferred / discarded) is in `docs/review_followup.md`.
 

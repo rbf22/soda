@@ -1,0 +1,14 @@
+{'task': 'mqar', 'model': 'mem_count', 'seed': 0, 'acc_4pairs': 1.0, 'acc_8pairs': 0.953125}
+{'task': 'mqar', 'model': 'mem_count', 'seed': 1, 'acc_4pairs': 0.40625, 'acc_8pairs': 0.1875}
+{'task': 'mqar', 'model': 'mem_count', 'seed': 2, 'acc_4pairs': 0.4375, 'acc_8pairs': 0.5}
+[
+  {
+    "task": "mqar",
+    "model": "mem_count",
+    "n_seeds": 3,
+    "acc_4pairs_mean": 0.6145833333333334,
+    "acc_4pairs_std": 0.3341461444238633,
+    "acc_8pairs_mean": 0.546875,
+    "acc_8pairs_std": 0.38495890608609123
+  }
+]

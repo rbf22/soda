@@ -1,0 +1,51 @@
+{
+  "device": "mps",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "kinds": [
+    "mem"
+  ],
+  "tasks": [
+    "mqar"
+  ],
+  "mqar_steps": 1000,
+  "count_steps": 2000,
+  "eval_batches": 1,
+  "rows": [
+    {
+      "task": "mqar",
+      "model": "mem",
+      "seed": 0,
+      "acc_4pairs": 1.0,
+      "acc_8pairs": 1.0
+    },
+    {
+      "task": "mqar",
+      "model": "mem",
+      "seed": 1,
+      "acc_4pairs": 0.4375,
+      "acc_8pairs": 0.5
+    },
+    {
+      "task": "mqar",
+      "model": "mem",
+      "seed": 2,
+      "acc_4pairs": 0.4375,
+      "acc_8pairs": 0.078125
+    }
+  ],
+  "summary": [
+    {
+      "task": "mqar",
+      "model": "mem",
+      "n_seeds": 3,
+      "acc_4pairs_mean": 0.625,
+      "acc_4pairs_std": 0.3247595264191645,
+      "acc_8pairs_mean": 0.5260416666666666,
+      "acc_8pairs_std": 0.4614889004172617
+    }
+  ]
+}

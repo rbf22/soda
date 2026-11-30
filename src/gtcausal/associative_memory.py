@@ -1,9 +1,11 @@
-"""Matrix-valued Fenwick associative memory with normalizer and exact count register.
+"""Matrix-valued Fenwick associative memory with normalizer and associative count register.
 
 Product monoid state:
     M = sum k_t outer v_t   (associative recall)
     z = sum k_t             (normalizer / key mass)
-    c = sum c_t             (exact additive count; gamma=1, never normalized inside)
+    c = sum c_t             (exactly associative; never normalized inside; in unit mode
+                            c_t=1 for real tokens, c_t=0 for padding, so c=exact token count;
+                            in learned_softplus mode c accumulates nonnegative learned mass)
 
 Fenwick blocks compose by componentwise addition, so the state update is associative.
 Boundedness is applied only at readout:
@@ -63,6 +65,17 @@ def _count_feature(c: torch.Tensor, kind: str) -> torch.Tensor:
     raise ValueError(kind)
 
 
+def _key_feature(k: torch.Tensor, kind: str) -> torch.Tensor:
+    """Nonnegative key feature used by the normalized linear-attention readout."""
+    if kind == "raw":
+        return k
+    if kind == "relu":
+        return F.relu(k)
+    if kind == "softplus":
+        return F.softplus(k)
+    raise ValueError(kind)
+
+
 class AssociativeMemory(nn.Module):
     def __init__(
         self,
@@ -70,48 +83,74 @@ class AssociativeMemory(nn.Module):
         d_state: int,
         mode: str = "fenwick",
         normalize: bool = False,
+        hybrid: bool = False,
+        key_feature: str = "raw",
         use_count: bool = False,
+        count_mode: str = "learned_softplus",
         count_readout: str = "log1p",
         eps: float = 1e-6,
+        count_init_bias: float = 0.0,
     ):
         super().__init__()
         if mode not in ("fenwick", "global"):
             raise ValueError(mode)
         if count_readout not in ("identity", "log1p", "saturating"):
             raise ValueError(count_readout)
+        if key_feature not in ("raw", "relu", "softplus"):
+            raise ValueError(key_feature)
+        if count_mode not in ("learned_softplus", "unit"):
+            raise ValueError(count_mode)
         self.d_model = d_model
         self.d_state = d_state
         self.mode = mode
         self.normalize = normalize
+        self.hybrid = hybrid
+        self.key_feature = key_feature
         self.use_count = use_count
+        self.count_mode = count_mode
         self.count_readout = count_readout
         self.eps = eps
         self.k_proj = nn.Linear(d_model, d_state, bias=False)
         self.v_proj = nn.Linear(d_model, d_state, bias=False)
         self.q_proj = nn.Linear(d_model, d_state, bias=False)
-        self.c_proj = nn.Linear(d_model, 1, bias=False) if use_count else None
-        self.o_proj = nn.Linear(d_state + (1 if use_count else 0), d_model, bias=False)
+        self.c_proj = (
+            nn.Linear(d_model, 1, bias=False)
+            if use_count and count_mode == "learned_softplus"
+            else None
+        )
+        self.count_bias = (
+            nn.Parameter(torch.tensor(float(count_init_bias)))
+            if self.c_proj is not None
+            else None
+        )
+        self.collect_z = normalize or hybrid
+        # normalize-only emits normalized recall; hybrid emits raw + normalized.
+        self.output_width = self.d_state
+        if hybrid:
+            self.output_width += self.d_state
+        self.o_proj = nn.Linear(self.output_width + (1 if use_count else 0), d_model, bias=False)
 
     def _readout(self, q: torch.Tensor, M: torch.Tensor,
                  z: Optional[torch.Tensor], c: Optional[torch.Tensor]) -> torch.Tensor:
         # q: [B,T,ds] or [B,ds]; M: [B,T,ds,ds] or [B,ds,ds]
         if q.dim() == 3:
             B, T, ds = q.shape
-            recall = torch.bmm(q.reshape(B * T, 1, ds), M.reshape(B * T, ds, ds)).reshape(B, T, ds)
-            if self.normalize:
-                denom = (q * z).sum(dim=-1, keepdim=True).clamp(min=self.eps)
-                recall = recall / denom
-            features = [recall]
-            if self.use_count:
-                features.append(_count_feature(c, self.count_readout))
-            return self.o_proj(torch.cat(features, dim=-1))
+            raw = torch.bmm(q.reshape(B * T, 1, ds), M.reshape(B * T, ds, ds)).reshape(B, T, ds)
+            denom_shape = (B, T, 1)
+        else:
+            raw = torch.bmm(q.unsqueeze(1), M).squeeze(1)
+            denom_shape = (q.shape[0], 1)
 
-        recall = torch.bmm(q.unsqueeze(1), M).squeeze(1)
-        if self.normalize:
-            denom = (q * z).sum(dim=-1, keepdim=True).clamp(min=self.eps)
-            recall = recall / denom
-        features = [recall]
+        features = []
+        # normalize-only mode emits just normalized recall; hybrid adds it to raw.
+        if not self.normalize or self.hybrid:
+            features.append(raw)
+        if self.normalize or self.hybrid:
+            assert z is not None
+            denom = (q * z).sum(dim=-1, keepdim=True).reshape(denom_shape).clamp(min=self.eps)
+            features.append(raw / denom)
         if self.use_count:
+            assert c is not None
             features.append(_count_feature(c, self.count_readout))
         return self.o_proj(torch.cat(features, dim=-1))
 
@@ -119,15 +158,31 @@ class AssociativeMemory(nn.Module):
         """Parallel prefix readout. u: [B,T,D]; returns [B,T,D]."""
         B, T, _ = u.shape
         Tp = next_power_of_two(T)
-        if Tp != T:
-            u = F.pad(u, (0, 0, 0, Tp - T))
         k = self.k_proj(u)
         v = self.v_proj(u)
         q = self.q_proj(u)
-        leaves_M = k.unsqueeze(-1) * v.unsqueeze(-2)
+        key = _key_feature(k, self.key_feature)
+        if Tp != T:
+            # pad after projection/feature map so padding contributes exactly zero
+            key = F.pad(key, (0, 0, 0, Tp - T))
+            v = F.pad(v, (0, 0, 0, Tp - T))
+            q = F.pad(q, (0, 0, 0, Tp - T))
+        leaves_M = key.unsqueeze(-1) * v.unsqueeze(-2)
         M = _prefix_sum(leaves_M, self.mode)
-        z = _prefix_sum(k, self.mode) if self.normalize else None
-        c = _prefix_sum(F.softplus(self.c_proj(u)), self.mode) if self.use_count else None
+        z = _prefix_sum(key, self.mode) if self.collect_z else None
+        if not self.use_count:
+            c = None
+        elif self.count_mode == "unit":
+            # c_t=1 for real tokens, c_t=0 for padding; no learned count projection.
+            unit = torch.ones((B, T, 1), device=u.device, dtype=u.dtype)
+            if Tp != T:
+                unit = F.pad(unit, (0, 0, 0, Tp - T))
+            c = _prefix_sum(unit, self.mode)
+        else:
+            count_leaves = F.softplus(self.c_proj(u) + self.count_bias)
+            if Tp != T:
+                count_leaves = F.pad(count_leaves, (0, 0, 0, Tp - T))
+            c = _prefix_sum(count_leaves, self.mode)
         return self._readout(q, M, z, c)[:, :T]
 
     def query(self, q: torch.Tensor, stack: List[AssocBlock]) -> torch.Tensor:
@@ -137,7 +192,7 @@ class AssociativeMemory(nn.Module):
         M, z, c = stack[0][1], stack[0][2], stack[0][3]
         for _, block_M, block_z, block_c in stack[1:]:
             M = M + block_M
-            if self.normalize:
+            if self.collect_z:
                 z = z + block_z
             if self.use_count:
                 c = c + block_c
@@ -153,6 +208,6 @@ class AssociativeMemory(nn.Module):
             stack.append((
                 lvl + 1,
                 M_l + M_r,
-                (z_l + z_r) if self.normalize else None,
+                (z_l + z_r) if self.collect_z else None,
                 (c_l + c_r) if self.use_count else None,
             ))

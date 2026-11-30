@@ -29,7 +29,7 @@ class _LayerState:
         self.nodes: Optional[Dict[int, List[torch.Tensor]]] = {} if use_expander else None
         self.prev_x: Optional[torch.Tensor] = None
         self.use_expander = use_expander
-        self.assoc_stack: List[Tuple[int, torch.Tensor]] = []  # matrix-valued Fenwick blocks
+        self.assoc_stack: List[Tuple[int, torch.Tensor, Optional[torch.Tensor], Optional[torch.Tensor]]] = []
 
 
 class GTCausalDecoder:
@@ -85,9 +85,20 @@ class GTCausalDecoder:
             q = layer.assoc_mem.q_proj(u)
             k = layer.assoc_mem.k_proj(u)
             v = layer.assoc_mem.v_proj(u)
-            leaf_matrix = k.unsqueeze(-1) * v.unsqueeze(-2)
-            z = k if layer.assoc_mem.normalize else None
-            c = F.softplus(layer.assoc_mem.c_proj(u)) if layer.assoc_mem.use_count else None
+            if layer.assoc_mem.key_feature == "relu":
+                key = F.relu(k)
+            elif layer.assoc_mem.key_feature == "softplus":
+                key = F.softplus(k)
+            else:
+                key = k
+            leaf_matrix = key.unsqueeze(-1) * v.unsqueeze(-2)
+            z = key if layer.assoc_mem.collect_z else None
+            if not layer.assoc_mem.use_count:
+                c = None
+            elif layer.assoc_mem.count_mode == "unit":
+                c = torch.ones(u.shape[0], 1, device=u.device, dtype=u.dtype)
+            else:
+                c = F.softplus(layer.assoc_mem.c_proj(u) + layer.assoc_mem.count_bias)
             tree_out = tree_out + layer.assoc_mem.query(q, st.assoc_stack)
             layer.assoc_mem.push(st.assoc_stack, leaf_matrix, z, c)
         x = x_in + tree_out

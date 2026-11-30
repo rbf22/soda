@@ -1,1 +1,10 @@
 {'task': 'mqar', 'model': 'transformer', 'acc_4pairs': 0.523, 'acc_8pairs': 0.431}
+{'task': 'mqar', 'model': 'tree', 'acc_4pairs': 0.967, 'acc_8pairs': 0.469}
+{'task': 'mqar', 'model': 'mem', 'acc_4pairs': 1.0, 'acc_8pairs': 0.922}
+{'task': 'mqar', 'model': 'mem_norm', 'acc_4pairs': 0.35, 'acc_8pairs': 0.321}
+{'task': 'mqar', 'model': 'mem_norm_count', 'acc_4pairs': 0.242, 'acc_8pairs': 0.25}
+{'task': 'count', 'model': 'transformer', 'acc@N32': 1.0, 'acc@N128': 1.0, 'acc@N256': 0.578, 'acc@N512': 0.25}
+{'task': 'count', 'model': 'tree', 'acc@N32': 0.996, 'acc@N128': 0.992, 'acc@N256': 0.983, 'acc@N512': 0.563}
+{'task': 'count', 'model': 'mem', 'acc@N32': 0.894, 'acc@N128': 0.255, 'acc@N256': 0.252, 'acc@N512': 0.501}
+{'task': 'count', 'model': 'mem_norm', 'acc@N32': 1.0, 'acc@N128': 0.998, 'acc@N256': 0.993, 'acc@N512': 0.734}
+{'task': 'count', 'model': 'mem_norm_count', 'acc@N32': 0.249, 'acc@N128': 0.3, 'acc@N256': 0.252, 'acc@N512': 0.252}
