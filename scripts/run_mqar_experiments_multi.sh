@@ -23,6 +23,9 @@ KEY_FEATURE=${KEY_FEATURE:-raw}
 
 mkdir -p results
 
+# Clean up stale result files from previous runs (prevents merge pollution)
+rm -f results/mqar_exp${EXP}_*.json results/mqar_exp${EXP}_*.log results/mqar_exp${EXP}_merged.json 2>/dev/null || true
+
 echo "== MQAR exp $EXP on 2 GPUs: STEPS=$STEPS SEEDS=$SEEDS d=$D_MODEL n=$N_LAYERS ds=$D_STATE =="
 
 # Define arms per experiment as simple names (no colons)
