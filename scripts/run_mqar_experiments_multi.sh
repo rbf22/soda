@@ -11,17 +11,25 @@ set -e
 cd "$(dirname "$0")/.." || cd /kaggle/working/soda 2>/dev/null || true
 export PYTHONPATH=src
 
-# --- auto clone/pull (handle local changes) ---
+# --- auto clone/pull (handle local changes robustly) ---
 if [ ! -d .git ]; then
   cd /kaggle/working 2>/dev/null || cd /app 2>/dev/null || cd /
   git clone https://github.com/rbf22/soda.git soda 2>/dev/null || true
   cd soda 2>/dev/null || cd "$(dirname "$0")/.." || true
   export PYTHONPATH=src
 fi
-# Stash ALL local changes (tracked + untracked) so pull succeeds
-git stash -u 2>/dev/null || true
+# Back up any local result files so we never lose them
+if [ -d results ]; then
+  cp -r results /tmp/soda_results_backup 2>/dev/null || true
+fi
+# Discard all local changes (tracked + untracked) so pull always succeeds
+git reset --hard HEAD 2>/dev/null || true
+git clean -fd 2>/dev/null || true
+# Restore backed-up results
+if [ -d /tmp/soda_results_backup ]; then
+  cp -r /tmp/soda_results_backup/. results/ 2>/dev/null || true
+fi
 git pull origin main 2>/dev/null || git pull 2>/dev/null || echo "pull failed (may be offline); continuing"
-git stash pop 2>/dev/null || true
 
 # --- knobs (env-overridable) ---
 EXP=${EXP:-1}
@@ -34,9 +42,6 @@ D_STATE=${D_STATE:-16}
 KEY_FEATURE=${KEY_FEATURE:-raw}
 
 mkdir -p results
-
-# Clean up stale result files from previous runs (prevents merge pollution)
-rm -f results/mqar_exp${EXP}_*.json results/mqar_exp${EXP}_*.log results/mqar_exp${EXP}_merged.json 2>/dev/null || true
 
 echo "== MQAR exp $EXP on 2 GPUs: STEPS=$STEPS SEEDS=$SEEDS d=$D_MODEL n=$N_LAYERS ds=$D_STATE =="
 
@@ -53,24 +58,22 @@ fi
 
 read -ra ARM_ARRAY <<< "$ARMS"
 
-# Function to set a0_script, a0_kf, a0_ds from arm name
-set_arm_params() {
-    # args: arm_name var_prefix
-    local arm="$1"
-    local prefix="$2"
-    case "$arm" in
-        mem) eval "${prefix}_script=mem; ${prefix}_kf=raw; ${prefix}_ds=$D_STATE" ;;
-        mem_norm) eval "${prefix}_script=mem_norm; ${prefix}_kf=raw; ${prefix}_ds=$D_STATE" ;;
-        mem_norm_pos) eval "${prefix}_script=mem_norm; ${prefix}_kf=relu; ${prefix}_ds=$D_STATE" ;;
-        transformer) eval "${prefix}_script=transformer; ${prefix}_kf=raw; ${prefix}_ds=0" ;;
-        mem8) eval "${prefix}_script=mem; ${prefix}_kf=raw; ${prefix}_ds=8" ;;
-        mem16) eval "${prefix}_script=mem; ${prefix}_kf=raw; ${prefix}_ds=16" ;;
-        mem32) eval "${prefix}_script=mem; ${prefix}_kf=raw; ${prefix}_ds=32" ;;
-        mem64) eval "${prefix}_script=mem; ${prefix}_kf=raw; ${prefix}_ds=64" ;;
-        mem_norm_raw) eval "${prefix}_script=mem_norm; ${prefix}_kf=raw; ${prefix}_ds=$D_STATE" ;;
-        mem_norm_relu) eval "${prefix}_script=mem_norm; ${prefix}_kf=relu; ${prefix}_ds=$D_STATE" ;;
-        mem_norm_softplus) eval "${prefix}_script=mem_norm; ${prefix}_kf=softplus; ${prefix}_ds=$D_STATE" ;;
-        *) eval "${prefix}_script=$arm; ${prefix}_kf=raw; ${prefix}_ds=$D_STATE" ;;
+# Map arm name -> (script_arm, key_feature, d_state)
+arm_params() {
+    case "$1" in
+        mem) echo "mem raw $D_STATE" ;;
+        mem_norm) echo "mem_norm raw $D_STATE" ;;
+        mem_norm_pos) echo "mem_norm relu $D_STATE" ;;
+        transformer) echo "transformer raw 0" ;;
+        mem8) echo "mem raw 8" ;;
+        mem16) echo "mem raw 16" ;;
+        mem32) echo "mem raw 32" ;;
+        mem64) echo "mem raw 64" ;;
+        mem_norm_raw) echo "mem_norm raw $D_STATE" ;;
+        mem_norm_relu) echo "mem_norm relu $D_STATE" ;;
+        mem_norm_softplus) echo "mem_norm softplus $D_STATE" ;;
+        mem_raw) echo "mem raw $D_STATE" ;;
+        *) echo "$1 raw $D_STATE" ;;
     esac
 }
 
@@ -79,9 +82,9 @@ while [ $i -lt ${#ARM_ARRAY[@]} ]; do
     arm0="${ARM_ARRAY[$i]}"
     arm1="${ARM_ARRAY[$((i+1))]:-}"
 
-    set_arm_params "$arm0" "a0"
+    read -r a0_script a0_kf a0_ds <<< "$(arm_params "$arm0")"
     if [ -n "$arm1" ]; then
-        set_arm_params "$arm1" "a1"
+        read -r a1_script a1_kf a1_ds <<< "$(arm_params "$arm1")"
     fi
 
     echo "-- pair: $arm0 (GPU0) + ${arm1:-none} (GPU1) --"
