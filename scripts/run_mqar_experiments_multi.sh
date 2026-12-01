@@ -8,8 +8,22 @@
 #
 # Override via env: EXP (1,2,3), STEPS, SEEDS, D_MODEL, N_LAYERS, D_STATE, NB, ...
 set -e
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || cd /kaggle/working/soda 2>/dev/null || true
 export PYTHONPATH=src
+
+# --- auto clone/pull if not already in repo ---
+if [ ! -d .git ]; then
+  cd /kaggle/working 2>/dev/null || cd /app 2>/dev/null || cd /
+  if [ ! -d soda/.git ]; then
+    git clone https://github.com/rbf22/soda.git soda || true
+  fi
+  cd soda 2>/dev/null || cd "$(dirname "$0")/.." || true
+  export PYTHONPATH=src
+fi
+# stash local changes (unpushed results) so pull doesn't fail
+git stash 2>/dev/null || true
+git pull origin main 2>/dev/null || git pull 2>/dev/null || echo "pull failed (may be offline); continuing"
+git stash pop 2>/dev/null || true
 
 # --- knobs (env-overridable) ---
 EXP=${EXP:-1}
