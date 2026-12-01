@@ -55,9 +55,21 @@ def run_gpu(gpu, seeds, out, repo_dir, env_extra, log_path, python):
     env.update(env_extra)
     env["SEEDS"] = str(seeds)  # GPU0 seeds vs GPU1 seeds!
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    with open(log_path, "w") as logf:
-        p = subprocess.Popen([python, "scripts/flm_suite.py", "--out", out],
-                             cwd=repo_dir, env=env, stdout=logf, stderr=subprocess.STDOUT)
+    # log to file AND mirror to notebook stdout (tee), so you can see progress + have a log
+    logf = open(log_path, "w")
+    p = subprocess.Popen([python, "scripts/flm_suite.py", "--out", out],
+                         cwd=repo_dir, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    def tee(p=p, logf=logf, gpu=gpu):
+        try:
+            for line in p.stdout:
+                logf.write(line); logf.flush()
+                print(f"[GPU{gpu}] {line}", end="", flush=True)   # verbose to notebook
+        except Exception:
+            pass
+        finally:
+            logf.close()
+    import threading
+    threading.Thread(target=tee, daemon=True).start()
     return p
 
 def load_rows(path):
@@ -184,6 +196,7 @@ def main():
     python = sys.executable
 
     print(f"== FLM single-file runner (config={args.config}) ==", flush=True)
+    print("(child flm_suite.py output is tee-d to notebook AND written to results/flm_suite_gpu*.log)", flush=True)
     print(f"STEPS={steps} d={d_model} n={n_layers} mem={mem_state} ctx={ctx} NB={nb} "
           f"gate={gate_form} mem_mode={mem_mode} seeds {seeds_gpu0}|{seeds_gpu1} on 2 GPUs", flush=True)
     print(f"arms (ordered): {', '.join(arms)}", flush=True)
