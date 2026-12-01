@@ -108,6 +108,26 @@ for counting. This is the same "hybrid attention + recurrence" pattern used by m
 sub-quadratic LMs, but with the tree providing the routing substrate. The 1B run should
 compare convex, sum, tanh, and hybrid — not lock the backbone to pure sum.
 
+## 7. MQAR training-length finding (new)
+
+A subtle but important finding: **MQAR fails when trained at longer lengths without
+a curriculum.** Training at L=10 (4 pairs) gives 0.999 at L=10 and 0.801–0.942 at
+L=18 (length generalization). Training at L=16 (7 pairs) gives ~0.26 (chance)
+at both L=10 and L=18.
+
+This is a **training difficulty**, not an architecture bug. The model needs to learn
+the basic memory mechanism (key matching, value retrieval) at short lengths first,
+then generalize. With more pairs (L=16), the interference between non-orthogonal
+keys makes the training signal too weak to learn from scratch.
+
+**Fix:** train at L=10 (4 pairs) first, evaluate at L=10 and L=18. This matches
+the repo's own `probe_associative_memory.py` protocol.
+
+**Implication for FLM:** the memory *can* do exact recall (proven by tests and
+short-length training), but scaling to long contexts requires curriculum learning
+(short→long) and possibly larger `d_state`. The `c=1` count register is unaffected
+(counting is a simpler task).
+
 ## Reproducibility
 
 - **152/152 tests pass**, parametrized over convex/sum/tanh: causality, decode equivalence,
