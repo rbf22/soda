@@ -53,6 +53,7 @@ def run_gpu(gpu, seeds, out, repo_dir, env_extra, log_path, python):
     env["CUDA_VISIBLE_DEVICES"] = str(gpu)
     env["PYTHONPATH"] = "src"
     env.update(env_extra)
+    env["SEEDS"] = str(seeds)  # GPU0 seeds vs GPU1 seeds!
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(log_path, "w") as logf:
         p = subprocess.Popen([python, "scripts/flm_suite.py", "--out", out],
