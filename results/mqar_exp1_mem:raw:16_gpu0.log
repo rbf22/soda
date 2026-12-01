@@ -1,0 +1,4 @@
+  File "/Users/robert_fenwick/SWE/ai-llm-tools/soda/scripts/probe_mqar_experiments.py", line 132
+    echo "written"
+         ^
+SyntaxError: invalid syntax

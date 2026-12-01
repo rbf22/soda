@@ -1,0 +1,4 @@
+usage: probe_mqar_experiments.py [-h] --exp {1,2,3} --arm ARM [--gpu GPU]
+                                 [--out OUT] [--d_state D_STATE]
+                                 [--key_feature {raw,relu,softplus}]
+probe_mqar_experiments.py: error: argument --d_state: invalid int value: 'mem'

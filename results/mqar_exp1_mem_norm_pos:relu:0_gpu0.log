@@ -1,0 +1,4 @@
+  mem_norm kf=relu ds=8 seed=0 L10=0.3698 L18=0.2969
+
+mem_norm           kf=relu     ds=  8  L10=0.3698 L18=0.2969 (2.7s)
+wrote results/mqar_exp1_mem_norm_pos:relu:0_gpu0.json

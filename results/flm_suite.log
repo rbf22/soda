@@ -1,0 +1,14 @@
+== FLM suite; STEPS=200; seeds=[0, 1]; device=cpu; NB=8; ctx=266; ORDERED ==
+arm                      cN32  cN128  cN256  MQAR8    sec
+tree                   SKIP (already in results)
+mem                    SKIP (already in results)
+mem_global             SKIP (already in results)
+mem_norm               SKIP (already in results)
+mem_hybrid             SKIP (already in results)
+mem_count_unit         SKIP (already in results)
+mem_norm_count_unit    SKIP (already in results)
+mem_hybrid_count       SKIP (already in results)
+mem+local64            SKIP (already in results)
+transformer            SKIP (already in results)
+
+wall=0.0s  wrote results/flm_suite.json
