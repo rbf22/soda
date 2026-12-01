@@ -11,6 +11,18 @@ set -e
 cd "$(dirname "$0")/.." || cd /kaggle/working/soda 2>/dev/null || true
 export PYTHONPATH=src
 
+# --- auto clone/pull (handle local changes) ---
+if [ ! -d .git ]; then
+  cd /kaggle/working 2>/dev/null || cd /app 2>/dev/null || cd /
+  git clone https://github.com/rbf22/soda.git soda 2>/dev/null || true
+  cd soda 2>/dev/null || cd "$(dirname "$0")/.." || true
+  export PYTHONPATH=src
+fi
+# Stash ALL local changes (tracked + untracked) so pull succeeds
+git stash -u 2>/dev/null || true
+git pull origin main 2>/dev/null || git pull 2>/dev/null || echo "pull failed (may be offline); continuing"
+git stash pop 2>/dev/null || true
+
 # --- knobs (env-overridable) ---
 EXP=${EXP:-1}
 STEPS=${STEPS:-2000}
