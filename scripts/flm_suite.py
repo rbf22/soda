@@ -105,7 +105,7 @@ def main():
                 results = []
         except Exception:
             results = []
-    done = {r["arm"] for r in results if "arm" in r}
+    done = {r["arm"] for r in results if "arm" in r and "error" not in r}
 
     mqar_eval_len = 18   # key,value,...,key,value pairs at L=18
     counting_eval_max = 258   # N=256 -> L=258
