@@ -1,0 +1,18 @@
+{
+  "arm": "transformer",
+  "exp": 1,
+  "key_feature": "raw",
+  "d_state": 0,
+  "d_model": 64,
+  "n_layers": 2,
+  "steps": 20,
+  "seeds": [
+    0
+  ],
+  "curriculum": true,
+  "avg": {
+    "acc_L10": 0.4427,
+    "acc_L18": 0.349,
+    "chance": 0.25
+  }
+}

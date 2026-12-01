@@ -1,0 +1,4 @@
+  transformer kf=raw ds=0 seed=0 L10=0.4427 L18=0.349
+
+transformer        kf=raw      ds=  0  L10=0.4427 L18=0.349 (1.0s)
+wrote results/mqar_exp1_transformer_gpu1.json

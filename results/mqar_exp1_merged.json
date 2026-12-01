@@ -3,10 +3,10 @@
     "arm": "mem",
     "key_feature": "raw",
     "d_state": 8,
-    "acc_L10": 0.2083,
-    "acc_L18": 0.2865,
+    "acc_L10": 0.2761,
+    "acc_L18": 0.2943,
     "chance": 0.25,
-    "n_runs": 1
+    "n_runs": 2
   },
   {
     "arm": "mem_norm",
@@ -15,16 +15,16 @@
     "acc_L10": 0.2083,
     "acc_L18": 0.2031,
     "chance": 0.25,
-    "n_runs": 1
+    "n_runs": 2
   },
   {
     "arm": "mem_norm",
     "key_feature": "relu",
     "d_state": 8,
-    "acc_L10": 0.3698,
-    "acc_L18": 0.2969,
+    "acc_L10": 0.3203,
+    "acc_L18": 0.25,
     "chance": 0.25,
-    "n_runs": 1
+    "n_runs": 2
   },
   {
     "arm": "transformer",
@@ -32,6 +32,15 @@
     "d_state": 8,
     "acc_L10": 0.2083,
     "acc_L18": 0.2031,
+    "chance": 0.25,
+    "n_runs": 1
+  },
+  {
+    "arm": "transformer",
+    "key_feature": "raw",
+    "d_state": 0,
+    "acc_L10": 0.4427,
+    "acc_L18": 0.349,
     "chance": 0.25,
     "n_runs": 1
   }

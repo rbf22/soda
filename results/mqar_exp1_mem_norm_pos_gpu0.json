@@ -1,0 +1,18 @@
+{
+  "arm": "mem_norm",
+  "exp": 1,
+  "key_feature": "relu",
+  "d_state": 8,
+  "d_model": 64,
+  "n_layers": 2,
+  "steps": 20,
+  "seeds": [
+    0
+  ],
+  "curriculum": true,
+  "avg": {
+    "acc_L10": 0.2708,
+    "acc_L18": 0.2031,
+    "chance": 0.25
+  }
+}

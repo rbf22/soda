@@ -1,7 +1,9 @@
 #!/bin/bash
 # MQAR experiments on 2 GPUs — run in order, pairs of arms.
+# Auto-clones/pulls, runs each experiment, writes results incrementally,
+# commits and pushes after EVERY experiment so results survive session timeout.
 #
-# Usage (Kaggle single cell):
+# Kaggle single cell:
 #   cd /kaggle/working && (git clone https://github.com/rbf22/soda.git soda || (cd soda && git pull origin main)) && cd soda && bash scripts/run_mqar_experiments_multi.sh
 #
 # Override via env: EXP (1,2,3), STEPS, SEEDS, D_MODEL, N_LAYERS, D_STATE, NB, ...
@@ -23,35 +25,36 @@ mkdir -p results
 
 echo "== MQAR exp $EXP on 2 GPUs: STEPS=$STEPS SEEDS=$SEEDS d=$D_MODEL n=$N_LAYERS ds=$D_STATE =="
 
-# Define arm specs per experiment: "arm_name:key_feature:d_state_override"
-# d_state_override=0 means use D_STATE
+# Define arms per experiment as simple names (no colons)
 if [ "$EXP" = "1" ]; then
-    ARMS="mem:raw:0 mem_norm:raw:0 mem_norm_pos:relu:0 transformer:raw:0"
+    ARMS="mem mem_norm mem_norm_pos transformer"
 elif [ "$EXP" = "2" ]; then
-    ARMS="mem:raw:8 mem:raw:16 mem:raw:32 mem:raw:64"
+    ARMS="mem8 mem16 mem32 mem64"
 elif [ "$EXP" = "3" ]; then
-    ARMS="mem_norm:raw:16 mem_norm:relu:16 mem_norm:softplus:16 mem:raw:16"
+    ARMS="mem_norm_raw mem_norm_relu mem_norm_softplus mem"
 else
     echo "Unknown EXP=$EXP (1,2,3)"; exit 1
 fi
 
 read -ra ARM_ARRAY <<< "$ARMS"
 
-# Map arm spec to (script_arm_name, key_feature, d_state)
-resolve_arm() {
-    local spec="$1"
-    local name="${spec%%:*}"
-    local rest="${spec#*:}"
-    local kf="${rest%%:*}"
-    local ds="${rest##*:}"
-    # Normalize arm name
-    local script_name="$name"
-    [ "$name" = "mem_norm_pos" ] && script_name="mem_norm"
-    # d_state override: 0 means use D_STATE
-    if [ "$ds" = "0" ]; then ds="$D_STATE"; fi
-    # key_feature for mem_norm_pos -> relu
-    [ "$name" = "mem_norm_pos" ] && kf="relu"
-    echo "$script_name $kf $ds"
+# Map arm name -> (script_arm, key_feature, d_state)
+arm_params() {
+    case "$1" in
+        mem) echo "mem raw $D_STATE" ;;
+        mem_norm) echo "mem_norm raw $D_STATE" ;;
+        mem_norm_pos) echo "mem_norm relu $D_STATE" ;;
+        transformer) echo "transformer raw 0" ;;
+        mem8) echo "mem raw 8" ;;
+        mem16) echo "mem raw 16" ;;
+        mem32) echo "mem raw 32" ;;
+        mem64) echo "mem raw 64" ;;
+        mem_norm_raw) echo "mem_norm raw $D_STATE" ;;
+        mem_norm_relu) echo "mem_norm relu $D_STATE" ;;
+        mem_norm_softplus) echo "mem_norm softplus $D_STATE" ;;
+        mem_raw) echo "mem raw $D_STATE" ;;
+        *) echo "$1 raw $D_STATE" ;;
+    esac
 }
 
 i=0
@@ -59,9 +62,9 @@ while [ $i -lt ${#ARM_ARRAY[@]} ]; do
     arm0="${ARM_ARRAY[$i]}"
     arm1="${ARM_ARRAY[$((i+1))]:-}"
 
-    read -r a0_script a0_kf a0_ds <<< "$(resolve_arm "$arm0")"
+    read -r a0_script a0_kf a0_ds <<< "$(arm_params "$arm0")"
     if [ -n "$arm1" ]; then
-        read -r a1_script a1_kf a1_ds <<< "$(resolve_arm "$arm1")"
+        read -r a1_script a1_kf a1_ds <<< "$(arm_params "$arm1")"
     fi
 
     echo "-- pair: $arm0 (GPU0) + ${arm1:-none} (GPU1) --"
