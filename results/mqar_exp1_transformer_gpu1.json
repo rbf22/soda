@@ -5,14 +5,14 @@
   "d_state": 0,
   "d_model": 64,
   "n_layers": 2,
-  "steps": 20,
+  "steps": 30,
   "seeds": [
     0
   ],
   "curriculum": true,
   "avg": {
-    "acc_L10": 0.4427,
-    "acc_L18": 0.349,
+    "acc_L10": 0.375,
+    "acc_L18": 0.375,
     "chance": 0.25
   }
 }
