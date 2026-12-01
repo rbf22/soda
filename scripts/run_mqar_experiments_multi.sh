@@ -12,7 +12,7 @@ export PYTHONPATH=src
 
 # --- knobs (env-overridable) ---
 EXP=${EXP:-1}
-STEPS=${STEPS:-2000}
+STEPS=${STEPS:-5000}
 SEEDS=${SEEDS:-"0,1,2"}
 NB=${NB:-20}
 D_MODEL=${D_MODEL:-128}
