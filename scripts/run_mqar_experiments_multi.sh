@@ -22,9 +22,10 @@ fi
 if [ -d results ]; then
   cp -r results /tmp/soda_results_backup 2>/dev/null || true
 fi
-# Discard all local changes (tracked + untracked) so pull always succeeds
-git reset --hard HEAD 2>/dev/null || true
-git clean -fd 2>/dev/null || true
+# Discard ALL local changes (tracked + untracked + ignored) so pull always succeeds
+git fetch origin 2>/dev/null || true
+git reset --hard origin/main 2>/dev/null || git reset --hard HEAD 2>/dev/null || true
+git clean -fdx 2>/dev/null || true
 # Restore backed-up results
 if [ -d /tmp/soda_results_backup ]; then
   cp -r /tmp/soda_results_backup/. results/ 2>/dev/null || true
