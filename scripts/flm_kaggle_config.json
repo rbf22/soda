@@ -1,0 +1,31 @@
+{
+  "repo_dir": "/kaggle/working/soda",
+  "workdir": "/kaggle/working",
+  "repo_url": "https://github.com/rbf22/soda.git",
+  "clone": true,
+  "push": true,
+  "mode": "resume",
+  "steps": 5000,
+  "nb": 20,
+  "d_model": 128,
+  "n_layers": 4,
+  "mem_state": 16,
+  "ctx": 1024,
+  "seeds_gpu0": "0,1",
+  "seeds_gpu1": "2,3",
+  "gate_form": "sum_rmsnorm",
+  "mem_mode": "fenwick",
+  "arms": [
+    "tree",
+    "mem",
+    "mem_global",
+    "mem_norm",
+    "mem_hybrid",
+    "mem_count_unit",
+    "mem_norm_count_unit",
+    "mem_hybrid_count",
+    "mem+local64",
+    "transformer"
+  ],
+  "results_dir": "results"
+}
