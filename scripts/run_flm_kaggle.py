@@ -31,8 +31,8 @@ def load_config(path):
         print(f"warning: could not read config {path}: {e}; using defaults", flush=True)
     return cfg
 
-def sh(cmd, cwd=None, check=False):
-    return subprocess.run(cmd, cwd=cwd, check=check)
+def sh(cmd, cwd=None, check=False, capture_output=False, text=False):
+    return subprocess.run(cmd, cwd=cwd, check=check, capture_output=capture_output, text=text)
 
 def ensure_repo(repo_dir, repo_url, clone, workdir):
     gitdir = os.path.join(repo_dir, ".git")
