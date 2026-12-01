@@ -66,7 +66,7 @@ def main():
         os.environ["CUDA_VISIBLE_DEVICES"] = args.gpu
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
-    STEPS = int(os.environ.get("STEPS", "2000"))
+    STEPS = int(os.environ.get("STEPS", "5000"))
     SEEDS = [int(s) for s in os.environ.get("SEEDS", "0,1,2").split(",")]
     NB = int(os.environ.get("NB", "20"))
     D_MODEL = int(os.environ.get("D_MODEL", "128"))
