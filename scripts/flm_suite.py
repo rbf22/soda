@@ -44,19 +44,18 @@ torch.set_num_threads(4)
 # (arm-name, kwargs for GTCausalLM; None => TransformerLM)
 ARM_KWARGS = {
     "tree": {"associative_mem_state": 0},
-    "mem": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","fenwick")},
-    "mem_global": {"associative_mem_state": MEM_STATE, "associative_mem_mode": "global"},
-    "mem_norm": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","fenwick"), "associative_mem_normalize": True},
-    "mem_hybrid": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","fenwick"), "associative_mem_hybrid": True},
-    "mem_count_unit": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","fenwick"), "associative_mem_count": True,
+    "mem": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","global")},
+    "mem_norm": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","global"), "associative_mem_normalize": True},
+    "mem_hybrid": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","global"), "associative_mem_hybrid": True},
+    "mem_count_unit": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","global"), "associative_mem_count": True,
                        "associative_mem_count_mode": "unit", "associative_mem_count_readout": "saturating"},
-    "mem_norm_count_unit": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","fenwick"),
+    "mem_norm_count_unit": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","global"),
                             "associative_mem_normalize": True, "associative_mem_count": True,
                             "associative_mem_count_mode": "unit", "associative_mem_count_readout": "saturating"},
-    "mem_hybrid_count": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","fenwick"), "associative_mem_hybrid": True,
+    "mem_hybrid_count": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","global"), "associative_mem_hybrid": True,
                          "associative_mem_count": True, "associative_mem_count_mode": "unit",
                          "associative_mem_count_readout": "saturating"},
-    "mem+local64": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","fenwick"), "local_attn_block": 64},
+    "mem+local64": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","global"), "local_attn_block": 64},
 }
 ARMS = list(ARM_KWARGS.keys()) + ["transformer"]
 

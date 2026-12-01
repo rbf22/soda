@@ -15,7 +15,7 @@ Restart/resume is CORE, not optional:
 import argparse, json, os, subprocess, sys
 
 REPO_URL = "https://github.com/rbf22/soda.git"
-DEFAULT_ARMS = ["tree", "mem", "mem_global", "mem_norm", "mem_hybrid",
+DEFAULT_ARMS = ["tree", "mem", "mem_norm", "mem_hybrid",
                 "mem_count_unit", "mem_norm_count_unit", "mem_hybrid_count",
                 "mem+local64", "transformer"]
 CONFIG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "flm_kaggle_config.json")
@@ -150,7 +150,7 @@ def main():
     mem_state = cfg.get("mem_state", 16)
     ctx = cfg.get("ctx", 1024)
     gate_form = cfg.get("gate_form", "sum_rmsnorm")
-    mem_mode = cfg.get("mem_mode", "fenwick")
+    mem_mode = cfg.get("mem_mode", "global")
     seeds_gpu0 = cfg.get("seeds_gpu0", "0,1")
     seeds_gpu1 = cfg.get("seeds_gpu1", "2,3")
 

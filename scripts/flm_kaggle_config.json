@@ -14,11 +14,10 @@
   "seeds_gpu0": "0,1",
   "seeds_gpu1": "2,3",
   "gate_form": "sum_rmsnorm",
-  "mem_mode": "fenwick",
+  "mem_mode": "global",
   "arms": [
     "tree",
     "mem",
-    "mem_global",
     "mem_norm",
     "mem_hybrid",
     "mem_count_unit",
