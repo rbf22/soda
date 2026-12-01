@@ -1,13 +1,14 @@
 #!/bin/bash
 # MQAR experiments on 2 GPUs — run in order, pairs of arms.
-# Auto-clones/pulls, runs each experiment, writes results incrementally,
-# commits and pushes after EVERY experiment so results survive session timeout.
+# Auto-commits and pushes after EVERY experiment so results survive session timeout.
 #
-# Kaggle single cell:
-#   cd /kaggle/working && (git clone https://github.com/rbf22/soda.git soda || (cd soda && git pull origin main)) && cd soda && bash scripts/run_mqar_experiments_multi.sh
+# Kaggle single cell (one command, no clone/pull needed if repo exists):
+#   bash /kaggle/working/soda/scripts/run_mqar_experiments_multi.sh
 #
 # Override via env: EXP (1,2,3), STEPS, SEEDS, D_MODEL, N_LAYERS, D_STATE, NB, ...
 set -e
+cd "$(dirname "$0")/.." || cd /kaggle/working/soda 2>/dev/null || true
+export PYTHONPATH=src
 
 # --- knobs (env-overridable) ---
 EXP=${EXP:-1}
@@ -18,34 +19,6 @@ D_MODEL=${D_MODEL:-128}
 N_LAYERS=${N_LAYERS:-4}
 D_STATE=${D_STATE:-16}
 KEY_FEATURE=${KEY_FEATURE:-raw}
-
-# --- auto clone/pull (robust: back up, delete, re-clone if needed) ---
-REPO_DIR="/kaggle/working/soda"
-if [ ! -d "$REPO_DIR/.git" ]; then
-  # Back up any existing results
-  if [ -d "$REPO_DIR/results" ]; then
-    cp -r "$REPO_DIR/results" /tmp/soda_results_backup 2>/dev/null || true
-  fi
-  # Delete and re-clone to avoid stale/corrupt repos
-  rm -rf "$REPO_DIR" 2>/dev/null || true
-  git clone https://github.com/rbf22/soda.git "$REPO_DIR"
-fi
-cd "$REPO_DIR"
-export PYTHONPATH=src
-
-# Back up any local result files so we never lose them
-if [ -d results ]; then
-  cp -r results /tmp/soda_results_backup 2>/dev/null || true
-fi
-# Discard ALL local changes (tracked + untracked + ignored) so pull always succeeds
-git fetch origin 2>/dev/null || true
-git reset --hard origin/main 2>/dev/null || git reset --hard HEAD 2>/dev/null || true
-git clean -fdx 2>/dev/null || true
-# Restore backed-up results
-if [ -d /tmp/soda_results_backup ]; then
-  cp -r /tmp/soda_results_backup/. results/ 2>/dev/null || true
-fi
-git pull origin main 2>/dev/null || git pull 2>/dev/null || echo "pull failed (may be offline); continuing"
 
 mkdir -p results
 
@@ -161,7 +134,7 @@ PYEOF
 echo "=== Experiment $EXP complete ==="
 
 # Commit and push
-git add scripts/probe_mqar_experiments.py scripts/run_mqar_experiments_multi.sh results/ 2>/dev/null || true
+git add results/ 2>/dev/null || true
 if git diff --cached --quiet 2>/dev/null; then
   echo "no new results to commit"
 else
