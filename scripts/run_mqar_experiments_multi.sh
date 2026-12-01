@@ -11,20 +11,26 @@ set -e
 cd "$(dirname "$0")/.." || cd /kaggle/working/soda 2>/dev/null || true
 export PYTHONPATH=src
 
-# --- auto clone/pull (handle local changes robustly) ---
+# --- auto clone/pull (robust: back up, delete, re-clone if needed) ---
 if [ ! -d .git ]; then
+  # Back up any results from a previous/broken clone
+  if [ -d results ]; then
+    cp -r results /tmp/soda_results_backup 2>/dev/null || true
+  fi
+  # Delete and re-clone to avoid stale/corrupt repos
+  rm -rf /kaggle/working/soda 2>/dev/null || true
   cd /kaggle/working 2>/dev/null || cd /app 2>/dev/null || cd /
-  git clone https://github.com/rbf22/soda.git soda 2>/dev/null || true
-  cd soda 2>/dev/null || cd "$(dirname "$0")/.." || true
+  git clone https://github.com/rbf22/soda.git soda
+  cd soda
   export PYTHONPATH=src
 fi
-# Back up any local result files so we never lose them
+# Back up results before pulling
 if [ -d results ]; then
   cp -r results /tmp/soda_results_backup 2>/dev/null || true
 fi
 # Discard ALL local changes (tracked + untracked + ignored) so pull always succeeds
 git fetch origin 2>/dev/null || true
-git reset --hard origin/main 2>/dev/null || git reset --hard HEAD 2>/dev/null || true
+git reset --hard origin/main 2>/dev/null || true
 git clean -fdx 2>/dev/null || true
 # Restore backed-up results
 if [ -d /tmp/soda_results_backup ]; then
