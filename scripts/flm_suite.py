@@ -114,12 +114,12 @@ def main():
     VOCAB_MQAR = 12       # make_mqar(8,4) uses keys 0..7, values 8..11
 
     print(f"== FLM suite; STEPS={STEPS}; seeds={SEEDS}; device={device}; NB={NB}; d={D_MODEL} n={N_LAYERS} mem={MEM_STATE} ctx={ctx}; ORDERED ==")
-    print(f"{'arm':22s} {'cN32':>6s} {'cN128':>6s} {'cN256':>6s} {'MQAR8':>6s} {'sec':>6s}", flush=True)
+    print(f"{'arm':22s} {'cN32':>6s} {'cN128':>6s} {'cN256':>6s} {'MQAR4':>6s} {'MQAR8':>6s} {'sec':>6s}", flush=True)
     for kind in ARMS:
         if kind in done:
             print(f"{kind:22s} SKIP (already in results)", flush=True)
             continue
-        per_seed = {"c32": [], "c128": [], "c256": [], "mqar8": []}
+        per_seed = {"c32": [], "c128": [], "c256": [], "mqar4": [], "mqar8": []}
         t = time.time()
         try:
             for seed in SEEDS:
@@ -138,19 +138,21 @@ def main():
                     mm = TransformerLM(VOCAB_MQAR, D_MODEL, N_LAYERS, 4, ctx).to(device)
                 else:
                     mm = make(kind, seed, VOCAB_MQAR, ctx).to(device)
-                train(mm, mqar_fn, [mqar_eval_len - 2], STEPS, 48, 1e-3, seed, mqar=True)
-                per_seed["mqar8"].append(mqar_acc(mm, mqar_fn, mqar_eval_len, 48, NB))
+                train(mm, mqar_fn, [10], STEPS, 48, 1e-3, seed, mqar=True)  # L=10 (4 pairs) like repo
+                per_seed["mqar8"].append(mqar_acc(mm, mqar_fn, 18, 48, NB))
+                per_seed["mqar4"] = per_seed.get("mqar4", []) + [mqar_acc(mm, mqar_fn, 10, 48, NB)]
             row = {"arm": kind, "n_seeds": len(SEEDS),
                    "count_N32": sum(per_seed["c32"]) / len(per_seed["c32"]),
                    "count_N128": sum(per_seed["c128"]) / len(per_seed["c128"]),
                    "count_N256": sum(per_seed["c256"]) / len(per_seed["c256"]),
+                   "mqar4": sum(per_seed["mqar4"]) / len(per_seed["mqar4"]),
                    "mqar8": sum(per_seed["mqar8"]) / len(per_seed["mqar8"]),
                    "seeds": SEEDS,
                    "d_model": D_MODEL, "n_layers": N_LAYERS, "mem_state": MEM_STATE, "steps": STEPS}
             results.append(row)
             os.makedirs("results", exist_ok=True)
             json.dump(results, open(results_path, "w"), indent=2)
-            print(f"{kind:22s} {row['count_N32']:6.3f} {row['count_N128']:6.3f} {row['count_N256']:6.3f} {row['mqar8']:6.3f} {time.time()-t:6.1f}", flush=True)
+            print(f"{kind:22s} {row['count_N32']:6.3f} {row['count_N128']:6.3f} {row['count_N256']:6.3f} mqar4={row['mqar4']:6.3f} mqar8={row['mqar8']:6.3f} {time.time()-t:6.1f}", flush=True)
         except Exception as e:
             import traceback
             tb = traceback.format_exc()

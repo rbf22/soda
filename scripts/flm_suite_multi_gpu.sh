@@ -78,7 +78,7 @@ merged = []
 for arm, rs in rows.items():
     n_seeds = sum(r.get("n_seeds", 0) for r in rs if isinstance(r.get("n_seeds"), int))
     out = {"arm": arm, "n_seeds": n_seeds, "seeds": sorted({s for r in rs for s in r.get("seeds", [])})}
-    for k in ("count_N32", "count_N128", "count_N256", "mqar8"):
+    for k in ("count_N32", "count_N128", "count_N256", "mqar4", "mqar8"):
         vals = [r[k] for r in rs if k in r and isinstance(r[k], (int, float))]
         out[k] = round(sum(vals) / len(vals), 4) if vals else None
     merged.append(out)
