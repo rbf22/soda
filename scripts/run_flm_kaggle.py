@@ -12,7 +12,7 @@ Restart/resume is CORE, not optional:
   errored arms are NOT 'done'; partial results are written incrementally per arm.
   `--mode` / `--config` may override, but no args are required.
 """
-import argparse, json, os, subprocess, sys
+import argparse, json, os, subprocess, sys, time
 
 REPO_URL = "https://github.com/rbf22/soda.git"
 DEFAULT_ARMS = ["tree", "mem", "mem_norm", "mem_hybrid",
@@ -205,6 +205,8 @@ def main():
     p1 = run_gpu(1, seeds_gpu1, gpu1_path, repo_dir, env_extra, os.path.join(results_dir, "flm_suite_gpu1.log"), python)
     rc0 = p0.wait(); rc1 = p1.wait()
     print(f"GPU0 rc={rc0}  GPU1 rc={rc1}", flush=True)
+    # drain tee threads so logs/results are flushed before merging
+    time.sleep(0.2)
 
     run_params = {"steps": steps, "nb": nb, "d_model": d_model, "n_layers": n_layers,
                   "mem_state": mem_state, "ctx": ctx, "gate_form": gate_form, "mem_mode": mem_mode,
