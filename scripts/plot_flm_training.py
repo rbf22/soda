@@ -6,8 +6,8 @@ loss curves, and plots them. Also plots benchmark metric comparisons from the
 merged results JSON.
 
 Log line formats expected (produced by scripts/flm_suite.py + run_flm_kaggle.py):
-  [arm] <arm_name> seed=<n> START train            # counting pass
-  [arm] <arm_name> seed=<n> START train mqar      # MQAR pass
+  [GPU<x>] [arm] <arm_name> seed=<n> START train            # counting pass
+  [GPU<x>] [arm] <arm_name> seed=<n> START train mqar      # MQAR pass
   [GPU<x>] [train] seed=<n> step=<s>/<m> loss=<l> L=<L>
 
 Usage:
@@ -18,7 +18,6 @@ Usage:
       --out results/plots
 """
 import argparse
-import glob
 import json
 import os
 import re
@@ -27,50 +26,52 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-TRAIN_RE = re.compile(r"^\[(?:GPU\d+)\] \[train\] seed=(\d+) step=(\d+)/(\d+) loss=([\d.]+) L=([\d.]+)")
-ARM_TRAIN_RE = re.compile(r"^\[(?:GPU\d+)\] \[arm\] (?P<arm>.+?)\s+seed=(?P<seed>\d+) START train(?P<pass>\s+mqar)?")
+TRAIN_RE = re.compile(
+    r"^\[(?P<gpu>GPU\d+)\] \[train\] seed=(?P<seed>\d+) step=(?P<step>\d+)/(?P<total>\d+) loss=(?P<loss>[\d.]+) L=(?P<L>[\d.]+)"
+)
+ARM_TRAIN_RE = re.compile(
+    r"^\[(?P<gpu>GPU\d+)\] \[arm\] (?P<arm>.+?)\s+seed=(?P<seed>\d+) START train(?P<pass>\s+mqar)?"
+)
 
 
 def parse_train_log(path):
-    """Return {(arm, seed, pass): [(step, loss), ...]} from a kernel run log.
+    """Return {(gpu, arm, seed, pass): [(step, loss), ...]} from a kernel run log.
 
-    Each (arm, seed) trains TWICE: once for the counting evals (pass="counting",
-    marker without "mqar") and once for the MQAR evals (pass="mqar", marker with
-    "mqar"). The passes are separate training runs under different objectives, so
-    their loss trajectories differ from each other.
+    Each (arm, seed) trains twice: once for counting evals (pass="counting") and
+    once for MQAR evals (pass="mqar"). Arm/pass state is tracked PER GPU because
+    the two GPUs interleave arms in real time.
     """
     series = {}
-    arm = None
-    pass_name = "counting"
+    state = {}
     with open(path, "r") as f:
         for line in f:
             line = line.rstrip("\n")
             m = ARM_TRAIN_RE.match(line)
             if m:
-                arm = m.group("arm")
-                seed = int(m.group("seed"))
-                pass_name = (m.group("pass") or "").strip() or "counting"
-                series.setdefault((arm, seed, pass_name), [])
+                gpu = m.group("gpu")
+                state[gpu] = (m.group("arm"), (m.group("pass") or "").strip() or "counting")
                 continue
             m = TRAIN_RE.match(line)
             if m:
-                seed = int(m.group(1))
-                step = int(m.group(2))
-                loss = float(m.group(4))
-                series.setdefault((arm, seed, pass_name), []).append((step, loss))
+                gpu = m.group("gpu")
+                arm, p = state.get(gpu, (None, "counting"))
+                seed = int(m.group("seed"))
+                step = int(m.group("step"))
+                loss = float(m.group("loss"))
+                series.setdefault((gpu, arm, seed, p), []).append((step, loss))
     return series
 
 
 def plot_training_curves(series, out_dir):
     """One figure per (arm, pass): loss vs step for each seed."""
-    by_key = {}
-    for (arm, seed, p), pts in series.items():
+    by_arm_pass = {}
+    for (gpu, arm, seed, p), pts in series.items():
         if not pts:
             continue
-        by_key.setdefault((arm, p), {}).setdefault(seed, pts)
+        by_arm_pass.setdefault((arm, p), {})[seed] = pts
 
     os.makedirs(out_dir, exist_ok=True)
-    for (arm, p), seeds in sorted(by_key.items()):
+    for (arm, p), seeds in sorted(by_arm_pass.items()):
         fig, ax = plt.subplots(figsize=(8, 5))
         for seed, pts in sorted(seeds.items()):
             xs = [q[0] for q in pts]
