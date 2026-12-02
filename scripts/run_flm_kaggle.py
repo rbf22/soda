@@ -35,18 +35,11 @@ def sh(cmd, cwd=None, check=False, capture_output=False, text=False):
     return subprocess.run(cmd, cwd=cwd, check=check, capture_output=capture_output, text=text)
 
 def ensure_repo(repo_dir, repo_url, clone, workdir):
-    gitdir = os.path.join(repo_dir, ".git")
-    if not os.path.isdir(gitdir):
-        if not clone:
-            raise RuntimeError(f"no repo at {repo_dir}")
-        try:
-            os.makedirs(workdir, exist_ok=True)
-        except OSError:
-            pass
-        sh(["git", "clone", repo_url, repo_dir], check=True)
-    else:
-        # don't let local changes block pull; don't lose results
-        sh(["git", "-C", repo_dir, "pull", "origin", "main", "--autostash"], check=False)
+    # No git commands here: Kaggle worker runtimes have no GitHub credentials,
+    # so any git add/commit/push (or pull) would fail with authentication errors.
+    # The code checkout is provided by the notebook cell (!git clone ...);
+    # results are consumed from the checkout, never pushed back.
+    os.makedirs(repo_dir, exist_ok=True)
 
 def run_gpu(gpu, seeds, out, repo_dir, env_extra, log_path, python):
     env = os.environ.copy()
@@ -149,7 +142,6 @@ def main():
     workdir = cfg.get("workdir", "/kaggle/working")
     repo_url = cfg.get("repo_url", REPO_URL)
     clone = bool(cfg.get("clone", True))
-    push = bool(cfg.get("push", True))
     # Resume is CORE and DEFAULT. 'clean' is NOT a default; only explicit.
     mode = args.mode or cfg.get("mode", "resume")  # resume is DEFAULT; clean only explicit
     arms = cfg.get("arms", DEFAULT_ARMS)
@@ -217,13 +209,6 @@ def main():
     for r in merged["arms"]:
         print(f"  {r['arm']:22s} correct={r.get('correct')} n={r.get('n_runs')} err={r.get('n_errors')} "
               f"cN32={r.get('count_N32')} cN128={r.get('count_N128')} cN256={r.get('count_N256')} mqar8={r.get('mqar8')}", flush=True)
-
-    if push:
-        sh(["git", "-C", repo_dir, "add", out_path, gpu0_path, gpu1_path,
-            os.path.join(results_dir, "flm_suite_gpu0.log"), os.path.join(results_dir, "flm_suite_gpu1.log")])
-        sh(["git", "-C", repo_dir, "-c", "user.name=soda agent", "-c", "user.email=agent@soda.local",
-            "commit", "-m", f"FLM results (run_flm_kaggle.py, mode={mode})"])
-        sh(["git", "-C", repo_dir, "push", "origin", "main"], check=False)
 
     print("done", flush=True)
 
