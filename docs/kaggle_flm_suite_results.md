@@ -1,9 +1,9 @@
-# Kaggle FLM Suite Results — 2026-12-01
+# Kaggle FLM Suite Results — 2026-12-02
 
-**Status:** RESULTS FROM THE CURRENT / MOST RECENT KAGGLE RUN — kernel v3 (resubmitted via
-`kaggle kernels push -p /tmp/kaggle_kernel` from the Kaggle CLI), currently executing.
+**Status:** FINAL — Kaggle kernel run `rfenwick/notebooke10dc3828d` (kernel **v3**) finished with
+status `COMPLETE` and no failure message.
 
-A 2-GPU Kaggle run was submitted and is currently in progress.
+The 2-GPU Kaggle run finished its execution (all arms processed by the ordered runner).
 
 ## Run parameters
 
@@ -21,22 +21,30 @@ A 2-GPU Kaggle run was submitted and is currently in progress.
 ## Benchmark output
 
 ```
+[GPU0] [bench] arm=tree full_json={"arm": "tree", "n_seeds": 2, "count_N32": 0.9984375, "count_N128": 1.0, "count_N256": 0.9984375, "mqar4": 0.9770833333333333, "mqar8": 0.49895833333333334, "seeds": [0, 1], "d_model": 128, "n_layers": 4, "mem_state": 16, "steps": 5000}
 [GPU1] [bench] arm=tree full_json={"arm": "tree", "n_seeds": 2, "count_N32": 0.996875, "count_N128": 1.0, "count_N256": 0.8833333333333333, "mqar4": 0.9875, "mqar8": 0.6328125, "seeds": [2, 3], "d_model": 128, "n_layers": 4, "mem_state": 16, "steps": 5000}
+[GPU0] [bench] arm=mem full_json={"arm": "mem", "n_seeds": 2, "count_N32": 1.0, "count_N128": 1.0, "count_N256": 1.0, "mqar4": 0.99375, "mqar8": 0.9510416666666667, "seeds": [0, 1], "d_model": 128, "n_layers": 4, "mem_state": 16, "steps": 5000}
+[GPU1] [bench] arm=mem full_json={"arm": "mem", "n_seeds": 2, "count_N32": 1.0, "count_N128": 1.0, "count_N256": 0.9791666666666667, "mqar4": 1.0, "mqar8": 1.0, "seeds": [2, 3], "d_model": 128, "n_layers": 4, "mem_state": 16, "steps": 5000}
 ```
 
 Each `[bench] arm=<name> full_json=<json>` line is emitted by `scripts/flm_suite.py` after an arm's
 benchmark results are merged, e.g. `print(f"[bench] arm={kind} full_json={json.dumps(row)}", flush=True)`.
 
+## Arms
+
+- `tree` — ✅ complete (bench emitted on both GPUs)
+- `mem` — ✅ complete (bench emitted on both GPUs)
+
 ## Notes
 
-- This is the **updated** results file from the current output; the previous version's numbers are
-  superseded by the bench lines captured from the current run.
+- The Kaggle run finished with status `COMPLETE` and no failure message.
 - The `[bench]` lines appear in the Kaggle logs once an arm completes.
-- For the current run: run in progress; training/bench output streaming.
+- Training-curve plots were generated per (arm, pass): `results/plots/train_curve_<arm>_<pass>.png`.
 
 ## Related files
 
 - `scripts/flm_suite.py` — ordered arm runner (writes results JSON + `[bench]` marker per arm)
 - `scripts/run_flm_kaggle.py` — 2-GPU runner, tees child output to notebook + log, merges results
+- `scripts/plot_flm_training.py` — plots training curves per (arm, pass) + benchmark comparison
 - `results/flm_suite.json` — merged benchmark results
-- `docs/flm_benchmark_results.md` — this file
+- `docs/flm_benchmark_results.md` — companion results write-up
