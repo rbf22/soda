@@ -32,7 +32,7 @@ def load_tokenizer():
     return tok
 
 
-def _fetch(url, attempts=8):
+def _fetch(url, attempts=12):
     backoff = 2.0
     for i in range(attempts):
         req = urllib.request.Request(url, headers={"User-Agent": "soda/0.1"})
@@ -41,18 +41,30 @@ def _fetch(url, attempts=8):
                 return json.load(r)
         except urllib.error.HTTPError as e:
             if e.code in (429, 500, 502, 503, 504) and i < attempts - 1:
-                time.sleep(backoff * (i + 1))
+                retry_after = e.headers.get("Retry-After")
+                if retry_after:
+                    try:
+                        wait = float(retry_after)
+                    except Exception:
+                        wait = backoff * (2 ** i)
+                else:
+                    wait = backoff * (2 ** i)
+                wait = min(wait, 120.0)
+                print(f"  HTTP {e.code}; retrying in {wait:.1f}s (attempt {i+1}/{attempts})", flush=True)
+                time.sleep(wait)
                 continue
             raise
         except Exception:
             if i < attempts - 1:
-                time.sleep(backoff * (i + 1))
+                wait = min(backoff * (2 ** i), 60.0)
+                print(f"  fetch error; retrying in {wait:.1f}s (attempt {i+1}/{attempts})", flush=True)
+                time.sleep(wait)
                 continue
             raise
     raise RuntimeError("fetch failed")
 
 
-def stream_rows(offset_start=0, length=100, max_rows=None, delay=0.4):
+def stream_rows(offset_start=0, length=100, max_rows=None, delay=1.0):
     offset = offset_start
     n = 0
     while max_rows is None or n < max_rows:
