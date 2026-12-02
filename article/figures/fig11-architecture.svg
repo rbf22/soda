@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="606" viewBox="0 0 900 606" font-family="Helvetica, Arial, sans-serif">
+  <title>Architecture of the Fenwick Language Model</title>
+  <rect width="900" height="606" fill="#ffffff"/>
+
+  <text x="450" y="24" text-anchor="middle" font-size="18" font-weight="bold" fill="#222">The Fenwick Language Model at a glance</text>
+
+  <!-- pipeline -->
+  <g font-size="14" fill="#333333" text-anchor="middle">
+    <rect x="30" y="52" width="110" height="42" rx="7" fill="#ffffff" stroke="#888888" stroke-width="1.5"/>
+    <text x="85" y="78">tokens</text>
+
+    <rect x="175" y="52" width="105" height="42" rx="7" fill="#ffffff" stroke="#888888" stroke-width="1.5"/>
+    <text x="227" y="78">embedding</text>
+
+    <rect x="315" y="52" width="165" height="42" rx="7" fill="#eef4fb" stroke="#4a6fa5" stroke-width="2"/>
+    <text x="397" y="78" font-weight="bold">the layer, repeated</text>
+
+    <rect x="515" y="52" width="105" height="42" rx="7" fill="#ffffff" stroke="#888888" stroke-width="1.5"/>
+    <text x="567" y="78">RMSNorm</text>
+
+    <rect x="655" y="52" width="205" height="42" rx="7" fill="#ffffff" stroke="#888888" stroke-width="1.5"/>
+    <text x="757" y="72" font-size="13">head (its weights are shared</text>
+    <text x="757" y="88" font-size="13">with the embedding)</text>
+  </g>
+  <g stroke="#888888" stroke-width="2">
+    <line x1="143" y1="73" x2="170" y2="73"/>
+    <line x1="283" y1="73" x2="310" y2="73"/>
+    <line x1="483" y1="73" x2="510" y2="73"/>
+    <line x1="623" y1="73" x2="650" y2="73"/>
+  </g>
+
+  <!-- layer detail -->
+  <rect x="30" y="140" width="840" height="400" rx="10" fill="#fcfcfd" stroke="#444444" stroke-width="1.8"/>
+  <text x="48" y="166" font-size="14" font-weight="bold" fill="#444444">inside one layer</text>
+
+  <g font-size="15" fill="#20406e" text-anchor="middle">
+    <rect x="70" y="180" width="760" height="46" rx="7" fill="#eef4fb" stroke="#4a6fa5" stroke-width="1.4"/>
+    <text x="450" y="208">normalise, then mix each token with its left-hand neighbour</text>
+
+    <rect x="70" y="244" width="760" height="46" rx="7" fill="#eef4fb" stroke="#4a6fa5" stroke-width="1.4"/>
+    <text x="450" y="272">bottom-up tree: merge pairs, level by level, until there is one root  (log N levels)</text>
+
+    <rect x="70" y="308" width="760" height="46" rx="7" fill="#eef4fb" stroke="#4a6fa5" stroke-width="1.4"/>
+    <text x="450" y="336">top-down pass: give every token a summary of everything before it</text>
+  </g>
+
+  <g font-size="15" fill="#5a3410" text-anchor="middle">
+    <rect x="70" y="372" width="760" height="46" rx="7" fill="#fde3cf" stroke="#c1741e" stroke-width="1.6"/>
+    <text x="450" y="400">add the associative memory:  M = sum over past tokens of  k (x) v</text>
+  </g>
+
+  <g font-size="15" fill="#2d5c2d" text-anchor="middle">
+    <rect x="70" y="436" width="760" height="46" rx="7" fill="#eaf4ea" stroke="#6aa06a" stroke-width="1.4"/>
+    <text x="450" y="464">residual add, optional 64-token local attention, then a small SwiGLU feed-forward</text>
+  </g>
+
+  <!-- arrows -->
+  <g stroke="#777777" stroke-width="2" fill="#777777">
+    <path d="M444 228 l6 9 l6 -9 z"/>
+    <path d="M444 292 l6 9 l6 -9 z"/>
+    <path d="M444 356 l6 9 l6 -9 z"/>
+    <path d="M444 420 l6 9 l6 -9 z"/>
+  </g>
+
+  <text x="450" y="512" text-anchor="middle" font-size="14" fill="#444444">Every step only ever looks at tokens to the left: the model is causal, so it can write text one token at a time.</text>
+
+  <text x="450" y="562" text-anchor="middle" font-size="13" fill="#777777">Configured by src/gtcausal/config.py: gate_form = "sum_rmsnorm", associative_mem_mode = "fenwick", associative_mem_state = 16.</text>
+
+  <text x="450" y="586" text-anchor="middle" font-size="13" fill="#1f6fb4">Generation is the same in both memory modes: one O(log N) decode stack, O(1) amortised per new token.</text>
+</svg>

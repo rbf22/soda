@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="356" viewBox="0 0 760 356" font-family="Helvetica, Arial, sans-serif">
+  <title>How a Fenwick tree splits a prefix into a handful of blocks</title>
+  <rect width="760" height="356" fill="#ffffff"/>
+
+  <text x="380" y="24" text-anchor="middle" font-size="17" font-weight="bold" fill="#222">Fenwick's trick: any run of the past is a few blocks</text>
+
+  <!-- brackets -->
+  <g stroke="#555555" stroke-width="1.5" fill="none">
+    <path d="M64 92 L64 82 L416 82 L416 92"/>
+    <path d="M416 74 L416 64 L592 64 L592 74"/>
+    <path d="M592 56 L592 46 L636 46 L636 56"/>
+  </g>
+  <g font-size="13" fill="#333333" text-anchor="middle">
+    <text x="240" y="76">one block of 8 (already summed)</text>
+    <text x="504" y="58">one block of 4</text>
+    <text x="676" y="42">one block of 1</text>
+  </g>
+
+  <!-- cells: 13 cells, x = 64 + 44*i, y = 110, h = 46 -->
+  <g stroke="#666666" stroke-width="1.4">
+    <rect x="64"  y="110" width="44" height="46" fill="#cfe2f3"/>
+    <rect x="108" y="110" width="44" height="46" fill="#cfe2f3"/>
+    <rect x="152" y="110" width="44" height="46" fill="#cfe2f3"/>
+    <rect x="196" y="110" width="44" height="46" fill="#cfe2f3"/>
+    <rect x="240" y="110" width="44" height="46" fill="#cfe2f3"/>
+    <rect x="284" y="110" width="44" height="46" fill="#cfe2f3"/>
+    <rect x="328" y="110" width="44" height="46" fill="#cfe2f3"/>
+    <rect x="372" y="110" width="44" height="46" fill="#cfe2f3"/>
+    <rect x="416" y="110" width="44" height="46" fill="#d9ead3"/>
+    <rect x="460" y="110" width="44" height="46" fill="#d9ead3"/>
+    <rect x="504" y="110" width="44" height="46" fill="#d9ead3"/>
+    <rect x="548" y="110" width="44" height="46" fill="#d9ead3"/>
+    <rect x="592" y="110" width="44" height="46" fill="#fce5cd"/>
+  </g>
+  <!-- current position marker -->
+  <rect x="592" y="104" width="44" height="58" fill="none" stroke="#d9534f" stroke-width="3"/>
+
+  <g font-size="13" fill="#333333" text-anchor="middle">
+    <text x="86"  y="177">1</text><text x="130" y="177">2</text>
+    <text x="174" y="177">3</text><text x="218" y="177">4</text>
+    <text x="262" y="177">5</text><text x="306" y="177">6</text>
+    <text x="350" y="177">7</text><text x="394" y="177">8</text>
+    <text x="438" y="177">9</text><text x="482" y="177">10</text>
+    <text x="526" y="177">11</text><text x="570" y="177">12</text>
+    <text x="614" y="177" font-weight="bold" fill="#d9534f">13</text>
+  </g>
+  <text x="614" y="196" text-anchor="middle" font-size="12" fill="#d9534f">we are here</text>
+
+  <g font-size="14" fill="#222222">
+    <text x="64" y="235">13 in binary is <tspan font-weight="bold">1101</tspan>, so the run 1...13 is really three chunks: <tspan font-weight="bold">8 + 4 + 1</tspan>.</text>
+    <text x="64" y="262">Fourteen numbers or fourteen million - it never takes more than log2(N) + 1 chunks.</text>
+  </g>
+  <text x="64" y="293" font-size="14" fill="#1f6fb4" font-weight="bold">So "add up everything before me" costs O(log N), not O(N).</text>
+  <text x="64" y="317" font-size="14" fill="#1f6fb4" font-weight="bold">And appending the next token is O(1) on average - it carries like a binary counter.</text>
+  <text x="64" y="341" font-size="12" fill="#888888">Peter Fenwick designed this in 1994 for counting frequencies in data compression.</text>
+</svg>

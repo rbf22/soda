@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="475" viewBox="0 0 760 475" font-family="Helvetica, Arial, sans-serif">
+  <title>Counting accuracy: convex merge collapses at longer lengths, additive merge does not</title>
+  <rect width="760" height="475" fill="#ffffff"/>
+
+  <text x="380" y="24" text-anchor="middle" font-size="17" font-weight="bold" fill="#222">Counting test: accuracy at three sequence lengths</text>
+
+  <!-- gridlines -->
+  <g stroke="#eeeeee" stroke-width="1">
+    <line x1="100" y1="70"  x2="720" y2="70"/>
+    <line x1="100" y1="145" x2="720" y2="145"/>
+    <line x1="100" y1="220" x2="720" y2="220"/>
+    <line x1="100" y1="295" x2="720" y2="295"/>
+  </g>
+  <!-- axes -->
+  <g stroke="#555555" stroke-width="1.5">
+    <line x1="100" y1="60" x2="100" y2="370"/>
+    <line x1="100" y1="370" x2="720" y2="370"/>
+  </g>
+  <!-- y ticks -->
+  <g font-size="12" fill="#555555" text-anchor="end">
+    <text x="93" y="74">1.00</text>
+    <text x="93" y="149">0.75</text>
+    <text x="93" y="224">0.50</text>
+    <text x="93" y="299">0.25</text>
+    <text x="93" y="374">0.00</text>
+  </g>
+  <text x="26" y="215" text-anchor="middle" font-size="13" fill="#333333" transform="rotate(-90 26 215)">accuracy</text>
+
+  <!-- chance line -->
+  <line x1="100" y1="295" x2="720" y2="295" stroke="#d9534f" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="684" y="317" font-size="12" fill="#d9534f">chance 0.25</text>
+
+  <!-- group N=32 -->
+  <rect x="140" y="70"  width="48" height="300" fill="#9aa5b1"/>
+  <rect x="196" y="70"  width="48" height="300" fill="#1f77b4"/>
+  <rect x="252" y="155.2" width="48" height="214.8" fill="#8ecae6"/>
+
+  <!-- group N=128 -->
+  <rect x="330" y="294.7" width="48" height="75.3" fill="#9aa5b1"/>
+  <rect x="386" y="70"  width="48" height="300" fill="#1f77b4"/>
+  <rect x="442" y="289.6" width="48" height="80.4" fill="#8ecae6"/>
+
+  <!-- group N=256 -->
+  <rect x="520" y="293.5" width="48" height="76.5" fill="#9aa5b1"/>
+  <rect x="576" y="70"  width="48" height="300" fill="#1f77b4"/>
+  <rect x="632" y="279.4" width="48" height="90.6" fill="#8ecae6"/>
+
+  <!-- value labels -->
+  <g font-size="11" fill="#444444" text-anchor="middle">
+    <text x="164" y="64">1.00</text>
+    <text x="220" y="64">1.00</text>
+    <text x="276" y="149">0.72</text>
+    <text x="354" y="288">0.25</text>
+    <text x="410" y="64">1.00</text>
+    <text x="466" y="283">0.27</text>
+    <text x="544" y="287">0.25</text>
+    <text x="600" y="64">1.00</text>
+    <text x="656" y="273">0.30</text>
+  </g>
+
+  <!-- x labels -->
+  <g font-size="14" fill="#333333" text-anchor="middle">
+    <text x="220" y="393">N = 32</text>
+    <text x="410" y="393">N = 128</text>
+    <text x="600" y="393">N = 256</text>
+  </g>
+  <text x="380" y="415" text-anchor="middle" font-size="13" fill="#555555">sequence length at test time (trained at 32, 128 or 256)</text>
+
+  <!-- legend -->
+  <g font-size="13" fill="#333333">
+    <rect x="75" y="435" width="15" height="15" fill="#9aa5b1"/>
+    <text x="97" y="447">convex merge, fixed training length</text>
+    <rect x="405" y="435" width="15" height="15" fill="#1f77b4"/>
+    <text x="427" y="447">additive merge, cycled lengths (width 128)</text>
+    <rect x="75" y="456" width="15" height="15" fill="#8ecae6"/>
+    <text x="97" y="468">additive merge, cycled lengths (width 64 - needs more width)</text>
+  </g>
+</svg>

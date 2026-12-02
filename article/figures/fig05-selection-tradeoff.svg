@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="478" viewBox="0 0 760 478" font-family="Helvetica, Arial, sans-serif">
+  <title>Selection accuracy at long lengths: convex holds up, sum falls away</title>
+  <rect width="760" height="478" fill="#ffffff"/>
+
+  <text x="380" y="24" text-anchor="middle" font-size="17" font-weight="bold" fill="#222">The trade-off: counting wins, but long-range selection slips</text>
+
+  <g stroke="#eeeeee" stroke-width="1">
+    <line x1="100" y1="70"  x2="710" y2="70"/>
+    <line x1="100" y1="145" x2="710" y2="145"/>
+    <line x1="100" y1="220" x2="710" y2="220"/>
+    <line x1="100" y1="295" x2="710" y2="295"/>
+  </g>
+  <g stroke="#555555" stroke-width="1.5">
+    <line x1="100" y1="60" x2="100" y2="370"/>
+    <line x1="100" y1="370" x2="710" y2="370"/>
+  </g>
+  <g font-size="12" fill="#555555" text-anchor="end">
+    <text x="93" y="74">1.00</text>
+    <text x="93" y="149">0.75</text>
+    <text x="93" y="224">0.50</text>
+    <text x="93" y="299">0.25</text>
+    <text x="93" y="374">0.00</text>
+  </g>
+  <text x="26" y="215" text-anchor="middle" font-size="13" fill="#333333" transform="rotate(-90 26 215)">selection accuracy</text>
+
+  <!-- convex -->
+  <polyline fill="none" stroke="#9aa5b1" stroke-width="3"
+    points="100,70 303,143.2 507,147.4 710,143.5"/>
+  <g fill="#9aa5b1">
+    <circle cx="100" cy="70" r="5"/><circle cx="303" cy="143.2" r="5"/>
+    <circle cx="507" cy="147.4" r="5"/><circle cx="710" cy="143.5" r="5"/>
+  </g>
+
+  <!-- tanh -->
+  <polyline fill="none" stroke="#2ca02c" stroke-width="3"
+    points="100,70.3 303,194.8 507,218.5 710,216.4"/>
+  <g fill="#2ca02c">
+    <circle cx="100" cy="70.3" r="5"/><circle cx="303" cy="194.8" r="5"/>
+    <circle cx="507" cy="218.5" r="5"/><circle cx="710" cy="216.4" r="5"/>
+  </g>
+
+  <!-- sum -->
+  <polyline fill="none" stroke="#d9534f" stroke-width="3"
+    points="100,115 303,217 507,274.9 710,292.9"/>
+  <g fill="#d9534f">
+    <circle cx="100" cy="115" r="5"/><circle cx="303" cy="217" r="5"/>
+    <circle cx="507" cy="274.9" r="5"/><circle cx="710" cy="292.9" r="5"/>
+  </g>
+
+  <!-- point labels -->
+  <g font-size="12" fill="#555555" text-anchor="middle">
+    <text x="100"  y="393">N = 1024</text>
+    <text x="303"  y="393">N = 2048</text>
+    <text x="507"  y="393">N = 4096</text>
+    <text x="710"  y="393">N = 8192</text>
+  </g>
+  <text x="405" y="415" text-anchor="middle" font-size="13" fill="#555555">length of the sequence at test time</text>
+
+  <!-- legend -->
+  <g font-size="13" fill="#333333">
+    <line x1="90" y1="437" x2="125" y2="437" stroke="#9aa5b1" stroke-width="3"/>
+    <circle cx="107" cy="437" r="5" fill="#9aa5b1"/>
+    <text x="133" y="442">convex merge (selects, cannot count)</text>
+    <line x1="400" y1="437" x2="435" y2="437" stroke="#d9534f" stroke-width="3"/>
+    <circle cx="417" cy="437" r="5" fill="#d9534f"/>
+    <text x="443" y="442">additive merge (counts, loses the thread)</text>
+    <line x1="90" y1="458" x2="125" y2="458" stroke="#2ca02c" stroke-width="3"/>
+    <circle cx="107" cy="458" r="5" fill="#2ca02c"/>
+    <text x="133" y="463">tanh merge from LimeTree (middle ground)</text>
+  </g>
+</svg>

@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="460" viewBox="0 0 760 460" font-family="Helvetica, Arial, sans-serif">
+  <title>How the work of processing a sequence grows with sequence length</title>
+  <rect width="760" height="460" fill="#ffffff"/>
+
+  <text x="380" y="24" text-anchor="middle" font-size="17" font-weight="bold" fill="#222">How the work grows with sequence length</text>
+
+  <!-- gridlines -->
+  <g stroke="#dddddd" stroke-width="1">
+    <line x1="70" y1="40"  x2="720" y2="40"/>
+    <line x1="70" y1="140" x2="720" y2="140"/>
+    <line x1="70" y1="240" x2="720" y2="240"/>
+    <line x1="70" y1="340" x2="720" y2="340"/>
+  </g>
+  <!-- axes -->
+  <g stroke="#555555" stroke-width="1.5">
+    <line x1="70" y1="40" x2="70" y2="380"/>
+    <line x1="70" y1="380" x2="720" y2="380"/>
+  </g>
+  <!-- y labels -->
+  <g font-size="12" fill="#555555" text-anchor="end">
+    <text x="63" y="44">100</text>
+    <text x="63" y="144">10</text>
+    <text x="63" y="244">1</text>
+    <text x="63" y="344">0.1</text>
+  </g>
+  <!-- x labels -->
+  <g font-size="12" fill="#555555" text-anchor="middle">
+    <text x="80"  y="400">256</text>
+    <text x="204" y="400">512</text>
+    <text x="328" y="400">1024</text>
+    <text x="452" y="400">2048</text>
+    <text x="576" y="400">4096</text>
+    <text x="700" y="400">8192</text>
+  </g>
+  <text x="395" y="425" text-anchor="middle" font-size="13" fill="#333333">sequence length N (tokens)</text>
+  <text x="20" y="210" text-anchor="middle" font-size="13" fill="#333333" transform="rotate(-90 20 210)">relative work (log scale)</text>
+
+  <!-- attention N^2 -->
+  <polyline fill="none" stroke="#d9534f" stroke-width="3"
+    points="80,360.6 204,300.3 328,240.1 452,179.9 576,119.6 700,59.4"/>
+  <g fill="#d9534f">
+    <circle cx="80" cy="360.6" r="4"/><circle cx="204" cy="300.3" r="4"/>
+    <circle cx="328" cy="240.1" r="4"/><circle cx="452" cy="179.9" r="4"/>
+    <circle cx="576" cy="119.6" r="4"/><circle cx="700" cy="59.4" r="4"/>
+  </g>
+
+  <!-- tree N log N -->
+  <polyline fill="none" stroke="#1f77b4" stroke-width="3"
+    points="80,310.1 204,274.8 328,240.1 452,205.9 576,172 700,138.4"/>
+  <g fill="#1f77b4">
+    <circle cx="80" cy="310.1" r="4"/><circle cx="204" cy="274.8" r="4"/>
+    <circle cx="328" cy="240.1" r="4"/><circle cx="452" cy="205.9" r="4"/>
+    <circle cx="576" cy="172" r="4"/><circle cx="700" cy="138.4" r="4"/>
+  </g>
+
+  <!-- linear -->
+  <polyline fill="none" stroke="#2ca02c" stroke-width="3" stroke-dasharray="8 5"
+    points="80,300.3 204,270.2 328,240.1 452,210 576,179.9 700,149.8"/>
+
+  <!-- legend -->
+  <g font-size="13" fill="#333333">
+    <rect x="95" y="50" width="14" height="14" fill="#d9534f"/>
+    <text x="117" y="62">attention: N x N work</text>
+    <rect x="95" y="74" width="14" height="14" fill="#1f77b4"/>
+    <text x="117" y="86">tree / Fenwick: N x log N</text>
+    <rect x="95" y="98" width="14" height="14" fill="#2ca02c"/>
+    <text x="117" y="110">ideal: linear in N</text>
+  </g>
+
+  <text x="380" y="447" text-anchor="middle" font-size="12" fill="#777777">Schematic: all three curves are pinned equal at N = 1024, so only the shapes are compared.</text>
+</svg>

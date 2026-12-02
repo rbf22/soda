@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="490" viewBox="0 0 760 490" font-family="Helvetica, Arial, sans-serif">
+  <title>A balanced binary tree: every node merges its two children into one parent</title>
+  <rect width="760" height="490" fill="#ffffff"/>
+
+  <text x="380" y="24" text-anchor="middle" font-size="17" font-weight="bold" fill="#222">A balanced binary tree: pair up, merge, repeat</text>
+
+  <!-- edges -->
+  <g stroke="#999999" stroke-width="1.5">
+    <line x1="380" y1="77"  x2="220" y2="153"/>
+    <line x1="380" y1="77"  x2="540" y2="153"/>
+
+    <line x1="220" y1="187" x2="140" y2="263"/>
+    <line x1="220" y1="187" x2="300" y2="263"/>
+    <line x1="540" y1="187" x2="460" y2="263"/>
+    <line x1="540" y1="187" x2="620" y2="263"/>
+
+    <line x1="140" y1="297" x2="100" y2="373"/>
+    <line x1="140" y1="297" x2="180" y2="373"/>
+    <line x1="300" y1="297" x2="260" y2="373"/>
+    <line x1="300" y1="297" x2="340" y2="373"/>
+    <line x1="460" y1="297" x2="420" y2="373"/>
+    <line x1="460" y1="297" x2="500" y2="373"/>
+    <line x1="620" y1="297" x2="580" y2="373"/>
+    <line x1="620" y1="297" x2="660" y2="373"/>
+  </g>
+
+  <!-- root -->
+  <rect x="300" y="43" width="160" height="34" rx="6" fill="#fde3cf" stroke="#c1741e" stroke-width="1.5"/>
+  <text x="380" y="65" text-anchor="middle" font-size="14" fill="#5a3410">root = whole prefix</text>
+
+  <!-- level 2 -->
+  <g fill="#e8eef7" stroke="#4a6fa5" stroke-width="1.5">
+    <rect x="140" y="153" width="160" height="34" rx="6"/>
+    <rect x="460" y="153" width="160" height="34" rx="6"/>
+  </g>
+  <g font-size="13" fill="#20406e" text-anchor="middle">
+    <text x="220" y="175">summary of 1-4</text>
+    <text x="540" y="175">summary of 5-8</text>
+  </g>
+
+  <!-- level 1 -->
+  <g fill="#eef4fb" stroke="#6f93c4" stroke-width="1.5">
+    <rect x="60"  y="263" width="160" height="34" rx="6"/>
+    <rect x="220" y="263" width="160" height="34" rx="6"/>
+    <rect x="380" y="263" width="160" height="34" rx="6"/>
+    <rect x="540" y="263" width="160" height="34" rx="6"/>
+  </g>
+  <g font-size="13" fill="#20406e" text-anchor="middle">
+    <text x="140" y="285">merge x1, x2</text>
+    <text x="300" y="285">merge x3, x4</text>
+    <text x="460" y="285">merge x5, x6</text>
+    <text x="620" y="285">merge x7, x8</text>
+  </g>
+
+  <!-- leaves -->
+  <g fill="#ffffff" stroke="#888888" stroke-width="1.5">
+    <rect x="68"  y="373" width="64" height="34" rx="5"/>
+    <rect x="148" y="373" width="64" height="34" rx="5"/>
+    <rect x="228" y="373" width="64" height="34" rx="5"/>
+    <rect x="308" y="373" width="64" height="34" rx="5"/>
+    <rect x="388" y="373" width="64" height="34" rx="5"/>
+    <rect x="468" y="373" width="64" height="34" rx="5"/>
+    <rect x="548" y="373" width="64" height="34" rx="5"/>
+    <rect x="628" y="373" width="64" height="34" rx="5"/>
+  </g>
+  <g font-size="13" fill="#333333" text-anchor="middle">
+    <text x="100" y="395">x1</text><text x="180" y="395">x2</text>
+    <text x="260" y="395">x3</text><text x="340" y="395">x4</text>
+    <text x="420" y="395">x5</text><text x="500" y="395">x6</text>
+    <text x="580" y="395">x7</text><text x="660" y="395">x8</text>
+  </g>
+  <text x="380" y="432" text-anchor="middle" font-size="13" fill="#555555">the eight input tokens, in order</text>
+
+  <!-- two rules -->
+  <rect x="55" y="443" width="315" height="38" rx="5" fill="#f7f7f7" stroke="#aaaaaa"/>
+  <text x="70" y="459" font-size="13" font-weight="bold" fill="#333">Rule A (the paper): convex</text>
+  <text x="70" y="475" font-size="13" fill="#333">parent = a·left + (1-a)·right,  a in (0,1)</text>
+
+  <rect x="395" y="443" width="315" height="38" rx="5" fill="#eaf4ea" stroke="#6aa06a"/>
+  <text x="410" y="459" font-size="13" font-weight="bold" fill="#2d5c2d">Rule B (this project): sum</text>
+  <text x="410" y="475" font-size="13" fill="#2d5c2d">parent = left + g·right,  g between 0 and 1</text>
+</svg>

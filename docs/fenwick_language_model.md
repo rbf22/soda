@@ -1,18 +1,19 @@
 # Fenwick Language Model (FLM)
 
-**Reframe of SODA.** Not "convex tree + attention replacement" but a **causal, sub-quadratic LLM whose memory *is* Fenwick.** One algebraic skeleton, one (or two) memory modes, exact recall **and** counting, ordered and bounded, `O(N log N)`/`O(N)` prefill, `O(log N)`/`O(N)` state, `O(log N)` decode — no `O(N²)`, no graph/edge-list GNN, tensor-core-friendly.
+**Reframe of SODA.** Not "convex tree + attention replacement" but a **causal, sub-quadratic LLM whose memory *is* Fenwick.** One algebraic skeleton, one (or two) memory modes, exact recall **and** counting, ordered and bounded, `O(N log N)`/`O(N)` prefill, **`O(log N)` decode state in *both* modes (shared stack; `O(1)` amortized append)** — no `O(N²)`, no graph/edge-list GNN, tensor-core-friendly.
 
 ```
 Fenwick Language Model (FLM)
   = sum_rmsnorm causal Fenwick tree                 (routing + counting; order-fixed; tested)
   + matrix-valued Fenwick associative memory mem    (A=I additive; exact recall; O(log N))
-       mode = "fenwick"   (DEFAULT; O(log N) blocks, hierarchical, O(log N) decode)
-       mode = "global"    (ADDITIONAL GLOBAL MODEL FOR SPEED; cumsum, O(N), fastest prefill, slightly better recall; O(N) state)
+       mode = "fenwick"   (DEFAULT; hierarchical O(N log N) prefill — forward THEORETICAL, never head-to-head tested)
+       mode = "global"    (one cumsum, O(N) prefill — mathematically equivalent, MEASURED faster)
+       decode is shared by both modes: O(log N) live blocks, O(1) amortized append per token
   + optional exact-count product register c=1       (mem_norm_count_unit; (M,z,c); provable; NOT yet proven empirically)
   + optional local64 hybrid                          (block-causal local attention; perplexity-tied; cheap)
 ```
 
-**Defaults.** `gate_form="sum_rmsnorm"`, `associative_mem_state>0`, `associative_mem_mode="fenwick"`, `A=I`, `mem_norm`/`mem_count` **off**, `local_attn_block=0→64 optional`, fp32 on MPS, no `torch.compile`, no CUDA-only kernels. **`associative_mem_mode="global"` is an additional global model for speed, not the default.**
+**Defaults.** `gate_form="sum_rmsnorm"`, `associative_mem_state>0`, `associative_mem_mode="fenwick"`, `A=I`, `mem_norm`/`mem_count` **off**, `local_attn_block=0→64 optional`, fp32 on MPS, no `torch.compile`, no CUDA-only kernels. **`associative_mem_mode="global"` is the measured-faster equivalent (§2.5): same sums, same decode, faster training forward — recommended for new/larger runs; `fenwick` remains the shipped default (mode is config-only, not saved in checkpoints).**
 
 ---
 
@@ -56,15 +57,20 @@ Additive (counting; **Deep Sets** sum-pooling universal) + unit-RMS bounded + **
 `k_t=W_k x_t`, `v_t=W_v x_t`, `q_t=W_q x_t`, `m_t=k_t⊗v_t ∈ ℝ^{s×s}`. Strictly-before `M_t=Σ_{i<t}m_i`. readout `recall=q_tᵀM_t`, `W_o`. 
 **Provable + tested:** `(M,+,0)` commutative monoid; **exact associative recall**; causal; padding-identity; `O(log N)`; parallel≡decode; `A=I` no `A⁻¹`/decay/`tril`/`M⁻¹`/`λ`. **Not magnitude-bounded; `‖M‖~O(N)`.** `mem` `A=I` is the `A_t=I` slice of `(A,b)` affine scan.
 
-### 2.5 `mode="fenwick"` (DEFAULT) vs `mode="global"` (ADDITIONAL GLOBAL MODEL FOR SPEED)
+### 2.5 `mode="fenwick"` (DEFAULT) vs `mode="global"` — mathematically equivalent; `global` measured faster
 
-Same `M_t=Σ_{i<t}`; different layout `_prefix_sum(leaves,mode)`:
+Same `M_t=Σ_{i<t}` of identical leaves; only the *training* forward's layout differs (`_prefix_sum(leaves, mode)`):
 
 ```
-fenwick : _fenwick_prefix (levels + dyadic gather + mask; carry)   O(N log N s²);  O(log N s²) state; hierarchical; multi-scale; O(log N) decode
-global  : leaves.cumsum(dim=1) − leaves                            O(N s²);        O(N s²) state; SIMPLEST + FASTEST prefill; +recall; O(N) decode
+fenwick : _fenwick_prefix (levels + dyadic gather + mask; carry)   O(N log N s²) prefill; hierarchical
+global  : leaves.cumsum(dim=1) − leaves                            O(N s²) prefill; simplest
+decode (BOTH modes) : shared Fenwick stack — O(log N s²) live blocks; O(1) amortized append per token
 ```
-**Measured (no training, d=64,s=16,fp32; forward; CPU & MPS): `global` ~3.3× CPU / ~11× MPS at N=4096.** Fenwick `O(log N)` **memory** is its value; `global` trades it for **speed/simplicity**. **FLM default `fenwick`; `global` additional global model for speed.** (`mem` `A=I` recall itself identical.)
+
+- **Equivalence is mathematical, not measured.** Both layouts compute the exclusive prefix sum of the same leaves, so they agree as matrices up to floating-point rounding. **No head-to-head test compares the two forward paths — the `fenwick` forward is theoretical, never tested directly.** What *is* tested is each mode's own parallel↔decode agreement (tol 1e-4, `tests/test_associative_memory.py`).
+- **Measured (logged):** head-to-head training run — same data, seed 0, 600 steps, architecture, only `associative_mem_mode` differing — **identical val loss (6.76366 both), wall 422.1 s `fenwick` vs 354.9 s `global` (~1.19× faster)**: `results/smoke_gt_assoc_fenwick/summary.json` vs `results/smoke_gt_assoc_global/summary.json`. MQAR probe: `global` 0.82 vs `fenwick` 0.79 @8 pairs (seed 0); 3-seed `0.937±0.089` vs `0.898±0.095` (`results/associative_memory_probe.json` + `results/assoc_memory_mqar_seeds.json`).
+- **Unlogged scratch, excluded from claims:** no-train forward micro-bench `global` ~3.3× CPU / ~11× MPS at N=4096 came from a scratch benchmark, **not** a `results/` file — directional only.
+- **Recommendation for new/larger runs: `mode="global"`** — same sums, faster prefill, identical decode. `fenwick` stays the shipped default for compatibility.
 
 ### 2.6 `mem_norm` (`z`-normalized readout; optional)
 
@@ -110,14 +116,14 @@ block-causal SDPA in 64-blocks + RoPE; no cross-block; `O(N·block)`; tree/`mem`
 
 ## 3. Complexity summary
 
-`d`,`s`,`N`,`block`. `mem s²`. `sum_rmsnorm ~122d²→78d²`, `n_layers`, `4d→2d`, shared levels, no expander, weight-tying (`docs/1b_design`). `mem` `+O(s²)/tok`, `+W_o`. `mem mode=global O(N)`, `fenwick O(log N)`. `mem_norm +z O(s)`, `key +O(s)`, `c +O(1/N s...)`, `hybrid +width`, `A_t` `+scan`. `local64 +block`. Full table in `REPORT.md` / prior notes. **Sub-quadratic; no `O(N²)`.**
+`d`,`s`,`N`,`block`. `mem s²`. `sum_rmsnorm ~122d²→78d²`, `n_layers`, `4d→2d`, shared levels, no expander, weight-tying (`docs/1b_design`). `mem` `+O(s²)/tok`, `+W_o`. `mem` prefill `mode=global O(N s²)` vs `mode=fenwick O(N log N s²)`; **decode `O(log N s²)` both modes (shared stack, `O(1)` amortized append)**. `mem_norm +z O(s)`, `key +O(s)`, `c +O(1/N s...)`, `hybrid +width`, `A_t` `+scan`. `local64 +block`. Full table in `REPORT.md` / prior notes. **Sub-quadratic; no `O(N²)`.**
 
 ---
 
 ## 4. Clean minimal implementation (recommended)
 
 ```
-sum_rmsnorm + mem(A=I) + local64?   ; mem mode="fenwick" (DEFAULT) ; mode="global"` additional global model for speed
+sum_rmsnorm + mem(A=I) + local64?   ; mem mode="global" RECOMMENDED for new runs (equivalent + measured faster) ; mode="fenwick" shipped default (forward theoretical)
 strictly-causal [0,t); identity pad after projection; Fenwick lowbit/carry; shared levels; RMSNorm; SwiGLU; pre-norm residual
 weight-tied head; N(0,0.02) init; fp32 (MPS); no torch.compile; no bf16; no CUDA-only
 (off: mem_norm, key_feature, mem_hybrid, mem_count/unit/sat, mem_norm_count*, mem_hybrid_count, A_t≠I)
@@ -144,13 +150,13 @@ weight-tied head; N(0,0.02) init; fp32 (MPS); no torch.compile; no bf16; no CUDA
 
 ## 6. Honest status
 
-**Provable + `222` tests.** Fenwick correctness (assoc+id(+comm)); `mem` `A=I` commutative monoid; exact recall; `mem_norm` structure; `c` exact additive `unit`=`K`; `saturating` bounded; `O(log N)`; `mode=fenwick/global` `Σ` identity; padding; causality; **parallel↔decode**; `sum_rmsnorm` RMSNorm (not associative). **`mem mode=fenwick` default; `mem mode=global` additional global model for speed.**
+**Provable + `222` tests.** Fenwick correctness (assoc+id(+comm)); `mem` `A=I` commutative monoid; exact recall; `mem_norm` structure; `c` exact additive `unit`=`K`; `saturating` bounded; `O(log N)` decode state + `O(1)` amortized append (**both modes share the stack**); padding; causality; **per-mode parallel↔decode** (tol 1e-4); `sum_rmsnorm` RMSNorm (not associative). **Cross-mode `Σ` equivalence is mathematical, not tested — no head-to-head test of the two forward paths (§2.5).** **`mem mode=fenwick` shipped default; `mem mode=global` equivalent + measured faster — recommended for new runs.**
 
-**Empirical (repo, seeded).** `sum_rmsnorm` best balanced; LM **tie** + efficiency `O(NlogN)` + `mem` `6.764`; `mem` recall `0.90/0.94` 3-seed + `mem` `fenwick|global`; `mem_norm` counting; **`mem_norm_count`/`mem_count`/`c=1` NOT robustly shown**; `mem_hybrid` optional; `mem_norm_pos`; `mem_count_*`; `local64` tied; counting needs `d`+**cycled-N**+width, `K mod4`, **not arbitrary summation**; **`mem` `‖M‖~O(N)`.** 
+**Empirical (repo, seeded).** `sum_rmsnorm` best balanced; LM **tie** + efficiency `O(NlogN)` + `mem` `6.764`; `mem` recall `0.90/0.94` 3-seed + `mem` `fenwick|global`; **Kaggle 2×T4 4-seed suite (5000 steps, ctx 1024, `mode=global`): `mem` MQAR8 `.976`, `mem+local64` `.996`, `mem_count_unit` `.976` vs tree `.566` / transformer `.271` (`results/flm_suite.json`)**; `mem_norm` counting; **`mem_norm_count`/`mem_count`/`c=1` NOT robustly shown**; `mem_hybrid` optional; `mem_norm_pos`; `mem_count_*`; `local64` tied; counting needs `d`+**cycled-N**+width, `K mod4`, **not arbitrary summation**; **`mem` `‖M‖~O(N)`.** 
 
 **My scratch.** Underpowered `STEPS=200/250/500/800`, `seeds={0,1}`, `d`,`n`, tiny, `n_batches`; **conflicts; provisional; not authoritative.** `mem_count c=1` one hit didn't replicate. 
 
-**Not run / not claimed.** GPU 1B; multi-seed full `STEPS=2000` `mem_norm_count_unit`; `A_t≠I`; `Log-Linear`; `mem` speed full `global`-vs-`fenwick` accuracy; perplexity edge; proper MQAR ceiling in all; **`mem mode=fenwick` default speed caveat** (`global` faster prefill measured, `fenwick` `O(log N)` memory).
+**Not run / not claimed.** GPU 1B; multi-seed full `STEPS=2000` `mem_norm_count_unit`; `A_t≠I`; `Log-Linear`; **full-scale (1B) `global`-vs-`fenwick` accuracy** (a 600-step logged head-to-head exists: same val loss, `global` 1.19× faster wall — §2.5) and **any head-to-head test of the `fenwick` forward (theoretical by design)**; perplexity edge; proper MQAR ceiling in all; **`fenwick` forward speed claim** (`global` faster prefill is the measured direction; the 3.3×/11× micro-bench is unlogged scratch).
 
 ---
 

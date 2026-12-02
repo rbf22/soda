@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="400" viewBox="0 0 760 400" font-family="Helvetica, Arial, sans-serif">
+  <title>The associative memory: a matrix that is just the sum of past key-value outer products</title>
+  <rect width="760" height="400" fill="#ffffff"/>
+
+  <text x="380" y="24" text-anchor="middle" font-size="17" font-weight="bold" fill="#222">The memory: one matrix, built by plain addition</text>
+  <text x="380" y="48" text-anchor="middle" font-size="13" fill="#666666">every earlier token turns into a small matrix of the same size, and they are all added up</text>
+
+  <!-- matrices: 4x4, cell 16 -->
+  <g stroke="#777777" stroke-width="1.3" fill="none">
+    <rect x="60" y="140" width="64" height="64" fill="#eef4fb"/>
+    <path d="M76 140 V204 M92 140 V204 M108 140 V204 M60 156 H124 M60 172 H124 M60 188 H124"/>
+
+    <rect x="170" y="140" width="64" height="64" fill="#eef4fb"/>
+    <path d="M186 140 V204 M202 140 V204 M218 140 V204 M170 156 H234 M170 172 H234 M170 188 H234"/>
+
+    <rect x="280" y="140" width="64" height="64" fill="#eef4fb"/>
+    <path d="M296 140 V204 M312 140 V204 M328 140 V204 M280 156 H344 M280 172 H344 M280 188 H344"/>
+  </g>
+  <g fill="#1f77b4">
+    <rect x="76" y="140" width="16" height="16"/><rect x="108" y="172" width="16" height="16"/>
+    <rect x="186" y="156" width="16" height="16"/><rect x="218" y="188" width="16" height="16"/>
+    <rect x="296" y="140" width="16" height="16"/><rect x="312" y="188" width="16" height="16"/>
+  </g>
+
+  <g font-size="16" fill="#555555" text-anchor="middle">
+    <text x="147" y="179">+</text>
+    <text x="257" y="179">+</text>
+    <text x="367" y="179">=</text>
+  </g>
+
+  <!-- accumulated matrix -->
+  <rect x="390" y="130" width="84" height="84" fill="#fde3cf" stroke="#c1741e" stroke-width="2"/>
+  <g stroke="#c1741e" stroke-width="1.2" fill="none" opacity="0.7">
+    <path d="M411 130 V214 M432 130 V214 M453 130 V214 M390 151 H474 M390 172 H474 M390 193 H474"/>
+  </g>
+  <g fill="#d9534f" opacity="0.55">
+    <rect x="411" y="130" width="21" height="21"/>
+    <rect x="432" y="172" width="21" height="21"/>
+    <rect x="390" y="193" width="21" height="21"/>
+    <rect x="453" y="151" width="21" height="21"/>
+  </g>
+
+  <!-- arrow + readout -->
+  <line x1="484" y1="172" x2="548" y2="172" stroke="#555555" stroke-width="2.5" marker-end="url(#ar2)"/>
+  <defs>
+    <marker id="ar2" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#555555"/>
+    </marker>
+  </defs>
+  <text x="516" y="160" text-anchor="middle" font-size="14" fill="#333333">multiply by q</text>
+
+  <rect x="558" y="142" width="140" height="60" rx="8" fill="#eaf4ea" stroke="#6aa06a" stroke-width="1.6"/>
+  <text x="628" y="168" text-anchor="middle" font-size="14" font-weight="bold" fill="#2d5c2d">the answer for</text>
+  <text x="628" y="188" text-anchor="middle" font-size="14" fill="#2d5c2d">this one token</text>
+
+  <!-- labels under matrices -->
+  <g font-size="13" fill="#333333" text-anchor="middle">
+    <text x="92"  y="228">token 1</text>
+    <text x="202" y="228">token 2</text>
+    <text x="312" y="228">token 3</text>
+    <text x="432" y="238" font-weight="bold" fill="#c1741e">M = their total</text>
+  </g>
+
+  <g font-size="14" fill="#222222">
+    <text x="60" y="285">Each token becomes a matrix: key (x) value, written as k v-transpose. The memory M is</text>
+    <text x="60" y="308">just the sum of those matrices for every token that came <tspan font-weight="bold">before</tspan> the current one.</text>
+    <text x="60" y="343" fill="#1f6fb4" font-weight="bold">Addition is associative: (a+b)+c = a+(b+c).</text>
+    <text x="60" y="366" fill="#1f6fb4" font-weight="bold">So the blocks can be combined in any order and the total is identical.</text>
+    <text x="60" y="392" font-size="12" fill="#888888">That is why both memory layouts, the parallel pass and the token-by-token decoder all compute the same M.</text>
+  </g>
+</svg>
