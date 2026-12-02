@@ -27,7 +27,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 TRAIN_RE = re.compile(r"^\[(?:GPU\d+)\] \[train\] seed=(\d+) step=(\d+)/(\d+) loss=([\d.]+) L=([\d.]+)")
-ARM_TRAIN_RE = re.compile(r"^\[arm\] (.+?) seed=(\d+) START train")
+ARM_TRAIN_RE = re.compile(r"^\[(?:GPU\d+)\] \[arm\] (.+?)\s+seed=(\d+) START train")
 
 
 def parse_train_log(path):
