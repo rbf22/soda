@@ -1,0 +1,13 @@
+== FLM suite; STEPS=20; seeds=[1]; device=cpu; NB=3; d=64 n=1 mem=8 ctx=266; ORDERED ==
+arm                      cN32  cN128  cN256  MQAR4  MQAR8    sec
+tree                   SKIP (already in results)
+mem                    SKIP (already in results)
+mem_norm               SKIP (already in results)
+mem_hybrid             SKIP (already in results)
+mem_count_unit         SKIP (already in results)
+mem_norm_count_unit    SKIP (already in results)
+mem_hybrid_count       SKIP (already in results)
+mem+local64            SKIP (already in results)
+transformer            SKIP (already in results)
+
+wall=0.0s  wrote /Users/robert_fenwick/SWE/ai-llm-tools/soda/results/flm_suite_gpu1.json (device=cpu)

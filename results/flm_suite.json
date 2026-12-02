@@ -1,152 +1,307 @@
-[
-  {
-    "arm": "tree",
-    "n_seeds": 1,
-    "count_N32": 0.3333333333333333,
-    "count_N128": 0.2604166666666667,
-    "count_N256": 0.22916666666666666,
-    "mqar8": 0.2916666666666667,
-    "seeds": [
-      0
-    ],
+{
+  "run_params": {
+    "steps": 5000,
+    "nb": 20,
     "d_model": 128,
     "n_layers": 4,
     "mem_state": 16,
-    "steps": 10
+    "ctx": 1024,
+    "gate_form": "sum_rmsnorm",
+    "mem_mode": "global",
+    "mode": "resume",
+    "seeds_gpu0": "0,1",
+    "seeds_gpu1": "2,3"
   },
-  {
-    "arm": "mem",
-    "n_seeds": 1,
-    "count_N32": 0.3333333333333333,
-    "count_N128": 0.25,
-    "count_N256": 0.28125,
-    "mqar8": 0.2916666666666667,
-    "seeds": [
-      0
-    ],
-    "d_model": 128,
-    "n_layers": 4,
-    "mem_state": 16,
-    "steps": 10
-  },
-  {
-    "arm": "mem_global",
-    "n_seeds": 1,
-    "count_N32": 0.3333333333333333,
-    "count_N128": 0.25,
-    "count_N256": 0.28125,
-    "mqar8": 0.2916666666666667,
-    "seeds": [
-      0
-    ],
-    "d_model": 128,
-    "n_layers": 4,
-    "mem_state": 16,
-    "steps": 10
-  },
-  {
-    "arm": "mem_norm",
-    "n_seeds": 1,
-    "count_N32": 0.0,
-    "count_N128": 0.0,
-    "count_N256": 0.0,
-    "mqar8": 0.2916666666666667,
-    "seeds": [
-      0
-    ],
-    "d_model": 128,
-    "n_layers": 4,
-    "mem_state": 16,
-    "steps": 10
-  },
-  {
-    "arm": "mem_hybrid",
-    "n_seeds": 1,
-    "count_N32": 0.0,
-    "count_N128": 0.0,
-    "count_N256": 0.0,
-    "mqar8": 0.2708333333333333,
-    "seeds": [
-      0
-    ],
-    "d_model": 128,
-    "n_layers": 4,
-    "mem_state": 16,
-    "steps": 10
-  },
-  {
-    "arm": "mem_count_unit",
-    "n_seeds": 1,
-    "count_N32": 0.17708333333333334,
-    "count_N128": 0.2708333333333333,
-    "count_N256": 0.23958333333333334,
-    "mqar8": 0.2916666666666667,
-    "seeds": [
-      0
-    ],
-    "d_model": 128,
-    "n_layers": 4,
-    "mem_state": 16,
-    "steps": 10
-  },
-  {
-    "arm": "mem_norm_count_unit",
-    "n_seeds": 1,
-    "count_N32": 0.0,
-    "count_N128": 0.0,
-    "count_N256": 0.0,
-    "mqar8": 0.2916666666666667,
-    "seeds": [
-      0
-    ],
-    "d_model": 128,
-    "n_layers": 4,
-    "mem_state": 16,
-    "steps": 10
-  },
-  {
-    "arm": "mem_hybrid_count",
-    "n_seeds": 1,
-    "count_N32": 0.0,
-    "count_N128": 0.0,
-    "count_N256": 0.0,
-    "mqar8": 0.3020833333333333,
-    "seeds": [
-      0
-    ],
-    "d_model": 128,
-    "n_layers": 4,
-    "mem_state": 16,
-    "steps": 10
-  },
-  {
-    "arm": "mem+local64",
-    "n_seeds": 1,
-    "count_N32": 0.13541666666666666,
-    "count_N128": 0.25,
-    "count_N256": 0.28125,
-    "mqar8": 0.2916666666666667,
-    "seeds": [
-      0
-    ],
-    "d_model": 128,
-    "n_layers": 4,
-    "mem_state": 16,
-    "steps": 10
-  },
-  {
-    "arm": "transformer",
-    "n_seeds": 1,
-    "count_N32": 0.0,
-    "count_N128": 0.0,
-    "count_N256": 0.0,
-    "mqar8": 0.2708333333333333,
-    "seeds": [
-      0
-    ],
-    "d_model": 128,
-    "n_layers": 4,
-    "mem_state": 16,
-    "steps": 10
-  }
-]
+  "n_arms": 9,
+  "all_correct": true,
+  "arms": [
+    {
+      "arm": "tree",
+      "n_runs": 2,
+      "n_errors": 0,
+      "seeds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "d_model": 128,
+      "n_layers": 4,
+      "mem_state": 16,
+      "steps": 5000,
+      "count_N32": 0.9977,
+      "count_N32_n": 2,
+      "count_N128": 1.0,
+      "count_N128_n": 2,
+      "count_N256": 0.9409,
+      "count_N256_n": 2,
+      "mqar4": 0.9823,
+      "mqar4_n": 2,
+      "mqar8": 0.5659,
+      "mqar8_n": 2,
+      "checks": {
+        "no_errors": true,
+        "has_runs": true,
+        "metrics_present": true,
+        "params_match": true
+      },
+      "correct": true
+    },
+    {
+      "arm": "mem",
+      "n_runs": 2,
+      "n_errors": 0,
+      "seeds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "d_model": 128,
+      "n_layers": 4,
+      "mem_state": 16,
+      "steps": 5000,
+      "count_N32": 1.0,
+      "count_N32_n": 2,
+      "count_N128": 1.0,
+      "count_N128_n": 2,
+      "count_N256": 0.9896,
+      "count_N256_n": 2,
+      "mqar4": 0.9969,
+      "mqar4_n": 2,
+      "mqar8": 0.9755,
+      "mqar8_n": 2,
+      "checks": {
+        "no_errors": true,
+        "has_runs": true,
+        "metrics_present": true,
+        "params_match": true
+      },
+      "correct": true
+    },
+    {
+      "arm": "mem_norm",
+      "n_runs": 2,
+      "n_errors": 0,
+      "seeds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "d_model": 128,
+      "n_layers": 4,
+      "mem_state": 16,
+      "steps": 5000,
+      "count_N32": 0.7336,
+      "count_N32_n": 2,
+      "count_N128": 0.7167,
+      "count_N128_n": 2,
+      "count_N256": 0.6901,
+      "count_N256_n": 2,
+      "mqar4": 0.3565,
+      "mqar4_n": 2,
+      "mqar8": 0.2992,
+      "mqar8_n": 2,
+      "checks": {
+        "no_errors": true,
+        "has_runs": true,
+        "metrics_present": true,
+        "params_match": true
+      },
+      "correct": true
+    },
+    {
+      "arm": "mem_hybrid",
+      "n_runs": 2,
+      "n_errors": 0,
+      "seeds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "d_model": 128,
+      "n_layers": 4,
+      "mem_state": 16,
+      "steps": 5000,
+      "count_N32": 0.7878,
+      "count_N32_n": 2,
+      "count_N128": 0.5604,
+      "count_N128_n": 2,
+      "count_N256": 0.3878,
+      "count_N256_n": 2,
+      "mqar4": 0.2516,
+      "mqar4_n": 2,
+      "mqar8": 0.2469,
+      "mqar8_n": 2,
+      "checks": {
+        "no_errors": true,
+        "has_runs": true,
+        "metrics_present": true,
+        "params_match": true
+      },
+      "correct": true
+    },
+    {
+      "arm": "mem_count_unit",
+      "n_runs": 2,
+      "n_errors": 0,
+      "seeds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "d_model": 128,
+      "n_layers": 4,
+      "mem_state": 16,
+      "steps": 5000,
+      "count_N32": 1.0,
+      "count_N32_n": 2,
+      "count_N128": 1.0,
+      "count_N128_n": 2,
+      "count_N256": 1.0,
+      "count_N256_n": 2,
+      "mqar4": 1.0,
+      "mqar4_n": 2,
+      "mqar8": 0.9758,
+      "mqar8_n": 2,
+      "checks": {
+        "no_errors": true,
+        "has_runs": true,
+        "metrics_present": true,
+        "params_match": true
+      },
+      "correct": true
+    },
+    {
+      "arm": "mem_norm_count_unit",
+      "n_runs": 2,
+      "n_errors": 0,
+      "seeds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "d_model": 128,
+      "n_layers": 4,
+      "mem_state": 16,
+      "steps": 5000,
+      "count_N32": 0.5753,
+      "count_N32_n": 2,
+      "count_N128": 0.3326,
+      "count_N128_n": 2,
+      "count_N256": 0.2818,
+      "count_N256_n": 2,
+      "mqar4": 0.2638,
+      "mqar4_n": 2,
+      "mqar8": 0.2542,
+      "mqar8_n": 2,
+      "checks": {
+        "no_errors": true,
+        "has_runs": true,
+        "metrics_present": true,
+        "params_match": true
+      },
+      "correct": true
+    },
+    {
+      "arm": "mem_hybrid_count",
+      "n_runs": 2,
+      "n_errors": 0,
+      "seeds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "d_model": 128,
+      "n_layers": 4,
+      "mem_state": 16,
+      "steps": 5000,
+      "count_N32": 0.4565,
+      "count_N32_n": 2,
+      "count_N128": 0.4143,
+      "count_N128_n": 2,
+      "count_N256": 0.3542,
+      "count_N256_n": 2,
+      "mqar4": 0.2958,
+      "mqar4_n": 2,
+      "mqar8": 0.2706,
+      "mqar8_n": 2,
+      "checks": {
+        "no_errors": true,
+        "has_runs": true,
+        "metrics_present": true,
+        "params_match": true
+      },
+      "correct": true
+    },
+    {
+      "arm": "mem+local64",
+      "n_runs": 2,
+      "n_errors": 0,
+      "seeds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "d_model": 128,
+      "n_layers": 4,
+      "mem_state": 16,
+      "steps": 5000,
+      "count_N32": 0.9995,
+      "count_N32_n": 2,
+      "count_N128": 0.999,
+      "count_N128_n": 2,
+      "count_N256": 0.8156,
+      "count_N256_n": 2,
+      "mqar4": 0.9979,
+      "mqar4_n": 2,
+      "mqar8": 0.9961,
+      "mqar8_n": 2,
+      "checks": {
+        "no_errors": true,
+        "has_runs": true,
+        "metrics_present": true,
+        "params_match": true
+      },
+      "correct": true
+    },
+    {
+      "arm": "transformer",
+      "n_runs": 2,
+      "n_errors": 0,
+      "seeds": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "d_model": 128,
+      "n_layers": 4,
+      "mem_state": 16,
+      "steps": 5000,
+      "count_N32": 1.0,
+      "count_N32_n": 2,
+      "count_N128": 1.0,
+      "count_N128_n": 2,
+      "count_N256": 0.5193,
+      "count_N256_n": 2,
+      "mqar4": 0.3128,
+      "mqar4_n": 2,
+      "mqar8": 0.2708,
+      "mqar8_n": 2,
+      "checks": {
+        "no_errors": true,
+        "has_runs": true,
+        "metrics_present": true,
+        "params_match": true
+      },
+      "correct": true
+    }
+  ]
+}
