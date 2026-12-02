@@ -233,11 +233,16 @@ def main():
             with open(log_path, "a") as f:
                 f.write(json.dumps(rec) + "\n")
             print(f"step {step}/{args.max_steps} | loss {loss.item():.4f} val {val_loss:.4f} | {tok_s:.0f} tok/s | {dt:.0f}s", flush=True)
+            ckpt_extra = {"torch_rng": torch.get_rng_state(), "numpy_rng": np.random.get_state()}
+            save_checkpoint(
+                os.path.join(args.out_dir, "ckpt.pt"), model, opt, step=step, best_val=best_val,
+                extra=ckpt_extra,
+            )
             if val_loss < best_val:
                 best_val = val_loss
                 save_checkpoint(
                     os.path.join(args.out_dir, "best.pt"), model, opt, step=step, best_val=best_val,
-                    extra={"torch_rng": torch.get_rng_state(), "numpy_rng": np.random.get_state()},
+                    extra=ckpt_extra,
                 )
 
     json.dump(

@@ -142,7 +142,10 @@ config. Goals: (a) measure real tok/s and peak VRAM; (b) confirm the loss curve 
 smooth in fp32; (c) replace the guesses in §5 with measurements; (d) record
 **speed metrics as first-class outputs**: train tok/s, step time, eval latency,
 peak VRAM, and (if feasible) a small decode-throughput/latency micro-benchmark
-so "speed of inference" is measured, not inferred. Go/no-go: if the measured
+so "speed of inference" is measured, not inferred. **Logging/checkpoints:** write
+`train_log.jsonl` continuously (flushed), save an overwriting `ckpt.pt` on every
+eval interval for crash recovery, and keep `best.pt` on val-loss improvement;
+tee stdout to a persistent log file in the output dir. Go/no-go: if the measured
 stage-2 wall time is unacceptable (say >2 weeks on available hardware) or VRAM
 does not fit, shrink to the 142.6M arm (§7) and re-pilot.
 
