@@ -209,6 +209,7 @@ def main():
     for r in merged["arms"]:
         print(f"  {r['arm']:22s} correct={r.get('correct')} n={r.get('n_runs')} err={r.get('n_errors')} "
               f"cN32={r.get('count_N32')} cN128={r.get('count_N128')} cN256={r.get('count_N256')} mqar8={r.get('mqar8')}", flush=True)
+    print(f"[bench] merged_all_arms_json={json.dumps(merged)}", flush=True)
 
     print("done", flush=True)
 

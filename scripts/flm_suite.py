@@ -161,6 +161,7 @@ def main():
             os.makedirs("results", exist_ok=True)
             json.dump(results, open(results_path, "w"), indent=2)
             print(f"{kind:22s} {row['count_N32']:6.3f} {row['count_N128']:6.3f} {row['count_N256']:6.3f} mqar4={row['mqar4']:6.3f} mqar8={row['mqar8']:6.3f} {time.time()-t:6.1f}", flush=True)
+            print(f"[bench] arm={kind} full_json={json.dumps(row)}", flush=True)
         except Exception as e:
             import traceback
             tb = traceback.format_exc()
