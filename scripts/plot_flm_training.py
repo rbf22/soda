@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Plot FLM training curves and benchmark comparisons from run logs.
 
-Reads kernel run logs for the FLM suite, extracts per-(arm, seed) training
+Reads kernel run logs for the FLM suite, extracts per-(arm, seed, pass) training
 loss curves, and plots them. Also plots benchmark metric comparisons from the
 merged results JSON.
 
 Log line formats expected (produced by scripts/flm_suite.py + run_flm_kaggle.py):
-  [arm] <arm_name> seed=<n> START train
+  [arm] <arm_name> seed=<n> START train            # counting pass
+  [arm] <arm_name> seed=<n> START train mqar      # MQAR pass
   [GPU<x>] [train] seed=<n> step=<s>/<m> loss=<l> L=<L>
 
 Usage:
@@ -27,52 +28,60 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 TRAIN_RE = re.compile(r"^\[(?:GPU\d+)\] \[train\] seed=(\d+) step=(\d+)/(\d+) loss=([\d.]+) L=([\d.]+)")
-ARM_TRAIN_RE = re.compile(r"^\[(?:GPU\d+)\] \[arm\] (.+?)\s+seed=(\d+) START train")
+ARM_TRAIN_RE = re.compile(r"^\[(?:GPU\d+)\] \[arm\] (?P<arm>.+?)\s+seed=(?P<seed>\d+) START train(?P<pass>\s+mqar)?")
 
 
 def parse_train_log(path):
-    """Return {(arm, seed): [(step, loss), ...]} from a kernel run log."""
+    """Return {(arm, seed, pass): [(step, loss), ...]} from a kernel run log.
+
+    Each (arm, seed) trains TWICE: once for the counting evals (pass="counting",
+    marker without "mqar") and once for the MQAR evals (pass="mqar", marker with
+    "mqar"). The passes are separate training runs under different objectives, so
+    their loss trajectories differ from each other.
+    """
     series = {}
     arm = None
+    pass_name = "counting"
     with open(path, "r") as f:
         for line in f:
             line = line.rstrip("\n")
             m = ARM_TRAIN_RE.match(line)
             if m:
-                arm = m.group(1)
-                seed = int(m.group(2))
-                series.setdefault((arm, seed), [])
+                arm = m.group("arm")
+                seed = int(m.group("seed"))
+                pass_name = (m.group("pass") or "").strip() or "counting"
+                series.setdefault((arm, seed, pass_name), [])
                 continue
             m = TRAIN_RE.match(line)
             if m:
                 seed = int(m.group(1))
                 step = int(m.group(2))
                 loss = float(m.group(4))
-                series.setdefault((arm, seed), []).append((step, loss))
+                series.setdefault((arm, seed, pass_name), []).append((step, loss))
     return series
 
 
 def plot_training_curves(series, out_dir):
-    """One figure per arm: loss vs step for each seed."""
-    by_arm = {}
-    for (arm, seed), pts in series.items():
+    """One figure per (arm, pass): loss vs step for each seed."""
+    by_key = {}
+    for (arm, seed, p), pts in series.items():
         if not pts:
             continue
-        by_arm.setdefault(arm, {})[seed] = pts
+        by_key.setdefault((arm, p), {}).setdefault(seed, pts)
 
     os.makedirs(out_dir, exist_ok=True)
-    for arm, seeds in sorted(by_arm.items()):
+    for (arm, p), seeds in sorted(by_key.items()):
         fig, ax = plt.subplots(figsize=(8, 5))
         for seed, pts in sorted(seeds.items()):
-            xs = [p[0] for p in pts]
-            ys = [p[1] for p in pts]
+            xs = [q[0] for q in pts]
+            ys = [q[1] for q in pts]
             ax.plot(xs, ys, marker="o", label=f"seed={seed}")
-        ax.set_title(f"FLM training curve: {arm}")
+        ax.set_title(f"FLM training curve: {arm} ({p})")
         ax.set_xlabel("step")
         ax.set_ylabel("loss")
         ax.legend()
         ax.grid(True, alpha=0.3)
-        out = os.path.join(out_dir, f"train_curve_{arm}.png")
+        out = os.path.join(out_dir, f"train_curve_{arm}_{p}.png")
         fig.tight_layout()
         fig.savefig(out)
         plt.close(fig)
