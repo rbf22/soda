@@ -67,6 +67,8 @@ def make(kind, seed, vocab, ctx):
               swiglu_mlp=True, merge_mlp=False, max_train_len=ctx, gate_form=os.environ.get("GATE_FORM","sum_rmsnorm"), **ARM_KWARGS[kind])
     return GTCausalLM(GTCausalConfig(**kw))
 
+TRAIN_LOG_EVERY = 10  # log training progress every N steps so long runs stay visible in logs
+
 def train(model, fn, Ls, steps, batch, lr, seed, mqar=False):
     opt = torch.optim.AdamW(model.parameters(), lr=lr); model.train()
     for s in range(steps):
@@ -75,6 +77,8 @@ def train(model, fn, Ls, steps, batch, lr, seed, mqar=False):
         logits = model(x)
         loss = F.cross_entropy(logits[:, :-1].reshape(-1, logits.shape[-1]), x[:, 1:].reshape(-1))
         opt.zero_grad(set_to_none=True); loss.backward(); opt.step()
+        if (s + 1) % TRAIN_LOG_EVERY == 0 or (s + 1) == steps:
+            print(f"[train] seed={seed} step={s+1}/{steps} loss={loss.item():.6f} L={L}", flush=True)
 
 @torch.no_grad()
 def counting_acc(model, N, batch, n_batches):
@@ -120,6 +124,7 @@ def main():
             continue
         per_seed = {"c32": [], "c128": [], "c256": [], "mqar4": [], "mqar8": []}
         t = time.time()
+        print(f"[arm] {kind} START seeds={SEEDS}", flush=True)
         try:
             for seed in SEEDS:
                 torch.manual_seed(seed)
@@ -127,7 +132,9 @@ def main():
                     m = TransformerLM(VOCAB_COUNTING, D_MODEL, N_LAYERS, 4, ctx).to(device)
                 else:
                     m = make(kind, seed, VOCAB_COUNTING, ctx).to(device)
+                print(f"[arm] {kind} seed={seed} START train", flush=True)
                 train(m, counting_batch, [18, 34, 66, 130], STEPS, 48, 3e-4, seed)
+                print(f"[arm] {kind} seed={seed} START eval cN32/cN128/cN256", flush=True)
                 per_seed["c32"].append(counting_acc(m, 32, 48, NB))
                 per_seed["c128"].append(counting_acc(m, 128, 48, NB))
                 per_seed["c256"].append(counting_acc(m, 256, 48, NB))
@@ -137,7 +144,9 @@ def main():
                     mm = TransformerLM(VOCAB_MQAR, D_MODEL, N_LAYERS, 4, ctx).to(device)
                 else:
                     mm = make(kind, seed, VOCAB_MQAR, ctx).to(device)
+                print(f"[arm] {kind} seed={seed} START train mqar", flush=True)
                 train(mm, mqar_fn, [10], STEPS, 48, 1e-3, seed, mqar=True)  # L=10 (4 pairs) like repo
+                print(f"[arm] {kind} seed={seed} START eval mqar8/mqar4", flush=True)
                 per_seed["mqar8"].append(mqar_acc(mm, mqar_fn, 18, 48, NB))
                 per_seed["mqar4"] = per_seed.get("mqar4", []) + [mqar_acc(mm, mqar_fn, 10, 48, NB)]
             row = {"arm": kind, "n_seeds": len(SEEDS),
