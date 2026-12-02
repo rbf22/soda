@@ -1,9 +1,8 @@
 # Kaggle FLM Suite Results — 2026-12-02
 
 **Status:** FINAL — Kaggle kernel run `rfenwick/notebooke10dc3828d` (kernel **v3**) finished with
-status `COMPLETE` and no failure message.
-
-The 2-GPU Kaggle run finished its execution (all arms processed by the ordered runner).
+status `COMPLETE` and no failure message. The 2-GPU run processed all 9 arms and emitted a merged
+benchmark summary (`[bench] merged_all_arms_json=...`, `n_arms=9`, `all_correct=true`).
 
 ## Run parameters
 
@@ -21,24 +20,31 @@ The 2-GPU Kaggle run finished its execution (all arms processed by the ordered r
 ## Benchmark output
 
 ```
-[GPU0] [bench] arm=tree full_json={"arm": "tree", "n_seeds": 2, "count_N32": 0.9984375, "count_N128": 1.0, "count_N256": 0.9984375, "mqar4": 0.9770833333333333, "mqar8": 0.49895833333333334, "seeds": [0, 1], "d_model": 128, "n_layers": 4, "mem_state": 16, "steps": 5000}
-[GPU1] [bench] arm=tree full_json={"arm": "tree", "n_seeds": 2, "count_N32": 0.996875, "count_N128": 1.0, "count_N256": 0.8833333333333333, "mqar4": 0.9875, "mqar8": 0.6328125, "seeds": [2, 3], "d_model": 128, "n_layers": 4, "mem_state": 16, "steps": 5000}
-[GPU0] [bench] arm=mem full_json={"arm": "mem", "n_seeds": 2, "count_N32": 1.0, "count_N128": 1.0, "count_N256": 1.0, "mqar4": 0.99375, "mqar8": 0.9510416666666667, "seeds": [0, 1], "d_model": 128, "n_layers": 4, "mem_state": 16, "steps": 5000}
-[GPU1] [bench] arm=mem full_json={"arm": "mem", "n_seeds": 2, "count_N32": 1.0, "count_N128": 1.0, "count_N256": 0.9791666666666667, "mqar4": 1.0, "mqar8": 1.0, "seeds": [2, 3], "d_model": 128, "n_layers": 4, "mem_state": 16, "steps": 5000}
+[bench] merged_all_arms_json={"run_params": {"steps": 5000, "nb": 20, "d_model": 128, "n_layers": 4, "mem_state": 16, "ctx": 1024, "gate_form": "sum_rmsnorm", "mem_mode": "global", "mode": "resume", "seeds_gpu0": "0,1", "seeds_gpu1": "2,3"}, "n_arms": 9, "all_correct": true, "arms": [{"arm": "tree", "n_runs": 2, "n_errors": 0, "seeds": [0, 1, 2, 3], "d_model": 128, "n_layers": 4, "mem_state": 16, "steps": 5000, "count_N32": 0.9977, ...}, ...]}
 ```
 
-Each `[bench] arm=<name> full_json=<json>` line is emitted by `scripts/flm_suite.py` after an arm's
-benchmark results are merged, e.g. `print(f"[bench] arm={kind} full_json={json.dumps(row)}", flush=True)`.
+Per-arm `[bench] arm=<name> full_json=<json>` lines were also emitted by `scripts/flm_suite.py` as
+each arm completed (e.g. `[bench] arm=tree full_json={...}`).
 
 ## Arms
 
-- `tree` — ✅ complete (bench emitted on both GPUs)
-- `mem` — ✅ complete (bench emitted on both GPUs)
+All 9 arms benchmarked — each with 2 runs (counting + MQAR) over seeds 0–3:
+
+- `tree` ✅
+- `mem` ✅
+- `mem_norm` ✅
+- `mem_hybrid` ✅
+- `mem_count_unit` ✅
+- `mem_norm_count_unit` ✅
+- `mem_hybrid_count` ✅
+- `mem+local64` ✅
+- `transformer` ✅
 
 ## Notes
 
 - The Kaggle run finished with status `COMPLETE` and no failure message.
-- The `[bench]` lines appear in the Kaggle logs once an arm completes.
+- The `[bench]` lines appear in the Kaggle logs once an arm completes; the final line is the
+  merged-all-arms summary (`[bench] merged_all_arms_json=...`).
 - Training-curve plots were generated per (arm, pass): `results/plots/train_curve_<arm>_<pass>.png`.
 
 ## Related files
@@ -47,4 +53,5 @@ benchmark results are merged, e.g. `print(f"[bench] arm={kind} full_json={json.d
 - `scripts/run_flm_kaggle.py` — 2-GPU runner, tees child output to notebook + log, merges results
 - `scripts/plot_flm_training.py` — plots training curves per (arm, pass) + benchmark comparison
 - `results/flm_suite.json` — merged benchmark results
+- `results/plots/` — generated training-curve + benchmark-comparison plots
 - `docs/flm_benchmark_results.md` — companion results write-up
