@@ -16,9 +16,28 @@ def sh(cmd, **kw):
     print(f"$ {cmd}", flush=True)
     return subprocess.call(cmd, shell=True, cwd=kw.get("cwd", REPO), env=kw.get("env"))
 
+def resolve_data_dir(data_dir):
+    if os.path.exists(os.path.join(data_dir, "train.bin")):
+        return data_dir
+    # Kaggle may mount datasets at /kaggle/input/<slug>, /kaggle/input/datasets/<owner>/<slug>, etc.
+    candidates = [data_dir]
+    for root in ["/kaggle/input", "/kaggle/input/datasets"]:
+        if not os.path.isdir(root):
+            continue
+        for dirpath, dirs, files in os.walk(root):
+            if "train.bin" in files:
+                candidates.append(dirpath)
+    for c in candidates:
+        if os.path.exists(os.path.join(c, "train.bin")):
+            if c != data_dir:
+                print(f"resolved DATA_DIR: {data_dir} -> {c}", flush=True)
+            return c
+    return data_dir
+
+
 def smoke(cfg):
     d = cfg.get("smoke", {})
-    data = d.get("data_dir", "/kaggle/input/soda-1b-finewebedu")
+    data = resolve_data_dir(d.get("data_dir", "/kaggle/input/soda-1b-finewebedu"))
     for fn in ["train.bin", "val.bin"]:
         p = os.path.join(data, fn)
         print(f"{p}: {'OK '+str(os.path.getsize(p))+' bytes' if os.path.exists(p) else 'MISSING'}", flush=True)
@@ -38,7 +57,13 @@ def smoke(cfg):
     sys.exit(rc)
 
 def scaling_pilot(cfg):
-    d = cfg.get("scaling_pilot", {})
+    d = dict(cfg.get("scaling_pilot", {}))
+    if "DATA_DIR" in d:
+        d["DATA_DIR"] = resolve_data_dir(d["DATA_DIR"])
+    elif "data_dir" in d:
+        d["DATA_DIR"] = resolve_data_dir(d.pop("data_dir"))
+    else:
+        d["DATA_DIR"] = resolve_data_dir("/kaggle/input/soda-1b-finewebedu")
     env = os.environ.copy()
     for k,v in d.items():
         env[k.upper()] = str(v)
