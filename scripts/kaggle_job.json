@@ -1,0 +1,13 @@
+{
+  "job": "smoke",
+  "smoke": {
+    "data_dir": "/kaggle/input/soda-1b-finewebedu",
+    "out_dir": "/kaggle/working/results/smoke",
+    "max_steps": 2,
+    "batch_size": 2,
+    "ctx": 64,
+    "d_model": 64,
+    "n_layers": 2
+  },
+  "command": "echo 'set job=command and put your command here'"
+}
