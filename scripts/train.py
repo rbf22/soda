@@ -114,6 +114,7 @@ def main():
     ap.add_argument("--ctx", type=int, default=256)
     ap.add_argument("--window", type=int, default=128)
     ap.add_argument("--batch_size", type=int, default=16)
+    ap.add_argument("--grad_accum", type=int, default=1)
     ap.add_argument("--max_steps", type=int, default=2000)
     ap.add_argument("--eval_interval", type=int, default=100)
     ap.add_argument("--eval_iters", type=int, default=20)
@@ -201,20 +202,24 @@ def main():
         for g in opt.param_groups:
             g["lr"] = lr
 
-        x, y = get_batch(train_data, args.ctx, args.batch_size)
-        x, y = x.to(device), y.to(device)
-        logits = model(x)
-        loss = F.cross_entropy(logits.reshape(-1, VOCAB), y.reshape(-1))
-        if not torch.isfinite(loss):
-            print(f"step {step}: NON-FINITE LOSS {loss.item()}; aborting", flush=True)
-            json.dump({"event": "nan", "step": step}, open(log_path, "a"))
-            sys.exit(1)
-
         opt.zero_grad(set_to_none=True)
-        loss.backward()
+        loss_accum = 0.0
+        for _micro in range(args.grad_accum):
+            x, y = get_batch(train_data, args.ctx, args.batch_size)
+            x, y = x.to(device), y.to(device)
+            logits = model(x)
+            loss = F.cross_entropy(logits.reshape(-1, VOCAB), y.reshape(-1))
+            if not torch.isfinite(loss):
+                print(f"step {step}: NON-FINITE LOSS {loss.item()}; aborting", flush=True)
+                with open(log_path, "a") as f:
+                    f.write(json.dumps({"event": "nan", "step": step}) + "\n")
+                sys.exit(1)
+            loss_accum += loss.item()
+            (loss / args.grad_accum).backward()
+            tokens_seen += x.numel()
         grad_norm = torch.nn.utils.clip_grad_norm_(params, args.clip).item()
         opt.step()
-        tokens_seen += x.numel()
+        train_loss = loss_accum / args.grad_accum
 
         if step % args.eval_interval == 0 or step == args.max_steps:
             val_loss = estimate_loss(model, val_data, args.ctx, args.batch_size, args.eval_iters, device)
@@ -222,7 +227,7 @@ def main():
             tok_s = tokens_seen / dt
             rec = {
                 "step": step,
-                "train_loss": loss.item(),
+                "train_loss": train_loss,
                 "val_loss": val_loss,
                 "lr": lr,
                 "grad_norm": grad_norm,
@@ -232,7 +237,7 @@ def main():
             }
             with open(log_path, "a") as f:
                 f.write(json.dumps(rec) + "\n")
-            print(f"step {step}/{args.max_steps} | loss {loss.item():.4f} val {val_loss:.4f} | {tok_s:.0f} tok/s | {dt:.0f}s", flush=True)
+            print(f"step {step}/{args.max_steps} | loss {train_loss:.4f} val {val_loss:.4f} | {tok_s:.0f} tok/s | {dt:.0f}s", flush=True)
             ckpt_extra = {"torch_rng": torch.get_rng_state(), "numpy_rng": np.random.get_state()}
             save_checkpoint(
                 os.path.join(args.out_dir, "ckpt.pt"), model, opt, step=step, best_val=best_val,

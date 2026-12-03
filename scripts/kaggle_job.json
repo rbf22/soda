@@ -2,9 +2,10 @@
   "job": "scaling_pilot",
   "scaling_pilot": {
     "DATA_DIR": "/kaggle/input/datasets/rfenwick/soda-1b-finewebedu",
-    "OUT_DIR": "/kaggle/working/results/scaling_pilot_bs4",
+    "OUT_DIR": "/kaggle/working/results/scaling_pilot_bs2_ga8",
     "MAX_STEPS": "1000",
-    "BATCH_SIZE": "4",
+    "BATCH_SIZE": "2",
+    "GRAD_ACCUM": "8",
     "DTYPE": "float32",
     "RESUME": "1"
   }

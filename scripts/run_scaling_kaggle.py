@@ -27,6 +27,7 @@ DATA_DIR = os.environ.get("DATA_DIR", "/kaggle/input/soda-finewebedu-1b")
 OUT_DIR = os.environ.get("OUT_DIR", "/kaggle/working/results/scaling_pilot")
 MAX_STEPS = int(os.environ.get("MAX_STEPS", "1000"))
 BATCH_SIZE = int(os.environ.get("BATCH_SIZE", "16"))
+GRAD_ACCUM = int(os.environ.get("GRAD_ACCUM", "1"))
 CTX = int(os.environ.get("CTX", "2048"))
 D_MODEL = int(os.environ.get("D_MODEL", "512"))
 N_LAYERS = int(os.environ.get("N_LAYERS", "16"))
@@ -40,6 +41,7 @@ COMMON = [
     "--data_dir", DATA_DIR,
     "--device", "cuda", "--dtype", DTYPE,
     "--ctx", str(CTX), "--batch_size", str(BATCH_SIZE),
+    "--grad_accum", str(GRAD_ACCUM),
     "--max_steps", str(MAX_STEPS),
     "--eval_interval", "100", "--eval_iters", "20",
     "--lr", LR, "--wd", "0.1", "--warmup_frac", "0.01",
