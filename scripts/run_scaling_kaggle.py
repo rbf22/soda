@@ -18,7 +18,7 @@ Config via env vars (sensible defaults for the pilot):
   DTYPE=float32
   RESUME=1  (resume from OUT_DIR/<arm>/ckpt.pt if present)
 """
-import os, subprocess, sys, time, threading
+import os, subprocess, sys, time, threading, shutil
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PY = sys.executable
@@ -35,6 +35,7 @@ LR = os.environ.get("LR", "6e-4")
 SEED = os.environ.get("SEED", "0")
 DTYPE = os.environ.get("DTYPE", "float32")
 RESUME = os.environ.get("RESUME", "1") == "1"
+RESUME_FROM = os.environ.get("RESUME_FROM", "")  # optional mounted dir containing <arm>/ckpt.pt
 
 COMMON = [
     PY, "scripts/train.py",
@@ -79,7 +80,20 @@ def run_arm(name, spec):
     env["CUDA_VISIBLE_DEVICES"] = spec["gpu"]
     env["PYTHONPATH"] = "src"
     cmd = COMMON + spec["args"]
-    ckpt = os.path.join(spec["args"][spec["args"].index("--out_dir") + 1], "ckpt.pt")
+    arm_dir = spec["args"][spec["args"].index("--out_dir") + 1]
+    ckpt = os.path.join(arm_dir, "ckpt.pt")
+    if RESUME and not os.path.exists(ckpt) and RESUME_FROM:
+        src = os.path.join(RESUME_FROM, name)
+        if os.path.isdir(src):
+            os.makedirs(arm_dir, exist_ok=True)
+            for fn in ["ckpt.pt", "best.pt", "train_log.jsonl", "summary.json"]:
+                s = os.path.join(src, fn)
+                d = os.path.join(arm_dir, fn)
+                if os.path.exists(s) and not os.path.exists(d):
+                    shutil.copy2(s, d)
+                    print(f"[{name}] copied resume file {fn} from {s}", flush=True)
+        else:
+            print(f"[{name}] RESUME_FROM set but no dir {src}", flush=True)
     if RESUME and os.path.exists(ckpt):
         cmd += ["--resume", ckpt]
     os.makedirs(os.path.join(OUT_DIR, name), exist_ok=True)
@@ -98,9 +112,23 @@ def run_arm(name, spec):
 
 
 def main():
+    global RESUME_FROM
     os.makedirs(OUT_DIR, exist_ok=True)
+    # Auto-detect mounted kernel output for resume (Kaggle kernel_sources mount).
+    if RESUME and not RESUME_FROM:
+        # Expected layout: /kaggle/input/<src>/results/scaling_pilot_bs2_ga8/<arm>/ckpt.pt
+        cand = os.path.join("/kaggle/input", "sodacan", "results", os.path.basename(OUT_DIR))
+        if os.path.isdir(cand):
+            RESUME_FROM = cand
+        else:
+            # Fallback: search for any mounted copy matching our OUT_DIR basename.
+            base = os.path.basename(OUT_DIR)
+            for root, dirs, files in os.walk("/kaggle/input"):
+                if os.path.basename(root) == base and "mem" in dirs and "transformer" in dirs:
+                    RESUME_FROM = root
+                    break
     print(f"== scaling kaggle run ==", flush=True)
-    print(f"repo={REPO} data={DATA_DIR} out={OUT_DIR} steps={MAX_STEPS} dtype={DTYPE}", flush=True)
+    print(f"repo={REPO} data={DATA_DIR} out={OUT_DIR} steps={MAX_STEPS} dtype={DTYPE} resume_from={RESUME_FROM}", flush=True)
     threads = []
     results = {}
     def wrap(name, spec):
