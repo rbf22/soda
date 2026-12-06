@@ -21,12 +21,21 @@ from baselines import SlidingWindowLM, TransformerLM  # noqa: E402
 VOCAB = 50304
 
 
-def build(kind):
+def build(kind, args):
+    build_ctx = args.build_ctx or args.ctx
     if kind == "gt":
-        return GTCausalLM(GTCausalConfig(vocab_size=VOCAB, d_model=96, n_layers=2, max_train_len=512))
+        return GTCausalLM(GTCausalConfig(
+            vocab_size=VOCAB, d_model=args.d_model, n_layers=args.n_layers,
+            max_train_len=build_ctx, gate_form=args.gate_form,
+            leaf_mlp_hidden=args.leaf_mlp_hidden, gate_mlp_hidden=args.gate_mlp_hidden,
+            local_attn_block=args.local_attn_block,
+            prefix_attention=args.prefix_attention,
+            associative_mem_state=args.associative_mem_state,
+            associative_mem_mode=args.associative_mem_mode,
+        ))
     if kind == "b1":
-        return TransformerLM(VOCAB, 96, 2, 6, 512)
-    return SlidingWindowLM(VOCAB, 96, 2, 6, 512, 128)
+        return TransformerLM(VOCAB, args.d_model, args.n_layers, args.n_heads, build_ctx)
+    return SlidingWindowLM(VOCAB, args.d_model, args.n_layers, args.n_heads, build_ctx, args.window)
 
 
 @torch.no_grad()
@@ -40,15 +49,30 @@ def main():
     ap.add_argument("--iters", type=int, default=50)
     ap.add_argument("--device", default=None)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--d_model", type=int, default=96)
+    ap.add_argument("--n_layers", type=int, default=2)
+    ap.add_argument("--n_heads", type=int, default=6)
+    ap.add_argument("--window", type=int, default=128)
+    ap.add_argument("--build_ctx", type=int, default=None)  # defaults to --ctx
+    ap.add_argument("--gate_form", default="A")
+    ap.add_argument("--leaf_mlp_hidden", type=int, default=0)
+    ap.add_argument("--gate_mlp_hidden", type=int, default=0)
+    ap.add_argument("--local_attn_block", type=int, default=0)
+    ap.add_argument("--prefix_attention", action="store_true")
+    ap.add_argument("--associative_mem_state", type=int, default=0)
+    ap.add_argument("--associative_mem_mode", default="global")
+    ap.add_argument("--seed", type=int, default=1234)
     args = ap.parse_args()
 
-    device = args.device or ("mps" if torch.backends.mps.is_available() else "cpu")
-    model = build(args.model).to(device).eval()
+    torch.manual_seed(args.seed)
+    np.random.seed(args.seed)
+    device = args.device or ("cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu"))
+    model = build(args.model, args).to(device).eval()
     ckpt = torch.load(args.checkpoint, map_location=device, weights_only=False)
     model.load_state_dict(ckpt.get("model", ckpt))
     data = np.fromfile(os.path.join(args.data_dir, "val.bin"), dtype=np.uint16)
 
-    buckets = [0, 128, 256, 384, args.ctx]
+    buckets = [b for b in [0, 1, 4, 16, 64, 256, 1024, 2048] if b < args.ctx] + [args.ctx]
     sums = [0.0] * (len(buckets) - 1)
     counts = [0] * (len(buckets) - 1)
     for _ in range(args.iters):
@@ -61,7 +85,12 @@ def main():
             sums[b] += loss[:, buckets[b] : buckets[b + 1]].sum().item()
             counts[b] += args.batch * (buckets[b + 1] - buckets[b])
 
+    total_n = sum(counts)
     result = {"model": args.model, "ctx": args.ctx,
+              "overall_loss": sum(sums) / total_n if total_n else None,
+              "d_model": args.d_model, "n_layers": args.n_layers,
+              "associative_mem_state": args.associative_mem_state,
+              "checkpoint": args.checkpoint,
               "buckets": [{"start": buckets[i], "end": buckets[i + 1], "loss": sums[i] / counts[i]}
                           for i in range(len(sums))]}
     json.dump(result, open(args.out, "w"), indent=2)
