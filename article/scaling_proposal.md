@@ -61,7 +61,7 @@ One command, one config, two arms (tree + transformer control):
 | `--d_model` | 512 | 768 | matched parameter counts, §7 |
 | `--n_layers` | 16 | 16 | matched parameter counts, §7 |
 | `--ctx` | 2048 | 2048 | matches the linear-in-T regime (`results/efficiency_largeT_slopes.json`) |
-| `--gate_form` | `sum_rmsnorm` | — | best gate form in `results/seed_sweep_summary.json` |
+| `--gate_form` | `sum_rmsnorm` (as run in the Dec 2026 pilot) | — | **Inherited FLM suite/smoke default — NOT selected for scaling.** The scaling decision was the `mem` arm (below), not the merge form; the merge choice at LM scale is **undecided** (`docs/1b_design.md` shortlist: convex/sum/`sum_rmsnorm`/tanh/hybrid). The small-scale seed sweep (6.7738±0.0475 vs plain sum 6.8177±0.0102, `results/seed_sweep_summary.json`) does not select a merge at scale. |
 | `--associative_mem_state` | 16 | — | same as the 4-seed suite (`results/flm_suite.json` → `run_params`) |
 | `--associative_mem_mode` | `global` | — | measured faster, mathematically equivalent (`flm_article.md` §6–§7) |
 | `--leaf_mlp_hidden`, `--gate_mlp_hidden` | 1024 (=2·d) | — | depth reinvestment: shrink the 4d readouts to 2d (`docs/1b_design.md`) |
@@ -80,9 +80,12 @@ stage 2 is the "does the probe gap persist with more data" check.
 
 Two action items before launch (both are launch-script issues, not code changes):
 
-1. `scripts/run_1b.sh:23` passes `--gate_form sum`, but the measured-best form is
-   `sum_rmsnorm` (`results/seed_sweep_summary.json`). Fix the script (or pass the
-   flag explicitly) before any large run.
+1. `scripts/run_1b.sh:23` passes `--gate_form sum`. Do **not** "fix" this to
+   `sum_rmsnorm` on the basis of the small-scale seed sweep: no merge form was
+   selected for scale (the scaling pilot inherited the suite's `sum_rmsnorm`
+   default; the decision taken was the `mem` arm). The merge form is an open
+   comparison (convex/sum/`sum_rmsnorm`/tanh/hybrid, `docs/1b_design.md`) to be
+   decided by pilot-scale ablations before any 1B run.
 2. `scripts/train_flm.sh:26` still defaults `MEM_MODE=fenwick`. The corrected mode
    story (`flm_article.md` §6–§7) says new runs should use `global`.
 

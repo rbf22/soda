@@ -1,13 +1,18 @@
 # Fenwick Language Model 1B design — training-efficient Fenwick tree + memory
 
 **Fenwick Language Model (FLM).** `sum_rmsnorm` causal Fenwick tree + `mem` `A=I`
-(`associative_mem_state`, `associative_mem_mode="fenwick"` **default**, `"global"`
-additional global model for speed; optional `mem_norm`/`mem_hybrid`/`(M,z,c)`, `mem_norm_count_unit`,
-`local64`). See `docs/fenwick_language_model.md`. **Recommended `gate_form="sum_rmsnorm"`.**
-(Original SODA `sum` config retained below; `sum_rmsnorm` = best balanced, #3.)
+(`associative_mem_state`, `associative_mem_mode="fenwick"` **shipped default**, `"global"` **mathematically equivalent + measured faster — recommended for new/larger runs**; optional `mem_norm`/`mem_hybrid`/`(M,z,c)`, `mem_norm_count_unit`,
+`local64`). See `docs/fenwick_language_model.md`. **Merge form for 1B is NOT decided.**
+`sum_rmsnorm` is the configuration the smokes/suite/pilot happened to run (best
+balanced among the small probes, #3 below) — it was inherited as the FLM default,
+not selected as the scaling/1B merge. The 1B shortlist below compares convex vs
+sum vs `sum_rmsnorm` vs tanh vs hybrid; do not lock the backbone to any one form.
 Honest status in `REPORT.md`; `mem` recall + `mem_norm` counting; `c=1` provable not
-proven. `mem mode=fenwick` default `O(log N)`; `mem mode=global` faster prefill `O(N)`.
-`mem` `‖M‖~O(N)`. No new results; config plan only; needs GPU.
+proven. Both modes decode identically (`O(log N)` stack, `O(1)` amortized append);
+prefill `mode=global O(N)` vs `mode=fenwick O(N log N)` — logged head-to-head `global`
+~1.19× faster wall at same val loss (`results/smoke_gt_assoc_*`). Staged path to 1B:
+**`article/scaling_proposal.md`** (~100–300M first step). No new results; config plan
+only; needs GPU.
 
 ---
 
@@ -39,7 +44,7 @@ So: **shrink the readout/leaf, and spend the saved budget on depth** (more tree 
 | vocab_size | 50304 | GPT-2 BPE, per spec |
 | d_model | 1024 | |
 | n_layers | **24** | depth reinvestment (vs ~15 at full width) |
-| gate_form | **"sum_rmsnorm"** | best balanced (was `sum`); counting + routing; see trade-off; **`mem`+`local64`; `mem mode=fenwick` default** |
+| gate_form | **undecided** (suite/smokes/pilot ran `"sum_rmsnorm"` by inheritance) | open comparison — see trade-off below; counting + routing; **`mem`+`local64`; `mem mode="global"` (equivalent + measured faster; `fenwick` shipped default)** |
 | leaf_mlp_hidden | **2048 (2d)** | halved from 4d |
 | gate_mlp_hidden | **2048 (2d)** | halved from 4d (the biggest lever) |
 | mlp_ratio | 4.0 | SwiGLU standard |
@@ -82,11 +87,12 @@ counting; do not lock the backbone to pure sum before this comparison.
   partitioning. MQAR 8-pair accuracy over 3 seeds is **0.898±0.095 (Fenwick)** and
   **0.937±0.089 (global)**, vs tree 0.454 / Transformer 0.434 (seed-0 controls). LM smoke
   is **6.764** for both modes vs RMSNorm-sum tree 6.792 (seed 0). This is the leading
-  capability candidate for the 1B run; Fenwick vs global remains an ablation.
+  capability candidate for the 1B run; the two modes are mathematically equivalent
+  (logged head-to-head: same val loss, `global` ~1.19× faster wall) — **use `global`
+  for the large run**; `fenwick` only as a cheap compatibility ablation.
 
 The 1B shortlist should therefore include **RMSNorm-sum**, **RMSNorm-sum + local64**,
-**RMSNorm-sum + Fenwick matrix memory**, and **RMSNorm-sum + global matrix memory** —
-not just a raw sum/convex swap.
+and **RMSNorm-sum + matrix memory (`mode="global"`)** — not just a raw sum/convex swap.
 
 ## Parameter breakdown (d=1024)
 

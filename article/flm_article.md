@@ -24,7 +24,7 @@ binary counter, at most `log N` blocks are ever alive. A small language model bu
 way is at least *not worse* than a Transformer on a toy dataset. The memory comes in
 two layouts that build the same sum: they are **mathematically equivalent**, the plain
 "global" one is **measurably faster**, and the Fenwick layout — the shipped default —
-is **theoretical and never tested head-to-head**. It is a research prototype with
+is **theoretical and never tested**. It is a research prototype with
 clearly stated limits, not a finished model.
 
 ---
@@ -284,9 +284,8 @@ what it has to store.
 The two layouts are **mathematically equivalent**: the memory state after token *t* is
 the exclusive sum of the leaves before *t*, and both layouts compute exactly that sum,
 so they agree as matrices (up to floating-point rounding — the additions happen in a
-different order). What is *not* claimed is a test: **no head-to-head test compares the
-Fenwick forward path against the global one.** The Fenwick forward is therefore
-**theoretical** — sound on paper, never tested directly.
+different order). The Fenwick forward is therefore **theoretical** — sound on paper,
+**never tested**.
 
 Measured, the choice is one-sided. In a logged head-to-head run — same data, same seed,
 same 600 steps, same architecture, only `associative_mem_mode` differing — the two
@@ -342,6 +341,14 @@ Both layouts compute the same sum (§7), so the difference between them is layou
 rather than a different capability — and if anything the global layout edges ahead,
 which is the same direction as the speed result in §7.
 
+A larger benchmark points the same way: a 4-seed suite on two NVIDIA T4 GPUs (5000
+steps, context 1024, width 128, four layers, global layout), logged in
+[`../results/flm_suite.json`](../results/flm_suite.json), gives MQAR-8 recall of
+**0.976** for the memory model (**0.996** with local attention attached) against
+**0.566** for the tree alone and **0.271** for the Transformer — with counting at
+1.00 / 1.00 / 0.99 for the memory model. Still a small model, but four seeds and 5000
+steps rather than one seed and a few hundred.
+
 This is the strongest single result in the repository. Its limits are stated plainly:
 the controls are single-seed, one related selection probe stayed inconclusive because
 the Transformer failed its own sanity ceiling, and a separate reduced multi-seed
@@ -369,7 +376,7 @@ Two things to be careful about when reading that figure:
 - The gap (0.044) is **smaller than the tree model's own standard deviation (0.048)**.
   Calling this "better than a Transformer" would be reading noise as signal.
 
-Separately, single-seed runs of the recommended configuration (additive `sum_rmsnorm`
+Separately, single-seed runs of the configuration used in that head-to-head (additive `sum_rmsnorm`
 merge + the Fenwick memory) scored **6.764** (the `fenwick` arm of the head-to-head in
 §7) versus **6.792** for the same tree
 without memory — a small improvement in the right direction, but one seed, so not a
@@ -412,7 +419,7 @@ other things:
 
 ![Architecture](figures/fig11-architecture.svg)
 
-*Figure 11. The recommended configuration from [`../docs/fenwick_language_model.md`](../docs/fenwick_language_model.md).*
+*Figure 11. The configuration run in the smokes/suite, from [`../docs/fenwick_language_model.md`](../docs/fenwick_language_model.md). Note: the merge form was not selected for scale-up — it is the inherited run default; the scaling decision taken was the `mem` arm, and the merge choice for the 1B design remains an open comparison (see [`../docs/1b_design.md`](../docs/1b_design.md)).*
 
 Assembled, the **Fenwick Language Model (FLM)** is:
 
@@ -425,8 +432,10 @@ with defaults `gate_form="sum_rmsnorm"`, `associative_mem_mode="fenwick"` (the s
 default — though §7 shows `global` computes the same sums faster), memory
 state width 16, memory normalisation and count register **off**, and a proposed
 billion-parameter scale-up (`d = 1024`, 24 layers, ~983M parameters) described in
-[`../docs/1b_design.md`](../docs/1b_design.md) that has **not been run**, because the
-machine available is a laptop.
+[`../docs/1b_design.md`](../docs/1b_design.md) that has **not been run** — the laptop
+cannot do it, and the logged GPU runs so far are small (the 4-seed suite in §7). A
+staged first step, a ~150–200M model that fits the available GPUs, is proposed in
+[**`scaling_proposal.md`**](scaling_proposal.md).
 
 ---
 
@@ -447,7 +456,7 @@ machine available is a laptop.
 
 - The Fenwick **forward** path — the layout used by the training-time pass — is
   **theoretical**: its equivalence to the `global` layout is a mathematical argument
-  (§7), and no head-to-head test compares the two. The one logged comparison has
+  (§7), and it has **never been tested**. The one logged comparison has
   `global` faster at the same validation loss (§7). What *is* tested and O(log N) is
   the decode stack, which both modes share.
 
@@ -455,7 +464,8 @@ machine available is a laptop.
 
 - Convex cannot count beyond a fixed length; additive can, at equal cost.
 - Additive loses long-range selection; convex keeps it; tanh is between them.
-- MQAR recall improves substantially with the memory attached.
+- MQAR recall improves substantially with the memory attached (4-seed T4 suite: 0.976
+  versus 0.566 for the tree at 8 pairs — `results/flm_suite.json`).
 - Scaling slope near-linear versus near-quadratic, on an Apple M2.
 - A tiny language model ties its baselines.
 
@@ -523,4 +533,4 @@ from it is treated as a claim to verify.
 ---
 
 *Figures: [`figures/`](figures/) — SVG, hand-drawn, no chart library required.
-Article written 2026-12-01; the code was not modified.*
+Article written 2026-12-01, revised 2026-12-02; the code was not modified.*
