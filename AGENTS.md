@@ -21,7 +21,7 @@ SODA/FLM experiments: causal Fenwick-tree / associative-memory language model co
 
 - **Kernel:** `rfenwick/sodacan` — https://www.kaggle.com/code/rfenwick/sodacan
 - **Notebook behavior:** clones/pulls `https://github.com/rbf22/soda.git` into `/kaggle/working/soda`, then runs `python3 /kaggle/working/soda/scripts/kaggle_job.py`.
-- **Attached dataset:** `rfenwick/soda-1b-finewebedu` (mounted under `/kaggle/input/soda-1b-finewebedu`)
+- **Attached dataset:** `rfenwick/soda-1b-finewebedu` (mounted under `/kaggle/input/datasets/rfenwick/soda-1b-finewebedu`; `kaggle_job.py` auto-resolves the mount path — do not hardcode)
 - **Settings:** GPU T4 x2, Internet On, private
 
 ### Run a job (normal workflow)
@@ -63,6 +63,25 @@ Supported jobs:
 - `smoke` — verifies dataset presence, torch/cuda, runs tiny 2-GPU mem+transformer sanity via `scripts/run_scaling_kaggle.py`.
 - `scaling_pilot` — runs `scripts/run_scaling_kaggle.py` with env vars from config (mem on GPU0, transformer on GPU1).
 - `command` — runs an arbitrary shell command (escape hatch).
+
+### Kaggle operational pitfalls (learned the hard way, Dec 2026 — read before pushing)
+- **Machine shapes:** Kaggle's GPU option here is the **paired T4×2 only**. There is no single-T4 shape — do **not** set `machine_shape: NvidiaTeslaT4` (unsupported; the session may never schedule). A TPU v5e-8 option exists but `train.py`/evals are CUDA/MPS/CPU-only — don't use TPU without porting the code. Default (no `machine_shape`) = paired T4×2 and is what sodacan uses.
+- **Max 2 batch GPU sessions** queued/running at once (`Maximum batch GPU session count of 2 reached`). **Check `kaggle kernels status` before every push.** Pushing a new version supersedes a queued previous one; there is no CLI cancel for a queued version — cancel via the Kaggle web UI. Don't spam re-pushes to "unstick" a queue; each one wastes a session slot.
+- **QUEUED for hours is normal** for T4×2 (weekends especially) and does not mean the job is broken. Check quota separately (`KaggleApi().quota_view()` — reported 6h/window, 0 used, refreshed 2026-12-12; verify, it may differ from older 30h notes). **CPU kernels start almost immediately**: sibling kernel `rfenwick/sodacan-cpu-eval` (same notebook, `enable_gpu: false`) runs evals/diagnostics without the GPU queue. Use it for loss-by-position evals and mount/layout probes.
+- **Mount layouts differ by attachment type — never hardcode `/kaggle/input/...` paths in scripts:**
+  - Dataset: `/kaggle/input/datasets/<owner>/<slug>/...`
+  - Self kernel-source (sodacan ← sodacan): `/kaggle/input/sodacan/...`
+  - Cross-kernel source (other kernel ← sodacan): `/kaggle/input/notebooks/<owner>/<slug>/...`
+  Auto-resolve by walking `/kaggle/input` and matching a path suffix (see `resolve_data_dir` in `scripts/kaggle_job.py`, checkpoint resolution in `scripts/eval_loss_by_position.py`, `RESUME_FROM` detection in `scripts/run_scaling_kaggle.py`).
+- **Cross-session resume:** `/kaggle/working` is ephemeral — a new kernel version does **not** see the previous version's checkpoints unless attached via `kernel_sources: ["rfenwick/sodacan"]` in `kernel-metadata.json` plus `RESUME_FROM` in the job config (`run_scaling_kaggle.py` copies `ckpt.pt`/`best.pt`/`train_log.jsonl`/`summary.json`). Caveat: `train.py`'s cosine LR schedule is relative to `--max_steps`, so resuming with a larger `MAX_STEPS` jumps the LR back up mid-cosine (observed at step 1000→1100).
+- **Recreating `/tmp/sodacan`:** `/tmp` gets cleaned. Recreate `sodacan.ipynb` + `kernel-metadata.json` (metadata must keep `dataset_sources` and `kernel_sources: ["rfenwick/sodacan"]`). Notebook cells need an `id` field each (nbformat minor ≥5 validation) — copy a valid structure from repo notebook `notebooke10dc3828d.ipynb` and validate with `nbformat.validate` before pushing; an invalid notebook fails in seconds with a cryptic `ValidationError`.
+- **Output downloads are huge** (~2–3 GB checkpoints/arm plus the cloned repo under `/kaggle/working/soda`): `kernels output` can take many minutes and times out into the background. For progress, prefer `kaggle kernels logs rfenwick/sodacan` (fast, streaming JSONL).
+
+## Scaling pilot status (Dec 2026)
+- **Config that fits T4×2 (14.6 GB/GPU):** `BATCH_SIZE=2`, `GRAD_ACCUM=8` (`train.py --grad_accum`, added Dec 2026), `CTX=2048`, fp32. BS16 and BS4 OOM — BS4 dies allocating the `B·T·V` logits in `F.cross_entropy`.
+- **Results @2000 steps (~65M tok/arm, bs2×ga8):** mem (`gt` d512 n16, assoc state 16 global, `sum_rmsnorm`, leaf/gate hidden 1024) best val **6.63**; transformer (`b1` d768 n16 h12) best val **4.66**. Mem grad norms are volatile (0.3–143, clipped at 1.0 in 13/20 evals) vs transformer steady 0.35–0.66.
+- **Working diagnosis (unconfirmed):** mem's context pathway is the bottleneck (state=16 carried unchanged from the d128 suite → rank-16 readout at d512; whole prefix compressed to one vector/layer; no exact local attention), compounded by unnormalized prefix-sum readout instability. Suite counting lesson: `mem_norm` (0.69) and `mem_hybrid` (0.39) counting@N256 vs `mem_count_unit` (1.00) — **do not normalize away the raw sum readout**; proposed mem-v2 = state 64 + unit count register + readout √ds scaling/small-init `o_proj` + prefix attention, validated against counting probes before long runs.
+- **Loss-by-position eval:** `scripts/eval_loss_by_position.py` (generalized to scaling configs; auto-resolves checkpoints). Run it via the CPU sibling kernel to avoid the GPU queue.
 
 ## Training/logging conventions
 - `scripts/train.py` saves **overwriting `ckpt.pt` every eval interval** (crash recovery) and `best.pt` on val-loss improvement; writes `train_log.jsonl`.
