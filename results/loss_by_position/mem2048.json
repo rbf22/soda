@@ -1,0 +1,46 @@
+{
+  "model": "gt",
+  "ctx": 2048,
+  "overall_loss": 6.628815477166791,
+  "d_model": 512,
+  "n_layers": 16,
+  "associative_mem_state": 16,
+  "checkpoint": "/kaggle/input/notebooks/rfenwick/sodacan/results/scaling_pilot_bs2_ga8/mem/best.pt",
+  "buckets": [
+    {
+      "start": 0,
+      "end": 1,
+      "loss": 7.6505122423172
+    },
+    {
+      "start": 1,
+      "end": 4,
+      "loss": 7.052837530771892
+    },
+    {
+      "start": 4,
+      "end": 16,
+      "loss": 6.773880418141683
+    },
+    {
+      "start": 16,
+      "end": 64,
+      "loss": 6.669569555918375
+    },
+    {
+      "start": 64,
+      "end": 256,
+      "loss": 6.68210293451945
+    },
+    {
+      "start": 256,
+      "end": 1024,
+      "loss": 6.645217164357503
+    },
+    {
+      "start": 1024,
+      "end": 2048,
+      "loss": 6.600672483444214
+    }
+  ]
+}

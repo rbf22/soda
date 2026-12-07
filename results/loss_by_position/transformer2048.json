@@ -1,0 +1,46 @@
+{
+  "model": "b1",
+  "ctx": 2048,
+  "overall_loss": 4.688082899124129,
+  "d_model": 768,
+  "n_layers": 16,
+  "associative_mem_state": 0,
+  "checkpoint": "/kaggle/input/notebooks/rfenwick/sodacan/results/scaling_pilot_bs2_ga8/transformer/best.pt",
+  "buckets": [
+    {
+      "start": 0,
+      "end": 1,
+      "loss": 7.613904130458832
+    },
+    {
+      "start": 1,
+      "end": 4,
+      "loss": 5.9198053995768225
+    },
+    {
+      "start": 4,
+      "end": 16,
+      "loss": 5.510769685109456
+    },
+    {
+      "start": 16,
+      "end": 64,
+      "loss": 4.740833298365275
+    },
+    {
+      "start": 64,
+      "end": 256,
+      "loss": 4.770654980341593
+    },
+    {
+      "start": 256,
+      "end": 1024,
+      "loss": 4.68107860883077
+    },
+    {
+      "start": 1024,
+      "end": 2048,
+      "loss": 4.6592745065689085
+    }
+  ]
+}

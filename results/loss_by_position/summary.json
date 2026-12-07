@@ -1,0 +1,68 @@
+{
+  "source": "v8 scaling_pilot_bs2_ga8 best.pt @2000 steps, ctx2048, bs2x20 seed1234 (CPU=GPU identical)",
+  "overall": {
+    "mem": 6.628815477166791,
+    "transformer": 4.688082899124129,
+    "gap": 1.9407325780426623
+  },
+  "context_gain_pos0_to_16_64": {
+    "mem": 0.9809426863988246,
+    "transformer": 2.873070832093557
+  },
+  "improvement_pos4_16_to_long": {
+    "mem": 0.1732079346974693,
+    "transformer": 0.8514951785405476
+  },
+  "buckets": [
+    {
+      "start": 0,
+      "end": 1,
+      "mem_loss": 7.6505,
+      "transformer_loss": 7.6139,
+      "gap": 0.0366
+    },
+    {
+      "start": 1,
+      "end": 4,
+      "mem_loss": 7.0528,
+      "transformer_loss": 5.9198,
+      "gap": 1.133
+    },
+    {
+      "start": 4,
+      "end": 16,
+      "mem_loss": 6.7739,
+      "transformer_loss": 5.5108,
+      "gap": 1.2631
+    },
+    {
+      "start": 16,
+      "end": 64,
+      "mem_loss": 6.6696,
+      "transformer_loss": 4.7408,
+      "gap": 1.9287
+    },
+    {
+      "start": 64,
+      "end": 256,
+      "mem_loss": 6.6821,
+      "transformer_loss": 4.7707,
+      "gap": 1.9114
+    },
+    {
+      "start": 256,
+      "end": 1024,
+      "mem_loss": 6.6452,
+      "transformer_loss": 4.6811,
+      "gap": 1.9641
+    },
+    {
+      "start": 1024,
+      "end": 2048,
+      "mem_loss": 6.6007,
+      "transformer_loss": 4.6593,
+      "gap": 1.9414
+    }
+  ],
+  "verdict": "Mem plateaus after ~16 tokens of context; transformer keeps improving to ~64. Gap opens by pos 4-16 (1.26) and saturates ~1.94. Failure is short/medium-context utilization (prefix/tree pathway + no exact local attention), not specifically long-context scaling. Overall losses match reported vals (6.629/4.688 vs 6.6285/4.6614)."
+}
