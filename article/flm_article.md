@@ -99,7 +99,7 @@ so does the root, no matter how many levels you stack. Numbers cannot explode up
 tree. Stability for free.
 
 Here is the other side of that guarantee, which is this project's central finding
-([`../docs/finding.md`](../docs/finding.md)).
+([`../docs/fenwick_language_model.md`](../docs/fenwick_language_model.md)).
 
 ![Why a convex merge cannot count](figures/fig03-convex-no-count.svg)
 
@@ -194,7 +194,7 @@ in the middle.** A three-seed repeat of just the sum row (in
 [`../results/normalized_sum_selection.json`](../results/normalized_sum_selection.json))
 gave 0.85 → 0.26 (seed 0), 0.49 → 0.38 (seed 1) and 0.68 → 0.47 (seed 2): same
 direction, noticeably noisier. This is why the recommended 1-billion-parameter design
-in [`../docs/1b_design.md`](../docs/1b_design.md) says **compare convex, sum, tanh and a
+in [`../docs/fenwick_language_model.md`](../docs/fenwick_language_model.md) says **compare convex, sum, tanh and a
 hybrid**, rather than locking in one rule.
 
 The proposed next step is a **hybrid**: keep a convex channel for routing and add an
@@ -394,7 +394,7 @@ merely doubles it. The tree model measures **1.02 ± 0.04**, essentially linear;
 full attention measures **1.73 ± 0.35**, heading toward quadratic. An earlier,
 all-range version of this measurement gave 0.93 versus 1.62 and was explicitly
 superseded because fixed overhead distorted it — the correction is recorded in
-[`../docs/review_followup.md`](../docs/review_followup.md).
+[`../docs/fenwick_language_model.md`](../docs/fenwick_language_model.md).
 
 ### Correctness
 
@@ -419,7 +419,7 @@ other things:
 
 ![Architecture](figures/fig11-architecture.svg)
 
-*Figure 11. The configuration run in the smokes/suite, from [`../docs/fenwick_language_model.md`](../docs/fenwick_language_model.md). Note: the merge form was not selected for scale-up — it is the inherited run default; the scaling decision taken was the `mem` arm, and the merge choice for the 1B design remains an open comparison (see [`../docs/1b_design.md`](../docs/1b_design.md)).*
+*Figure 11. The configuration run in the smokes/suite, from [`../docs/fenwick_language_model.md`](../docs/fenwick_language_model.md). Note: the merge form was not selected for scale-up — it is the inherited run default; the scaling decision taken was the `mem` arm, and the merge choice for the 1B design remains an open comparison (see [`../docs/fenwick_language_model.md`](../docs/fenwick_language_model.md)).*
 
 Assembled, the **Fenwick Language Model (FLM)** is:
 
@@ -432,7 +432,7 @@ with defaults `gate_form="sum_rmsnorm"`, `associative_mem_mode="fenwick"` (the s
 default — though §7 shows `global` computes the same sums faster), memory
 state width 16, memory normalisation and count register **off**, and a proposed
 billion-parameter scale-up (`d = 1024`, 24 layers, ~983M parameters) described in
-[`../docs/1b_design.md`](../docs/1b_design.md) that has **not been run** — the laptop
+[`../docs/fenwick_language_model.md`](../docs/fenwick_language_model.md) that has **not been run** — the laptop
 cannot do it, and the logged GPU runs so far are small (the 4-seed suite in §7). A
 staged first step, a ~150–200M model that fits the available GPUs, is proposed in
 [**`scaling_proposal.md`**](scaling_proposal.md).
@@ -499,7 +499,7 @@ Useful entry points:
 | see all the settings | `src/gtcausal/config.py` |
 | rerun a probe | `scripts/probe_*.py`, `scripts/bench_efficiency.py` |
 | find a raw number | `results/*.json` (every figure here points at one) |
-| read the project's own summary | `REPORT.md`, `docs/finding.md` |
+| read the project's own summary | `REPORT.md`, `docs/fenwick_language_model.md` |
 
 Provenance worth knowing: this is a **clean-room** implementation. The upstream
 GTFormer code is AGPL-3.0 with a separate commercial licence and was deliberately not

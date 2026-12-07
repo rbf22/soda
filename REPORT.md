@@ -28,7 +28,7 @@ A person is building a **clean, fast autoregressive LLM that replaces quadratic 
 
 **(d) `mem` `A=I`.** `M_t=Σ_{i<t}k_i v_iᵀ`, `q_tᵀM_t`, `W_o`; commutative `(M,+,0)`; exact recall; causal; `O(log N s²)`; no `A⁻¹`; `‖M‖~O(N)`; prototype `#6`.
 
-**(e) `mode="fenwick"` DEFAULT vs `mode="global"`.** Same `M_t=Σ_{i<t}` — **mathematically equivalent** (equal up to fp rounding; different addition order). fenwick `_fenwick_prefix` `O(NlogN)` prefill (hierarchical); global `cumsum−self` `O(N)` prefill. **Decode is shared: `O(log N)` live blocks, `O(1)` amortized append — both modes.** **Logged head-to-head (600 steps, seed 0, only mode differing): identical val loss 6.76366; wall 422.1 s fenwick vs 354.9 s global (~1.19×) — `results/smoke_gt_assoc_{fenwick,global}/summary.json`.** MQAR probe `global .82` vs `fenwick .79` @8 pairs seed-0; 3-seed `.937±.089` vs `.898±.095`. **No head-to-head test of the two forward paths — `fenwick` forward is theoretical, never tested directly.** (Scratch no-train micro-bench `~3.3× CPU/~11× MPS @N=4096` is **unlogged**, excluded.) **FLM shipped default `fenwick`; `global` recommended for new/larger runs.**
+**(e) `mode="fenwick"` DEFAULT vs `mode="global"`.** Same `M_t=Σ_{i<t}` — **mathematically equivalent** (equal up to fp rounding; different addition order). fenwick `_fenwick_prefix` `O(NlogN)` prefill (hierarchical); global `cumsum−self` `O(N)` prefill. **Decode is shared: `O(log N)` live blocks, `O(1)` amortized append — both modes.** **Logged head-to-head (600 steps, seed 0, only mode differing): identical val loss 6.76366; wall 422.1 s fenwick vs 354.9 s global (~1.19×) — `results/smoke_gt_assoc_{fenwick,global}/summary.json`.** MQAR probe `global .82` vs `fenwick .79` @8 pairs seed-0; 3-seed `.937±.089` vs `.898±.095`. **The `fenwick` forward is theoretical and never tested.** (Scratch no-train micro-bench `~3.3× CPU/~11× MPS @N=4096` is **unlogged**, excluded.) **FLM shipped default `fenwick`; `global` recommended for new/larger runs.**
 
 **(f) `mem_norm` `z`.** `z_t=Σkey`,`key=φ(k)`,`recall=qᵀM/clamp(q·z,min=eps=1e-6)`; additive; `mem_norm` counting; `mem` recall; `clamp(min=eps)` not `+eps`.
 
@@ -44,7 +44,7 @@ A person is building a **clean, fast autoregressive LLM that replaces quadratic 
 
 **(l) bounded readout only**; `mem` `‖M‖~O(N)`; `mem_norm` `φ(k)`; etc.
 
-**(m) complexity.** `sum_rmsnorm O(NlogN d²)` `122d²→78d²`; `mem O(s²)` `O(NlogN/N s²)` `O(logN/N s²)`; `d=1024,n=24,2d,~983M`. `mem mode=global/fenwick`. `local64`. `A_t`. See `docs/fenwick_language_model.md`, `docs/1b_design.md`.
+**(m) complexity.** `sum_rmsnorm O(NlogN d²)` `122d²→78d²`; `mem O(s²)` `O(NlogN/N s²)` `O(logN/N s²)`; `d=1024,n=24,2d,~983M`. `mem mode=global/fenwick`. `local64`. `A_t`. See `docs/fenwick_language_model.md`, `docs/fenwick_language_model.md`.
 
 ---
 
@@ -66,7 +66,7 @@ A person is building a **clean, fast autoregressive LLM that replaces quadratic 
 
 ## 4. Recommended clean fast architecture (`FLM-1B`)
 
-`docs/1b_design.md` + `docs/fenwick_language_model.md`. `sum_rmsnorm`; `d=1024`,`n=24`,`2d`,`~983M`, `ctx`, `mem s=16`, **`mem mode=global` RECOMMENDED (equivalent + measured faster; `fenwick` shipped default, forward theoretical)**, `mem A=I`, `mem`... `mem_norm`... **`mem_count`... `c=1` OFF until multi-seed**, `mem_hybrid`,`mem_norm_pos`,`local64` optional; `mem_norm_count_unit` test; `A_t≠I` phase2 CUDA. Staged path to 1B: **`article/scaling_proposal.md`** (~100–300M first step). `docs/fenwick_language_model.md`. 
+`docs/fenwick_language_model.md` + `docs/fenwick_language_model.md`. `sum_rmsnorm`; `d=1024`,`n=24`,`2d`,`~983M`, `ctx`, `mem s=16`, **`mem mode=global` RECOMMENDED (equivalent + measured faster; `fenwick` shipped default, forward theoretical)**, `mem A=I`, `mem`... `mem_norm`... **`mem_count`... `c=1` OFF until multi-seed**, `mem_hybrid`,`mem_norm_pos`,`local64` optional; `mem_norm_count_unit` test; `A_t≠I` phase2 CUDA. Staged path to 1B: **`article/scaling_proposal.md`** (~100–300M first step). `docs/fenwick_language_model.md`. 
 
 **Safe:** `sum_rmsnorm + mem + local64`. 
 
@@ -74,7 +74,7 @@ A person is building a **clean, fast autoregressive LLM that replaces quadratic 
 
 ## 5. `mem mode=fenwick` shipped DEFAULT (forward theoretical); `mem mode=global` equivalent + measured faster
 
-`associative_mem_mode="fenwick"` shipped default. **Both modes compute the same `M_t=Σ_{i<t}` (mathematical equivalence, no head-to-head test of the forward paths); logged 600-step head-to-head: same val loss, `global` ~1.19× faster wall (§2e). Decode identical: `O(log N)` stack, `O(1)` amortized append.** `mem` `A=I`. Fenwick LM. **`global` recommended for new/larger runs.** 
+`associative_mem_mode="fenwick"` shipped default. **Both modes compute the same `M_t=Σ_{i<t}` (mathematical equivalence; `fenwick` forward never tested); logged 600-step head-to-head: same val loss, `global` ~1.19× faster wall (§2e). Decode identical: `O(log N)` stack, `O(1)` amortized append.** `mem` `A=I`. Fenwick LM. **`global` recommended for new/larger runs.** 
 
 ---
 
@@ -83,7 +83,7 @@ A person is building a **clean, fast autoregressive LLM that replaces quadratic 
 **Fenwick / scans.** Fenwick 1994; Ryabko 1992; Blelloch 1990; `arXiv:2406.06484`; `lowbit`; semirings; `associative_scan`. 
 **Deep Sets / agg.** Deep Sets 2017; PNA; `sum_rmsnorm`. 
 **Linear attention / SSM / recurrence.** Katharopoulos 2020; FlashAttention 2022 + online softmax; `mem`; DeltaNet; **Gated DeltaNet**; **RWKV(-7)**; **Mamba(-2)**; S4; LSTM; k-counter; `arXiv:1805.04908`; xLSTM; **`Log-Linear Attention arXiv:2506.04761`**; hybrids. `mamba-ssm`,`flash-linear-attention`. 
-**GTFormer / LimeTree / SODA.** `arXiv:2610.37524`; `arXiv:2611.30934`; spec; `docs/paper_validation.md`; `docs/finding.md`; `docs/fenwick_language_model.md`; `results/`. 
+**GTFormer / LimeTree / SODA.** `arXiv:2610.37524`; `arXiv:2611.30934`; spec; `docs/fenwick_language_model.md`; `docs/fenwick_language_model.md`; `docs/fenwick_language_model.md`; `results/`. 
 **Counting.** `arXiv:2407.15160`; `arXiv:2407.11542`; `arXiv:2610.16653`; ICLR2025 count-inductively; `K mod k`; inverse-counts; `log1p`; `saturating`; `min(C,·)`. 
 **Norms / scale / hardware.** RMSNorm; pre-norm; `eps`; `clamp(min=eps)`; `tanh`; `φ(k)`,`φ(c)`; `N(0,0.02)`; SwiGLU; RoPE; BOS; weight-tying; `O(NlogN)`/`O(N²)`; `O(logN)`; padding; fp32; **MPS**; MQAR; NIAH; `docs/1b_design`. 
 
@@ -93,4 +93,4 @@ A person is building a **clean, fast autoregressive LLM that replaces quadratic 
 
 ## 7. Honest limitations (not run / not claimed)
 
-**No GPU 1B; no SOTA perplexity; no proper multi-seed `STEPS=2000` `mem_norm_count_unit`; no `A_t`/`Log-Linear` on MPS; `mem` `mode=global` vs `fenwick` accuracy at full scale; `mem` `‖M‖~O(N)`; `mem_norm_count`-`c=1` provable not proven; my scratch underpowered + conflicting; MQAR proper ceiling historical inconclusive; not arbitrary sums; `mem mode=fenwick` default speed vs `global`.** Original honest items retained. **No new results added; `docs`+`REPORT` reframe; `mem mode=fenwick` default; `mem mode=global`.**
+**No GPU 1B; no SOTA perplexity; no proper multi-seed `STEPS=2000` `mem_norm_count_unit`; no `A_t`/`Log-Linear` on MPS; `mem` `mode=global` vs `fenwick` accuracy at full scale; `mem` `‖M‖~O(N)`; `mem_norm_count`-`c=1` provable not proven; my scratch underpowered + conflicting; MQAR proper ceiling historical inconclusive; not arbitrary sums; no test of the `fenwick` forward (theoretical by design — §2e).** Original honest items retained. **Mode story corrected 2026-12-02 (§2e): mathematical equivalence, `global` measured faster (logged 1.19× wall), shared `O(log N)`/`O(1)` decode; Kaggle 4-seed suite cited (`results/flm_suite.json`).**

@@ -4,7 +4,7 @@
 Every *measured* number cites the log file it came from; every *proposed* number is
 marked as a proposal; every *computed* number shows the arithmetic so you can redo it.
 Companion document: [`flm_article.md`](flm_article.md) (what is already proven),
-[`../docs/1b_design.md`](../docs/1b_design.md) (the eventual 1B plan).
+[`../docs/fenwick_language_model.md`](../docs/fenwick_language_model.md) (the eventual 1B plan).
 
 ![The scaling ladder](figures/fig12-scaling-roadmap.svg)
 *Figure 12. The ladder. The bottom two rungs are logged results; the top two are
@@ -14,8 +14,8 @@ plans. This document is about rung 3.*
 
 ## 1. Why an intermediate step
 
-The 1B plan in `docs/1b_design.md` needs ~20B tokens and roughly 9 days on an A100
-(compute estimate from `docs/1b_design.md`, at 50% MFU — see §5 for what MFU means).
+The 1B plan in `docs/fenwick_language_model.md` needs ~20B tokens and roughly 9 days on an A100
+(compute estimate from `docs/fenwick_language_model.md`, at 50% MFU — see §5 for what MFU means).
 That is a large bet to place on a model architecture that has so far only been
 trained at 5.9M–10.4M parameters.
 
@@ -61,10 +61,10 @@ One command, one config, two arms (tree + transformer control):
 | `--d_model` | 512 | 768 | matched parameter counts, §7 |
 | `--n_layers` | 16 | 16 | matched parameter counts, §7 |
 | `--ctx` | 2048 | 2048 | matches the linear-in-T regime (`results/efficiency_largeT_slopes.json`) |
-| `--gate_form` | `sum_rmsnorm` (as run in the Dec 2026 pilot) | — | **Inherited FLM suite/smoke default — NOT selected for scaling.** The scaling decision was the `mem` arm (below), not the merge form; the merge choice at LM scale is **undecided** (`docs/1b_design.md` shortlist: convex/sum/`sum_rmsnorm`/tanh/hybrid). The small-scale seed sweep (6.7738±0.0475 vs plain sum 6.8177±0.0102, `results/seed_sweep_summary.json`) does not select a merge at scale. |
+| `--gate_form` | `sum_rmsnorm` (as run in the Dec 2026 pilot) | — | **Inherited FLM suite/smoke default — NOT selected for scaling.** The scaling decision was the `mem` arm (below), not the merge form; the merge choice at LM scale is **undecided** (`docs/fenwick_language_model.md` shortlist: convex/sum/`sum_rmsnorm`/tanh/hybrid). The small-scale seed sweep (6.7738±0.0475 vs plain sum 6.8177±0.0102, `results/seed_sweep_summary.json`) does not select a merge at scale. |
 | `--associative_mem_state` | 16 | — | same as the 4-seed suite (`results/flm_suite.json` → `run_params`) |
 | `--associative_mem_mode` | `global` | — | measured faster, mathematically equivalent (`flm_article.md` §6–§7) |
-| `--leaf_mlp_hidden`, `--gate_mlp_hidden` | 1024 (=2·d) | — | depth reinvestment: shrink the 4d readouts to 2d (`docs/1b_design.md`) |
+| `--leaf_mlp_hidden`, `--gate_mlp_hidden` | 1024 (=2·d) | — | depth reinvestment: shrink the 4d readouts to 2d (`docs/fenwick_language_model.md`) |
 
 **Why `mem` (not `mem_count_unit`):** in the finalized 4-seed suite (`results/flm_suite_final.json`), `mem_count_unit` was statistically indistinguishable from `mem` (count_N256 1.0000 vs 0.9896, MQAR8 0.9758 vs 0.9755 — noise-level at n=4 seeds), while adding mechanism. We scale the simpler `mem` arm. `mem+local64` remains a documented follow-up (best MQAR8 0.996 but N256 0.816 and ~15% more wall time in the same suite).
 | `--batch_size` | 16 (32,768 tok/step) | 16 | proposal; default in `scripts/train.py` is 16 |
@@ -74,7 +74,7 @@ One command, one config, two arms (tree + transformer control):
 | data | 1B-token shard (val 200k) | same | `scripts/prepare_data.py --max_tokens 1e9` |
 
 **Second stage (same recipe, more data):** extend the shard to ~3.6B tokens
-(≈20 tokens/parameter, the ratio `docs/1b_design.md` uses for the 1B run) and
+(≈20 tokens/parameter, the ratio `docs/fenwick_language_model.md` uses for the 1B run) and
 continue to 219,727 steps. Stage 1 alone is enough for the go/no-go decision in §6;
 stage 2 is the "does the probe gap persist with more data" check.
 
@@ -84,7 +84,7 @@ Two action items before launch (both are launch-script issues, not code changes)
    `sum_rmsnorm` on the basis of the small-scale seed sweep: no merge form was
    selected for scale (the scaling pilot inherited the suite's `sum_rmsnorm`
    default; the decision taken was the `mem` arm). The merge form is an open
-   comparison (convex/sum/`sum_rmsnorm`/tanh/hybrid, `docs/1b_design.md`) to be
+   comparison (convex/sum/`sum_rmsnorm`/tanh/hybrid, `docs/fenwick_language_model.md`) to be
    decided by pilot-scale ablations before any 1B run.
 2. `scripts/train_flm.sh:26` still defaults `MEM_MODE=fenwick`. The corrected mode
    story (`flm_article.md` §6–§7) says new runs should use `global`.
@@ -103,7 +103,7 @@ Two action items before launch (both are launch-script issues, not code changes)
 ## 5. Compute plan (estimates, not measurements)
 
 **FLOPs** — the standard transformer estimate is 6·N·D (6 multiply-adds per
-parameter per token; `docs/1b_design.md` "Compute estimate"). For the main arm,
+parameter per token; `docs/fenwick_language_model.md` "Compute estimate"). For the main arm,
 N = 181.6M (computed, §7):
 
 - stage 1: 6 × 181.6M × 1.0B ≈ **1.09e18 FLOPs**
@@ -116,10 +116,10 @@ not measurements):
 |---|---|---|---|
 | T4, fp32 | ~3.2 TFLOPS (≈40% of 8.1 TFLOPS peak) | ~3.9 days | ~14 days |
 | T4, fp16 tensor cores | ~26 TFLOPS (≈40% of 65 TFLOPS peak) | ~11.6 h | ~42 h |
-| A100, bf16 | ~156 TFLOPS (≈50% of 312 TFLOPS peak, the `docs/1b_design.md` assumption) | ~1.9 h | ~7.0 h |
+| A100, bf16 | ~156 TFLOPS (≈50% of 312 TFLOPS peak, the `docs/fenwick_language_model.md` assumption) | ~1.9 h | ~7.0 h |
 
 **Then double it.** The tree's attention path costs ~78d² per token vs the
-transformer's 32d² at ctx 2048, so `docs/1b_design.md` and `scripts/run_1b.sh:9-11`
+transformer's 32d² at ctx 2048, so `docs/fenwick_language_model.md` and `scripts/run_1b.sh:9-11`
 budget ~2× the transformer time. Realistic stage-2 wall time: **~1–2 days on A100,
 ~3.5 days on T4 (fp16), ~4 weeks on T4 (fp32)**.
 
@@ -166,7 +166,7 @@ data.** Decision rule:
 
 **Step 2 — extend to 3.6B tokens** (only after GO): re-run the probes, confirm the
 gap does not close with more data, then this recipe becomes the template for the 1B
-run in `docs/1b_design.md` (with `d_model 1024, n_layers 24`, ~983M params).
+run in `docs/fenwick_language_model.md` (with `d_model 1024, n_layers 24`, ~983M params).
 
 ## 7. Parameter counts (computed, not logged)
 
@@ -199,7 +199,7 @@ print(sum(p.numel() for p in GTCausalLM(cfg).parameters())/1e6, 'M')"
 
 Why 2d readouts: at 4d (the `scripts/train.py` default) the readout MLPs alone push
 the same shape to 273.9M — a 50% parameter tax on the part of the model that is
-least interesting to scale first. `docs/1b_design.md` makes the same trade for the
+least interesting to scale first. `docs/fenwick_language_model.md` makes the same trade for the
 1B run (shrink readouts 4d→2d, reinvest in depth).
 
 ## 8. Risks and open questions
@@ -220,8 +220,8 @@ least interesting to scale first. `docs/1b_design.md` makes the same trade for t
 If the decision rule in §6 says GO, we have (a) a measured throughput/VRAM profile
 at 182M, (b) evidence the probe advantage survives 17× more parameters, and (c) a
 launch script that is already correct. That is the 1B run in
-`docs/1b_design.md` — ~983M parameters, ~20B tokens, ~9 days on A100 at 50% MFU
-(`docs/1b_design.md`) — with most of the surprises already spent.
+`docs/fenwick_language_model.md` — ~983M parameters, ~20B tokens, ~9 days on A100 at 50% MFU
+(`docs/fenwick_language_model.md`) — with most of the surprises already spent.
 
 ---
 

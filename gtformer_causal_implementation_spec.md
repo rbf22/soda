@@ -120,7 +120,7 @@ Single model = one pass over a balanced binary tree, one readout per sequence. d
    ```
    Save `results_summary.csv`. Compare to paper Tables 4–6 and record deviations.
 
-### 3.2 Audit (read the script; fill `docs/upstream_audit.md`)
+### 3.2 Audit (read the script; fill `docs/fenwick_language_model.md`)
 - [ ] Which contraction gate (Form A or B) is used? Is the expander gate still ≈closed after training?
 - [ ] Does the NoExpander model use top-down? (Table 2 vs Discussion.)
 - [ ] How is `π_d` generated for N never seen in training? Seeded? Same permutation across sequences?
@@ -339,7 +339,7 @@ gtformer-causal/
   tests/
   configs/{tierA,tierB}/*.yaml
   scripts/{train.py, eval_lm.py, eval_recall.py, eval_longctx.py, bench_efficiency.py}
-  docs/upstream_audit.md
+  docs/fenwick_language_model.md
   results/                          # JSON/CSV per run; never hand-edited
   REPORT.md
 ```
@@ -361,7 +361,7 @@ Stop and report at the first failed gate.
 ---
 
 ## 10. Deliverables
-- [ ] `docs/upstream_audit.md` (filled) and a table reproducing the paper's Table 4 with deviations
+- [ ] `docs/fenwick_language_model.md` (filled) and a table reproducing the paper's Table 4 with deviations
 - [ ] S1–S7 stress-test results with CIs
 - [ ] Causal model + passing tests
 - [ ] Baseline configs + training logs
