@@ -68,6 +68,7 @@ class TreeMixerLayer(nn.Module):
                 count_readout=config.associative_mem_count_readout,
                 eps=config.associative_mem_eps,
                 count_init_bias=config.associative_mem_count_init_bias,
+                readout_scale=config.associative_mem_readout_scale,
             )
             if config.associative_mem_state > 0
             else None
@@ -157,6 +158,11 @@ class GTCausalLM(nn.Module):
         # weight tying
         self.lm_head.weight = self.emb.weight
         self.apply(self._init_weights)
+        if config.associative_mem_small_o_init:
+            for layer in self.layers:
+                if getattr(layer, "assoc_mem", None) is not None:
+                    ds = layer.assoc_mem.d_state
+                    nn.init.normal_(layer.assoc_mem.o_proj.weight, mean=0.0, std=0.02 / (ds ** 0.5))
         # special bias parameters (b_exp, b_override) are nn.Parameter, not Linear,
         # so they keep their explicit initializations.
 

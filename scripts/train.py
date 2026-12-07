@@ -54,6 +54,8 @@ def build_model(args):
             associative_mem_count_mode=args.associative_mem_count_mode,
             associative_mem_count_readout=args.associative_mem_count_readout,
             associative_mem_count_init_bias=args.associative_mem_count_init_bias,
+            associative_mem_readout_scale=args.associative_mem_readout_scale,
+            associative_mem_small_o_init=args.associative_mem_small_o_init,
         )
         return GTCausalLM(cfg)
     if args.model == "b1":
@@ -63,19 +65,19 @@ def build_model(args):
     raise ValueError(args.model)
 
 
-def get_batch(data, ctx, batch_size):
-    ix = torch.randint(0, len(data) - ctx - 1, (batch_size,))
+def get_batch(data, ctx, batch_size, generator=None):
+    ix = torch.randint(0, len(data) - ctx - 1, (batch_size,), generator=generator)
     xs = torch.stack([torch.from_numpy(data[i : i + ctx].astype(np.int64)) for i in ix])
     ys = torch.stack([torch.from_numpy(data[i + 1 : i + 1 + ctx].astype(np.int64)) for i in ix])
     return xs, ys
 
 
 @torch.no_grad()
-def estimate_loss(model, data, ctx, batch_size, eval_iters, device):
+def estimate_loss(model, data, ctx, batch_size, eval_iters, device, generator=None):
     model.eval()
     losses = []
     for _ in range(eval_iters):
-        x, y = get_batch(data, ctx, batch_size)
+        x, y = get_batch(data, ctx, batch_size, generator=generator)
         x, y = x.to(device), y.to(device)
         logits = model(x)
         losses.append(F.cross_entropy(logits.reshape(-1, VOCAB), y.reshape(-1)).item())
@@ -140,6 +142,9 @@ def main():
     ap.add_argument("--associative_mem_count_mode", default="learned_softplus", choices=["learned_softplus", "unit"])
     ap.add_argument("--associative_mem_count_readout", default="log1p", choices=["identity", "log1p", "saturating"])
     ap.add_argument("--associative_mem_count_init_bias", type=float, default=0.0)
+    ap.add_argument("--associative_mem_readout_scale", action="store_true")  # raw readout / sqrt(d_state)
+    ap.add_argument("--associative_mem_small_o_init", action="store_true")  # o_proj init std 0.02/sqrt(d_state)
+    ap.add_argument("--max_grad_norm_skip", type=float, default=0.0)  # >0: skip optimizer step when pre-clip grad norm exceeds this
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default=None)
     ap.add_argument("--dtype", default="float32")  # FLM default; float32 avoids Kaggle fp16 NaN; bf16 needs CUDA-Ampere
@@ -196,6 +201,13 @@ def main():
 
     t0 = time.time()
     tokens_seen = 0
+    skipped_steps = 0
+    # Dedicated data RNGs so batches are comparable across architectures/seeds setup
+    # (global RNG consumption differs by model init; dedicated gens do not). Note: these
+    # generators are not checkpointed, so a resumed run's batch sequence diverges from an
+    # uninterrupted run with the same seed.
+    train_gen = torch.Generator().manual_seed(args.seed + 777)
+    eval_gen = torch.Generator().manual_seed(args.seed + 888)
     model.train()
     for step in range(start_step + 1, args.max_steps + 1):
         lr = lr_at(step - 1)
@@ -205,7 +217,7 @@ def main():
         opt.zero_grad(set_to_none=True)
         loss_accum = 0.0
         for _micro in range(args.grad_accum):
-            x, y = get_batch(train_data, args.ctx, args.batch_size)
+            x, y = get_batch(train_data, args.ctx, args.batch_size, generator=train_gen)
             x, y = x.to(device), y.to(device)
             logits = model(x)
             loss = F.cross_entropy(logits.reshape(-1, VOCAB), y.reshape(-1))
@@ -218,11 +230,17 @@ def main():
             (loss / args.grad_accum).backward()
             tokens_seen += x.numel()
         grad_norm = torch.nn.utils.clip_grad_norm_(params, args.clip).item()
+        if args.max_grad_norm_skip > 0 and grad_norm > args.max_grad_norm_skip:
+            skipped_steps += 1
+            print(f"step {step}: GRAD SKIP norm={grad_norm:.1f} > {args.max_grad_norm_skip}; skipping update", flush=True)
+            with open(log_path, "a") as f:
+                f.write(json.dumps({"event": "grad_skip", "step": step, "grad_norm": grad_norm}) + "\n")
+            continue
         opt.step()
         train_loss = loss_accum / args.grad_accum
 
         if step % args.eval_interval == 0 or step == args.max_steps:
-            val_loss = estimate_loss(model, val_data, args.ctx, args.batch_size, args.eval_iters, device)
+            val_loss = estimate_loss(model, val_data, args.ctx, args.batch_size, args.eval_iters, device, generator=eval_gen)
             dt = time.time() - t0
             tok_s = tokens_seen / dt
             rec = {
@@ -264,6 +282,7 @@ def main():
             "device": device,
             "dtype": args.dtype,
             "seed": args.seed,
+            "skipped_steps": skipped_steps,
             "args": vars(args),
         },
         open(summary_path, "w"),

@@ -46,6 +46,8 @@ class GTCausalConfig:
     associative_mem_count_readout: str = "log1p"  # identity | log1p | saturating
     associative_mem_eps: float = 1e-6
     associative_mem_count_init_bias: float = 0.0
+    associative_mem_readout_scale: bool = False  # scale raw readout by 1/sqrt(d_state) (stabilize, preserves magnitude info)
+    associative_mem_small_o_init: bool = False   # init o_proj with std 0.02/sqrt(d_state) instead of 0.02
 
     # --- norm ---
     norm_eps: float = 1e-5

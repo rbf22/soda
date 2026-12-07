@@ -36,6 +36,17 @@ SEED = os.environ.get("SEED", "0")
 DTYPE = os.environ.get("DTYPE", "float32")
 RESUME = os.environ.get("RESUME", "1") == "1"
 RESUME_FROM = os.environ.get("RESUME_FROM", "")  # optional mounted dir containing <arm>/ckpt.pt
+# Mem-arm knobs (defaults preserve the pilot configuration that was actually run).
+GATE_FORM = os.environ.get("GATE_FORM", "sum_rmsnorm")
+ASSOC_STATE = os.environ.get("ASSOC_STATE", "16")
+ASSOC_COUNT = os.environ.get("ASSOC_COUNT", "0") == "1"
+ASSOC_COUNT_MODE = os.environ.get("ASSOC_COUNT_MODE", "learned_softplus")
+ASSOC_COUNT_READOUT = os.environ.get("ASSOC_COUNT_READOUT", "log1p")
+ASSOC_READOUT_SCALE = os.environ.get("ASSOC_READOUT_SCALE", "0") == "1"
+ASSOC_SMALL_O_INIT = os.environ.get("ASSOC_SMALL_O_INIT", "0") == "1"
+LOCAL_ATTN_BLOCK = os.environ.get("LOCAL_ATTN_BLOCK", "0")
+PREFIX_ATTENTION = os.environ.get("PREFIX_ATTENTION", "0") == "1"
+MAX_GRAD_NORM_SKIP = os.environ.get("MAX_GRAD_NORM_SKIP", "0")
 
 COMMON = [
     PY, "scripts/train.py",
@@ -47,8 +58,23 @@ COMMON = [
     "--eval_interval", "100", "--eval_iters", "20",
     "--lr", LR, "--wd", "0.1", "--warmup_frac", "0.01",
     "--min_lr_frac", "0.1", "--clip", "1.0",
+    "--max_grad_norm_skip", MAX_GRAD_NORM_SKIP,
     "--seed", SEED,
 ]
+
+MEM_EXTRA = []
+if int(LOCAL_ATTN_BLOCK) > 0:
+    MEM_EXTRA += ["--local_attn_block", str(LOCAL_ATTN_BLOCK)]
+if PREFIX_ATTENTION:
+    MEM_EXTRA += ["--prefix_attention"]
+if ASSOC_COUNT:
+    MEM_EXTRA += ["--associative_mem_count",
+                  "--associative_mem_count_mode", ASSOC_COUNT_MODE,
+                  "--associative_mem_count_readout", ASSOC_COUNT_READOUT]
+if ASSOC_READOUT_SCALE:
+    MEM_EXTRA += ["--associative_mem_readout_scale"]
+if ASSOC_SMALL_O_INIT:
+    MEM_EXTRA += ["--associative_mem_small_o_init"]
 
 ARMS = {
     "mem": {
@@ -57,11 +83,11 @@ ARMS = {
             "--model", "gt",
             "--out_dir", os.path.join(OUT_DIR, "mem"),
             "--d_model", str(D_MODEL), "--n_layers", str(N_LAYERS),
-            "--gate_form", "sum_rmsnorm",
-            "--associative_mem_state", "16", "--associative_mem_mode", "global",
+            "--gate_form", GATE_FORM,
+            "--associative_mem_state", str(ASSOC_STATE), "--associative_mem_mode", "global",
             "--leaf_mlp_hidden", str(2 * D_MODEL),
             "--gate_mlp_hidden", str(2 * D_MODEL),
-        ],
+        ] + MEM_EXTRA,
     },
     "transformer": {
         "gpu": "1",

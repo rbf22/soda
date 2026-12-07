@@ -14,6 +14,7 @@ Boundedness is applied only at readout:
 """
 from __future__ import annotations
 
+import math
 from typing import List, Optional, Tuple
 
 import torch
@@ -90,6 +91,7 @@ class AssociativeMemory(nn.Module):
         count_readout: str = "log1p",
         eps: float = 1e-6,
         count_init_bias: float = 0.0,
+        readout_scale: bool = False,
     ):
         super().__init__()
         if mode not in ("fenwick", "global"):
@@ -110,6 +112,7 @@ class AssociativeMemory(nn.Module):
         self.count_mode = count_mode
         self.count_readout = count_readout
         self.eps = eps
+        self.readout_scale = readout_scale
         self.k_proj = nn.Linear(d_model, d_state, bias=False)
         self.v_proj = nn.Linear(d_model, d_state, bias=False)
         self.q_proj = nn.Linear(d_model, d_state, bias=False)
@@ -140,6 +143,9 @@ class AssociativeMemory(nn.Module):
         else:
             raw = torch.bmm(q.unsqueeze(1), M).squeeze(1)
             denom_shape = (q.shape[0], 1)
+
+        if self.readout_scale:
+            raw = raw / math.sqrt(q.shape[-1])
 
         features = []
         # normalize-only mode emits just normalized recall; hybrid adds it to raw.
