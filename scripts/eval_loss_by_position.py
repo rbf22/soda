@@ -66,6 +66,16 @@ def main():
 
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
+    if not os.path.exists(args.checkpoint):
+        # Kernel-source mounts differ by kernel (self: /kaggle/input/<slug>/...,
+        # cross-kernel: /kaggle/input/notebooks/<owner>/<slug>/...). Resolve by suffix.
+        suffix = os.path.join("scaling_pilot_bs2_ga8", "mem" if args.model == "gt" else "transformer", "best.pt")
+        for root, _dirs, files in os.walk("/kaggle/input"):
+            cand = os.path.join(root, "best.pt")
+            if cand.endswith(suffix) and os.path.exists(cand):
+                print(f"resolved checkpoint: {args.checkpoint} -> {cand}", flush=True)
+                args.checkpoint = cand
+                break
     device = args.device or ("cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu"))
     model = build(args.model, args).to(device).eval()
     ckpt = torch.load(args.checkpoint, map_location=device, weights_only=False)
