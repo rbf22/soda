@@ -1,0 +1,96 @@
+{
+  "round": 2,
+  "steps": 300,
+  "batch": "bs1xga16 (effective 16)",
+  "reference": {
+    "mem_v1": {
+      "100": 7.7154,
+      "200": 7.6268,
+      "300": 7.3178
+    },
+    "a1_local64": {
+      "300": 6.9103
+    },
+    "a2_prefix": {
+      "300": 7.3844
+    },
+    "transformer": {
+      "300": 5.9963
+    }
+  },
+  "a3_state64_count_scale_smallinit": [
+    {
+      "step": 100,
+      "train_loss": 7.5441515147686005,
+      "val_loss": 7.588174057006836,
+      "lr": 0.0004723508762548356,
+      "grad_norm": 1.2431347370147705,
+      "tokens_s": 2311.225566527404,
+      "tokens_seen": 3276800,
+      "wall_s": 1417.7759399414062
+    },
+    {
+      "step": 200,
+      "train_loss": 7.746569991111755,
+      "val_loss": 7.495060682296753,
+      "lr": 0.00019997656542343332,
+      "grad_norm": 0.43922364711761475,
+      "tokens_s": 2308.592868025805,
+      "tokens_seen": 6553600,
+      "wall_s": 2838.785517692566
+    },
+    {
+      "step": 300,
+      "train_loss": 7.519926458597183,
+      "val_loss": 7.553559803962708,
+      "lr": 6.001510485518293e-05,
+      "grad_norm": 0.24351012706756592,
+      "tokens_s": 2305.64330740265,
+      "tokens_seen": 9830400,
+      "wall_s": 4263.6256737709045
+    }
+  ],
+  "a4_pna": [
+    {
+      "step": 100,
+      "train_loss": 7.147651165723801,
+      "val_loss": 7.208890676498413,
+      "lr": 0.0004723508762548356,
+      "grad_norm": 0.7105629444122314,
+      "tokens_s": 2209.6742684181327,
+      "tokens_seen": 3276800,
+      "wall_s": 1482.93350148201
+    },
+    {
+      "step": 200,
+      "train_loss": 6.92409473657608,
+      "val_loss": 6.772915601730347,
+      "lr": 0.00019997656542343332,
+      "grad_norm": 0.6439154148101807,
+      "tokens_s": 2205.876606935254,
+      "tokens_seen": 6553600,
+      "wall_s": 2970.9730722904205
+    },
+    {
+      "step": 300,
+      "train_loss": 6.5757462084293365,
+      "val_loss": 6.627541828155517,
+      "lr": 6.001510485518293e-05,
+      "grad_norm": 0.5561341643333435,
+      "tokens_s": 2201.305017269726,
+      "tokens_seen": 9830400,
+      "wall_s": 4465.71462059021
+    }
+  ],
+  "a3_grad_skips": [
+    {
+      "step": 15,
+      "grad_norm": 87.1
+    },
+    {
+      "step": 16,
+      "grad_norm": 67.6
+    }
+  ],
+  "note": "A3 bundled 4 changes (state64+count+readout_scale+small_o_init) - confounded; val plateau ~7.5, train loss rose @200. A4 pna best mem variant @300, stable grad norms 0.56-0.71."
+}
