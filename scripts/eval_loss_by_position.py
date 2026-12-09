@@ -69,7 +69,7 @@ def main():
     if not os.path.exists(args.checkpoint):
         # Kernel-source mounts differ by kernel (self: /kaggle/input/<slug>/...,
         # cross-kernel: /kaggle/input/notebooks/<owner>/<slug>/...). Resolve by suffix.
-        suffix = os.path.join("scaling_pilot_bs2_ga8", "mem" if args.model == "gt" else "transformer", "best.pt")
+        suffix = os.path.join(os.path.basename(os.path.dirname(args.checkpoint)), "best.pt")
         for root, _dirs, files in os.walk("/kaggle/input"):
             cand = os.path.join(root, "best.pt")
             if cand.endswith(suffix) and os.path.exists(cand):

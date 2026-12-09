@@ -1,0 +1,132 @@
+{
+  "phaseB": "1000 steps bs1xga16 ctx2048",
+  "c1_pna": [
+    {
+      "step": 100,
+      "train_loss": 7.0039,
+      "val_loss": 7.0742,
+      "tokens_s": 2288
+    },
+    {
+      "step": 200,
+      "train_loss": 6.6667,
+      "val_loss": 6.5269,
+      "tokens_s": 2279
+    },
+    {
+      "step": 300,
+      "train_loss": 6.2315,
+      "val_loss": 6.2528,
+      "tokens_s": 2275
+    },
+    {
+      "step": 400,
+      "train_loss": 6.0165,
+      "val_loss": 6.1589,
+      "tokens_s": 2274
+    },
+    {
+      "step": 500,
+      "train_loss": 5.8726,
+      "val_loss": 5.9199,
+      "tokens_s": 2273
+    },
+    {
+      "step": 600,
+      "train_loss": 5.8725,
+      "val_loss": 5.8919,
+      "tokens_s": 2272
+    },
+    {
+      "step": 700,
+      "train_loss": 5.7425,
+      "val_loss": 5.8007,
+      "tokens_s": 2272
+    },
+    {
+      "step": 800,
+      "train_loss": 5.7541,
+      "val_loss": 5.8087,
+      "tokens_s": 2272
+    },
+    {
+      "step": 900,
+      "train_loss": 5.8329,
+      "val_loss": 5.7078,
+      "tokens_s": 2272
+    },
+    {
+      "step": 1000,
+      "train_loss": 5.675,
+      "val_loss": 5.6525,
+      "tokens_s": 2271
+    }
+  ],
+  "c2_pna_local64": [
+    {
+      "step": 100,
+      "train_loss": 7.144,
+      "val_loss": 7.1857,
+      "tokens_s": 1937
+    },
+    {
+      "step": 200,
+      "train_loss": 6.8173,
+      "val_loss": 6.6812,
+      "tokens_s": 1933
+    },
+    {
+      "step": 300,
+      "train_loss": 6.3552,
+      "val_loss": 6.3763,
+      "tokens_s": 1929
+    },
+    {
+      "step": 400,
+      "train_loss": 6.1391,
+      "val_loss": 6.2713,
+      "tokens_s": 1927
+    },
+    {
+      "step": 500,
+      "train_loss": 5.9829,
+      "val_loss": 6.0259,
+      "tokens_s": 1925
+    },
+    {
+      "step": 600,
+      "train_loss": 5.9998,
+      "val_loss": 6.0003,
+      "tokens_s": 1922
+    },
+    {
+      "step": 700,
+      "train_loss": 5.8553,
+      "val_loss": 5.9169,
+      "tokens_s": 1922
+    },
+    {
+      "step": 800,
+      "train_loss": 5.862,
+      "val_loss": 5.9137,
+      "tokens_s": 1922
+    },
+    {
+      "step": 900,
+      "train_loss": 5.9353,
+      "val_loss": 5.8043,
+      "tokens_s": 1922
+    },
+    {
+      "step": 1000,
+      "train_loss": 5.776,
+      "val_loss": 5.7465,
+      "tokens_s": 1920
+    }
+  ],
+  "reference": {
+    "mem_v1_best1000": 6.8341,
+    "transformer_best1000": 5.2122
+  },
+  "verdict": "C1 PNA val5.6525@1000 (gap to transformer 0.44, was 1.62 for v1). C2 +local64 5.7465 - local64 redundant on PNA, drop it. No grad skips/OOM in either arm over 1000 steps."
+}
