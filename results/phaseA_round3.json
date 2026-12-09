@@ -1,0 +1,80 @@
+{
+  "round": 3,
+  "steps": 300,
+  "batch": "bs1xga16 (effective 16)",
+  "all_300step_variants": {
+    "mem_v1_baseline": 7.3178,
+    "a1_local64": 6.9103,
+    "a2_prefix": 7.3844,
+    "a3_state64_bundle": 7.5536,
+    "a4_pna": 6.6275,
+    "b1_pna_local64": 6.6583,
+    "b2_pna_local64_state64": 6.882,
+    "transformer_ref": 5.9963
+  },
+  "b1_pna_local64": [
+    {
+      "step": 100,
+      "train_loss": 7.135487824678421,
+      "val_loss": 7.200763368606568,
+      "lr": 0.0004723508762548356,
+      "grad_norm": 0.7860383987426758,
+      "tokens_s": 1881.457360189851,
+      "tokens_seen": 3276800,
+      "wall_s": 1741.628627538681
+    },
+    {
+      "step": 200,
+      "train_loss": 6.94862499833107,
+      "val_loss": 6.790824341773987,
+      "lr": 0.00019997656542343332,
+      "grad_norm": 0.5167176723480225,
+      "tokens_s": 1879.625358297927,
+      "tokens_seen": 6553600,
+      "wall_s": 3486.65225815773
+    },
+    {
+      "step": 300,
+      "train_loss": 6.608816623687744,
+      "val_loss": 6.6583434581756595,
+      "lr": 6.001510485518293e-05,
+      "grad_norm": 0.7376605272293091,
+      "tokens_s": 1875.578208079851,
+      "tokens_seen": 9830400,
+      "wall_s": 5241.263711452484
+    }
+  ],
+  "b2_pna_local64_state64": [
+    {
+      "step": 100,
+      "train_loss": 7.207328796386719,
+      "val_loss": 7.280249452590942,
+      "lr": 0.0004723508762548356,
+      "grad_norm": 0.33233746886253357,
+      "tokens_s": 1867.8218506519324,
+      "tokens_seen": 3276800,
+      "wall_s": 1754.3428988456726
+    },
+    {
+      "step": 200,
+      "train_loss": 7.135636895895004,
+      "val_loss": 6.960647964477539,
+      "lr": 0.00019997656542343332,
+      "grad_norm": 0.5937962532043457,
+      "tokens_s": 1860.251207573539,
+      "tokens_seen": 6553600,
+      "wall_s": 3522.965056180954
+    },
+    {
+      "step": 300,
+      "train_loss": 6.821256637573242,
+      "val_loss": 6.88196873664856,
+      "lr": 6.001510485518293e-05,
+      "grad_norm": 0.5075918436050415,
+      "tokens_s": 1857.58931771051,
+      "tokens_seen": 9830400,
+      "wall_s": 5292.0200963020325
+    }
+  ],
+  "note": "B1 (pna+local64) ties A4 pna alone within noise (6.658 vs 6.628); adding local64 does NOT stack on pna. B2 (+state64 raw) worse by 0.22. Phase B: 1000-step head-to-head C1 pna vs C2 pna+local64."
+}

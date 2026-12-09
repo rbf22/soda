@@ -313,9 +313,23 @@ State=16 was carried unchanged from the d128 suite (⅛ of width) to d512 (1/32 
 | 1024–2048 | 6.601 | 4.659 | 1.94 |
 
 Mem gains only +0.98 loss from context by pos16–64 (transformer +2.87) and only +0.17 more
-from pos4–16 to pos2048 (transformer +0.85): its effective context is ~16 tokens. Open
-ablations (300-step, then counting probes): local64, prefix attention, state 16→64,
-readout `√ds` scaling + small-init `o_proj`, unit count register (§0 mem-v2).
+from pos4–16 to pos2048 (transformer +0.85): its effective context is ~16 tokens.
+
+**Phase A ablations (300 steps, bs1×ga16, dedicated data RNG; `results/phaseA_round{1,2,3}.json`):**
+
+| variant | val@300 | note |
+|---|---:|---|
+| mem v1 baseline (bs2 ref) | 7.318 | inherited `sum_rmsnorm`, state16 |
+| A1 +local64 | 6.910 | exact local retrieval helps (−0.41) |
+| A2 +prefix attention | 7.384 | wash; selecting among lossy summaries doesn't help |
+| A3 state64+count+√ds scale+small-init (bundled) | 7.554 | failed; branch ~64× quieter at init too slow to wake; confounded bundle |
+| **A4 PNA merge** | **6.628** | channel-specialized convex/sum/max merges; **best mem variant**; calm grads |
+| B1 PNA+local64 | 6.658 | ties A4 — local64 does NOT stack on PNA |
+| B2 PNA+local64+state64(raw) | 6.882 | state64 raw hurts (−0.22 vs B1) |
+| transformer ref | 5.996 | |
+
+Phase B (running): 1000-step head-to-head C1=PNA vs C2=PNA+local64 vs v1@1000 (6.834),
+then loss-by-position + suite-scale counting/MQAR probes on the winner before adoption.
 
 ### 5.6 Honest status
 
