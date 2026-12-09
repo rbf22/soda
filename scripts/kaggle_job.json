@@ -1,4 +1,4 @@
 {
   "job": "command",
-  "command": "mkdir -p /kaggle/working/results/loss_by_position && PYTHONPATH=src python3 scripts/eval_loss_by_position.py --model gt --checkpoint /kaggle/input/phaseB/c1_pna/best.pt --data_dir /kaggle/input/datasets/rfenwick/soda-1b-finewebedu --ctx 2048 --build_ctx 2048 --batch 2 --iters 20 --d_model 512 --n_layers 16 --gate_form pna --leaf_mlp_hidden 1024 --gate_mlp_hidden 1024 --associative_mem_state 16 --associative_mem_mode global --out /kaggle/working/results/loss_by_position/c1_pna2048.json && echo DONE_EVAL_C1"
+  "command": "python3 - << 'PYEOF'\nimport json\ncfg={\"repo_dir\":\"/kaggle/working/soda\",\"workdir\":\"/kaggle/working\",\"clone\":False,\"push\":False,\"mode\":\"clean\",\"steps\":5000,\"nb\":20,\"d_model\":128,\"n_layers\":4,\"mem_state\":16,\"ctx\":1024,\"seeds_gpu0\":\"0,1\",\"seeds_gpu1\":\"2,3\",\"gate_form\":\"pna\",\"mem_mode\":\"global\",\"arms\":[\"mem\",\"mem_count_unit\"],\"results_dir\":\"results\"}\njson.dump(cfg, open('/kaggle/working/pna_suite_config.json','w'), indent=2)\nprint('wrote pna suite config')\nPYEOF\npython3 scripts/run_flm_kaggle.py --config /kaggle/working/pna_suite_config.json"
 }

@@ -328,8 +328,14 @@ from pos4–16 to pos2048 (transformer +0.85): its effective context is ~16 toke
 | B2 PNA+local64+state64(raw) | 6.882 | state64 raw hurts (−0.22 vs B1) |
 | transformer ref | 5.996 | |
 
-Phase B (running): 1000-step head-to-head C1=PNA vs C2=PNA+local64 vs v1@1000 (6.834),
-then loss-by-position + suite-scale counting/MQAR probes on the winner before adoption.
+**Phase B (1000 steps, `results/phaseB.json`):** C1 PNA alone val **5.6525** (=0.44 from
+transformer 5.2122; v1 was 6.8341, gap 1.62) with no grad skips in 1000 steps; C2 PNA+local64
+5.7465 — local64 redundant/slower on PNA, dropped. Loss-by-position on C1
+(`results/loss_by_position/c1_summary.json`): early buckets transformed (pos4–16 gap to
+transformer 1.26→0.35; pos0–1 now *better* than transformer) but long-context slope unchanged
+(+0.17 from pos4–16 to pos2048, same as v1) — still plateaus after ~16 tokens, at a lower
+level; remaining gap is 16–256-token retrieval (~1.0). Next gate: suite-scale counting/MQAR
+probe for PNA (`mem`/`mem_count_unit` arms, gate=pna) run Dec 2026.
 
 ### 5.6 Honest status
 

@@ -1,0 +1,47 @@
+{
+  "model": "gt",
+  "ctx": 2048,
+  "overall_loss": 5.720037287261221,
+  "d_model": 512,
+  "n_layers": 16,
+  "associative_mem_state": 16,
+  "gate_form": "pna",
+  "checkpoint": "phaseB/c1_pna/best.pt (kernel_sources mount)",
+  "buckets": [
+    {
+      "start": 0,
+      "end": 1,
+      "loss": 7.168807834386826
+    },
+    {
+      "start": 1,
+      "end": 4,
+      "loss": 6.393205293019613
+    },
+    {
+      "start": 4,
+      "end": 16,
+      "loss": 5.863911469777425
+    },
+    {
+      "start": 16,
+      "end": 64,
+      "loss": 5.811292664210002
+    },
+    {
+      "start": 64,
+      "end": 256,
+      "loss": 5.788749567667643
+    },
+    {
+      "start": 256,
+      "end": 1024,
+      "loss": 5.723003768920899
+    },
+    {
+      "start": 1024,
+      "end": 2048,
+      "loss": 5.695578265190124
+    }
+  ]
+}

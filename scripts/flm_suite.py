@@ -57,7 +57,16 @@ ARM_KWARGS = {
                          "associative_mem_count_readout": "saturating"},
     "mem+local64": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","global"), "local_attn_block": 64},
 }
-ARMS = list(ARM_KWARGS.keys()) + ["transformer"]
+ARMS_ALL = list(ARM_KWARGS.keys()) + ["transformer"]
+_arms_env = os.environ.get("ARMS_ORDER", "")
+if _arms_env:
+    try:
+        _sel = [a for a in json.loads(_arms_env) if a in ARMS_ALL]
+        ARMS = _sel or ARMS_ALL
+    except Exception:
+        ARMS = ARMS_ALL
+else:
+    ARMS = ARMS_ALL
 
 def make(kind, seed, vocab, ctx):
     torch.manual_seed(seed)
