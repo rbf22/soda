@@ -340,8 +340,11 @@ level; remaining gap is 16–256-token retrieval (~1.0). **Counting gate (Dec 20
 seed pairs consistent; mem_count_unit-PNA 0.398). PNA as-is trades exact-recall capability
 for LM perplexity — do not adopt plain `pna` where MQAR recall is required. Bounded variants
 `pna_rms` (RMSNorm-after-merge) and `pna_sum_rms` (⅙ convex / ⅔ sum / ⅙ max + RMSNorm) were
-added to test whether the LM gain and recall can coexist (LM 300-step screen first, then
-suite probe for any variant retaining LM gain).
+added to test whether the LM gain and recall can coexist. LM screen (300 steps,
+`results/phaseC.json`): RMSNorm-after-merge removes most of the PNA LM gain — `pna_rms`
+6.9511@300 (vs plain PNA 6.6275, v1 7.3178; also a 4838-norm grad spike at step 286,
+caught by the skip guard) and `pna_sum_rms` 7.4356 (worse than baseline, dropped).
+`pna_rms` retains −0.37 vs v1 and went to a suite MQAR probe (mem arm) Dec 2026.
 
 ### 5.6 Honest status
 

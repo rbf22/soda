@@ -1,0 +1,49 @@
+{
+  "phaseC": "300 steps bs1xga16, bounded PNA variants",
+  "d1_pna_rms_thirds_rmsnorm": [
+    {
+      "step": 100,
+      "train_loss": 7.3355,
+      "val_loss": 7.405,
+      "tokens_s": 2100
+    },
+    {
+      "step": 200,
+      "train_loss": 7.1986,
+      "val_loss": 7.0201,
+      "tokens_s": 2092
+    },
+    {
+      "step": 300,
+      "train_loss": 6.8927,
+      "val_loss": 6.9511,
+      "tokens_s": 2088
+    }
+  ],
+  "d2_pna_sum_rms_2thirds_sum": [
+    {
+      "step": 100,
+      "train_loss": 7.6351,
+      "val_loss": 7.6817,
+      "tokens_s": 2078
+    },
+    {
+      "step": 200,
+      "train_loss": 7.837,
+      "val_loss": 7.5847,
+      "tokens_s": 2073
+    },
+    {
+      "step": 300,
+      "train_loss": 7.403,
+      "val_loss": 7.4356,
+      "tokens_s": 2066
+    }
+  ],
+  "reference": {
+    "a4_pna_plain_300": 6.6275,
+    "mem_v1_300": 7.3178
+  },
+  "grad_skip_d1": "step286 norm=4838.6 skipped (guard worked)",
+  "verdict": "RMSNorm-after-merge removes most of PNA LM gain (D1 6.95, D2 7.44 vs plain 6.63). D2 dropped. D1 retains -0.37 vs v1; suite MQAR probe launched for pna_rms mem arm."
+}
