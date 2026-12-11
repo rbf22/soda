@@ -334,8 +334,14 @@ transformer 5.2122; v1 was 6.8341, gap 1.62) with no grad skips in 1000 steps; C
 (`results/loss_by_position/c1_summary.json`): early buckets transformed (pos4–16 gap to
 transformer 1.26→0.35; pos0–1 now *better* than transformer) but long-context slope unchanged
 (+0.17 from pos4–16 to pos2048, same as v1) — still plateaus after ~16 tokens, at a lower
-level; remaining gap is 16–256-token retrieval (~1.0). Next gate: suite-scale counting/MQAR
-probe for PNA (`mem`/`mem_count_unit` arms, gate=pna) run Dec 2026.
+level; remaining gap is 16–256-token retrieval (~1.0). **Counting gate (Dec 2026,
+`results/pna_suite_probe.json`): split verdict.** PNA preserves counting (mem count_N256
+**0.9997** vs sum_rmsnorm 0.9896) but **MQAR collapses** (mem MQAR8 **0.419** vs 0.976; both
+seed pairs consistent; mem_count_unit-PNA 0.398). PNA as-is trades exact-recall capability
+for LM perplexity — do not adopt plain `pna` where MQAR recall is required. Bounded variants
+`pna_rms` (RMSNorm-after-merge) and `pna_sum_rms` (⅙ convex / ⅔ sum / ⅙ max + RMSNorm) were
+added to test whether the LM gain and recall can coexist (LM 300-step screen first, then
+suite probe for any variant retaining LM gain).
 
 ### 5.6 Honest status
 

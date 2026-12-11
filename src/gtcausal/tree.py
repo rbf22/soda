@@ -163,13 +163,14 @@ class MergePNA(nn.Module):
     three aggregation types instead of forcing one globally.
     """
 
-    def __init__(self, d: int):
+    def __init__(self, d: int, frac_convex: float = 1 / 3, frac_sum: float = 1 / 3, rmsnorm_after: bool = False):
         super().__init__()
-        self.n_convex = d // 3
-        self.n_sum = d // 3
+        self.n_convex = int(d * frac_convex)
+        self.n_sum = int(d * frac_sum)
         self.n_max = d - self.n_convex - self.n_sum
         self.w_convex = nn.Linear(2 * d, d)
         self.w_sum = nn.Linear(2 * d, d)
+        self.norm = RMSNorm(d) if rmsnorm_after else None
 
     def forward(self, level: int, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
         cat = torch.cat([a, b], dim=-1)
@@ -180,7 +181,8 @@ class MergePNA(nn.Module):
         maximum = torch.maximum(a, b)
         c = self.n_convex
         s = c + self.n_sum
-        return torch.cat([convex[..., :c], additive[..., c:s], maximum[..., s:]], dim=-1)
+        out = torch.cat([convex[..., :c], additive[..., c:s], maximum[..., s:]], dim=-1)
+        return self.norm(out) if self.norm is not None else out
 
 
 class MergeTanhResidual(nn.Module):
@@ -219,6 +221,10 @@ def make_merge(config) -> nn.Module:
         return MergeSumRMSNorm(d)
     if config.gate_form == "pna":
         return MergePNA(d)
+    if config.gate_form == "pna_rms":
+        return MergePNA(d, rmsnorm_after=True)
+    if config.gate_form == "pna_sum_rms":
+        return MergePNA(d, frac_convex=1 / 6, frac_sum=2 / 3, rmsnorm_after=True)
     if config.gate_form == "tanh":
         return MergeTanhResidual(d)
     raise ValueError(f"unknown gate_form: {config.gate_form}")
