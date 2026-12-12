@@ -344,7 +344,13 @@ added to test whether the LM gain and recall can coexist. LM screen (300 steps,
 `results/phaseC.json`): RMSNorm-after-merge removes most of the PNA LM gain — `pna_rms`
 6.9511@300 (vs plain PNA 6.6275, v1 7.3178; also a 4838-norm grad spike at step 286,
 caught by the skip guard) and `pna_sum_rms` 7.4356 (worse than baseline, dropped).
-`pna_rms` retains −0.37 vs v1 and went to a suite MQAR probe (mem arm) Dec 2026.
+`pna_rms` retains −0.37 vs v1. **Suite probe for `pna_rms` (mem arm, Dec 2026,
+`results/pna_rms_suite_probe.json`): MQAR fully restored — MQAR8 0.9943 (vs sum_rmsnorm
+0.9755, plain pna 0.4193), MQAR4 1.0, count_N256 0.9859 (preserved).** The plain-pna MQAR
+collapse was unbounded-scale/optimization, not the channel split. `pna_rms` dominates v1
+on LM + counting + MQAR and is the mem-v2 merge candidate, pending 1000-step LM runs
+(seeds 0/1) launched Dec 2026. Trade-off frontier: plain `pna` = best LM (5.65@1000),
+no MQAR; `pna_rms` = intermediate LM, full MQAR; `sum_rmsnorm` = worst LM, full MQAR.
 
 ### 5.6 Honest status
 
