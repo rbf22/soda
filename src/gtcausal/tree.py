@@ -163,14 +163,18 @@ class MergePNA(nn.Module):
     three aggregation types instead of forcing one globally.
     """
 
-    def __init__(self, d: int, frac_convex: float = 1 / 3, frac_sum: float = 1 / 3, rmsnorm_after: bool = False):
+    def __init__(self, d: int, frac_convex: float = 1 / 3, frac_sum: float = 1 / 3, rmsnorm_after: bool = False, norm_mode: str = None):
         super().__init__()
         self.n_convex = int(d * frac_convex)
         self.n_sum = int(d * frac_sum)
         self.n_max = d - self.n_convex - self.n_sum
         self.w_convex = nn.Linear(2 * d, d)
         self.w_sum = nn.Linear(2 * d, d)
-        self.norm = RMSNorm(d) if rmsnorm_after else None
+        if norm_mode is None:
+            norm_mode = "all" if rmsnorm_after else "none"
+        self.norm_mode = norm_mode
+        self.norm = RMSNorm(d) if norm_mode == "all" else None
+        self.norm_sum = RMSNorm(self.n_sum) if norm_mode == "sum" else None
 
     def forward(self, level: int, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
         cat = torch.cat([a, b], dim=-1)
@@ -181,7 +185,10 @@ class MergePNA(nn.Module):
         maximum = torch.maximum(a, b)
         c = self.n_convex
         s = c + self.n_sum
-        out = torch.cat([convex[..., :c], additive[..., c:s], maximum[..., s:]], dim=-1)
+        add_slice = additive[..., c:s]
+        if self.norm_sum is not None:
+            add_slice = self.norm_sum(add_slice)
+        out = torch.cat([convex[..., :c], add_slice, maximum[..., s:]], dim=-1)
         return self.norm(out) if self.norm is not None else out
 
 
@@ -225,6 +232,10 @@ def make_merge(config) -> nn.Module:
         return MergePNA(d, rmsnorm_after=True)
     if config.gate_form == "pna_sum_rms":
         return MergePNA(d, frac_convex=1 / 6, frac_sum=2 / 3, rmsnorm_after=True)
+    if config.gate_form == "pna_sumnorm":
+        return MergePNA(d, norm_mode="sum")
+    if config.gate_form == "pna_sum":
+        return MergePNA(d, frac_convex=1 / 6, frac_sum=2 / 3)
     if config.gate_form == "tanh":
         return MergeTanhResidual(d)
     raise ValueError(f"unknown gate_form: {config.gate_form}")
