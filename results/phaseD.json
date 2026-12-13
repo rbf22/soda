@@ -1,0 +1,134 @@
+{
+  "phaseD": "pna_rms 1000 steps bs1xga16 ctx2048, seeds 0/1",
+  "e1_seed0": [
+    {
+      "step": 100,
+      "train_loss": 7.6403,
+      "val_loss": 7.6873,
+      "tokens_s": 2074
+    },
+    {
+      "step": 200,
+      "train_loss": 7.7985,
+      "val_loss": 7.5229,
+      "tokens_s": 2070
+    },
+    {
+      "step": 300,
+      "train_loss": 7.1517,
+      "val_loss": 7.1918,
+      "tokens_s": 2063
+    },
+    {
+      "step": 400,
+      "train_loss": 6.8261,
+      "val_loss": 6.9439,
+      "tokens_s": 2060
+    },
+    {
+      "step": 500,
+      "train_loss": 6.7935,
+      "val_loss": 6.7427,
+      "tokens_s": 2057
+    },
+    {
+      "step": 600,
+      "train_loss": 6.7408,
+      "val_loss": 6.7755,
+      "tokens_s": 2056
+    },
+    {
+      "step": 700,
+      "train_loss": 6.6146,
+      "val_loss": 6.6718,
+      "tokens_s": 2055
+    },
+    {
+      "step": 800,
+      "train_loss": 6.6295,
+      "val_loss": 6.6701,
+      "tokens_s": 2054
+    },
+    {
+      "step": 900,
+      "train_loss": 6.7387,
+      "val_loss": 6.5934,
+      "tokens_s": 2052
+    },
+    {
+      "step": 1000,
+      "train_loss": 6.5745,
+      "val_loss": 6.5661,
+      "tokens_s": 2050
+    }
+  ],
+  "e2_seed1": [
+    {
+      "step": 100,
+      "train_loss": 7.7085,
+      "val_loss": 7.6936,
+      "tokens_s": 2121
+    },
+    {
+      "step": 200,
+      "train_loss": 7.5967,
+      "val_loss": 7.5848,
+      "tokens_s": 2115
+    },
+    {
+      "step": 300,
+      "train_loss": 7.3515,
+      "val_loss": 7.3889,
+      "tokens_s": 2109
+    },
+    {
+      "step": 400,
+      "train_loss": 7.2399,
+      "val_loss": 7.1253,
+      "tokens_s": 2105
+    },
+    {
+      "step": 500,
+      "train_loss": 6.908,
+      "val_loss": 6.9434,
+      "tokens_s": 2102
+    },
+    {
+      "step": 600,
+      "train_loss": 6.877,
+      "val_loss": 6.8792,
+      "tokens_s": 2100
+    },
+    {
+      "step": 700,
+      "train_loss": 6.8159,
+      "val_loss": 6.8746,
+      "tokens_s": 2098
+    },
+    {
+      "step": 800,
+      "train_loss": 6.7468,
+      "val_loss": 6.7482,
+      "tokens_s": 2097
+    },
+    {
+      "step": 900,
+      "train_loss": 6.6327,
+      "val_loss": 6.6854,
+      "tokens_s": 2096
+    },
+    {
+      "step": 1000,
+      "train_loss": 6.5166,
+      "val_loss": 6.6636,
+      "tokens_s": 2096
+    }
+  ],
+  "mean_best_val": 6.6148,
+  "reference": {
+    "plain_pna_1000": 5.6525,
+    "mem_v1_1000": 6.8341,
+    "transformer_1000": 5.2122
+  },
+  "verdict": "pna_rms @1000: 6.566/6.664 (mean 6.615) vs v1 6.834 (-0.22) and plain pna 5.653 (+0.96 cost of RMSNorm). Seed spread 0.098. Dominates v1 on LM+counting+MQAR but most of plain-PNA LM gain is surrendered for recall."
+}

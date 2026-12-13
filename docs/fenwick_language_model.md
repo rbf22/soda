@@ -348,9 +348,13 @@ caught by the skip guard) and `pna_sum_rms` 7.4356 (worse than baseline, dropped
 `results/pna_rms_suite_probe.json`): MQAR fully restored — MQAR8 0.9943 (vs sum_rmsnorm
 0.9755, plain pna 0.4193), MQAR4 1.0, count_N256 0.9859 (preserved).** The plain-pna MQAR
 collapse was unbounded-scale/optimization, not the channel split. `pna_rms` dominates v1
-on LM + counting + MQAR and is the mem-v2 merge candidate, pending 1000-step LM runs
-(seeds 0/1) launched Dec 2026. Trade-off frontier: plain `pna` = best LM (5.65@1000),
-no MQAR; `pna_rms` = intermediate LM, full MQAR; `sum_rmsnorm` = worst LM, full MQAR.
+on LM + counting + MQAR and is the mem-v2 merge candidate. **1000-step LM confirmation
+(Phase D, `results/phaseD.json`): `pna_rms` seeds 0/1 best val 6.5661/6.6636 (mean 6.615)
+vs v1 6.8341 (−0.22; seed spread 0.10) and plain pna 5.6525 — i.e. RMSNorm-after-merge
+surrenders ~0.96 of plain PNA's LM gain to restore MQAR, retaining a modest −0.22 over v1.**
+Trade-off frontier: plain `pna` = best LM (5.65@1000), counting ✓, no MQAR (0.42);
+`pna_rms` = intermediate LM (6.62@1000), counting ✓ (0.986), MQAR ✓ (0.994);
+`sum_rmsnorm` = worst LM (6.83@1000), counting ✓, MQAR ✓ (0.976). Transformer ref 5.21.
 
 ### 5.6 Honest status
 
