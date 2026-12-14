@@ -232,10 +232,10 @@ Selective bounding (sum-slice only) and fraction tuning (sum-heavy) do not escap
 
 ## 9. Running / next
 
-- **sodacan v24 (RUNNING at writing):** first mem-v2 training via standard engine —
-  `scaling_pilot`, `GATE_FORM=pna_rms`, bs1×ga16, 2000 steps, fresh `OUT_DIR=memv2_pna_rms`
-  (mem GPU0 + transformer GPU1 control). Like-for-like vs v1 pilot (6.63/4.66 @2000).
-  *Results to be appended here.*
+- **sodacan v24 COMPLETE:** first mem-v2 training via standard engine — `scaling_pilot`,
+  `GATE_FORM=pna_rms`, bs1×ga16, 2000 steps (`results/memv2_2000.json`). **mem-v2 best val
+  6.2350@2000** (vs v1 6.6285: **−0.39** at matched horizon; still descending) with 7 guarded
+  grad skips; transformer control 4.4394 (vs 4.6614 in v1 run). Confirms `pna_rms` adoption.
 - **After v24:** loss-by-position + beyond-train-ctx (@4096/8192) evals on mem-v2 checkpoint
   (CPU kernel); attack the 16–256-token retrieval gap (varied-length/cycled training is the
   documented next lever); then 1B-token shard decision (`article/scaling_proposal.md`).
