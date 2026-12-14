@@ -43,11 +43,12 @@ config-only, not saved in checkpoints).
   explicitly not associative (§2.2). See §5.2 before claiming "Fenwick blocks generalize".
 - **Merge form for scale-up is undecided.** Small probes measured a trade-off (§5.1);
   `sum_rmsnorm` was best-balanced *among small probes* but was never selected at scale (§7.1).
-- **Proposed mem-v2 fix** (to be ablated at ~300 steps + counting probes before any long run):
-  `associative_mem_state` 16→64 (restore suite ratio state=d/8); unit count register on
-  (`log1p` readout); readout `√ds` scaling + small-init `o_proj` (stabilize **without**
-  normalizing away magnitude — suite lesson: `mem_norm`/`mem_hybrid` destroy counting, §5.4);
-  `prefix_attention=True`; local64 as a separate ablation (suite counting dropped 0.99→0.82).
+- **Mem-v2 (adopted Dec 2026): `gate_form=pna_rms`** (PNA thirds + RMSNorm-after-merge;
+  LM 6.62@1000 vs v1 6.83, counting 0.986, MQAR 0.994 — §5.5 frontier table). Ruled out by
+  ablation: state 16→64 (hurts), prefix attention (wash), local64 on PNA (redundant),
+  readout `√ds`+small-init bundle (too quiet to learn in 300 steps), plain `pna` (MQAR ✗),
+  `pna_sum` (MQAR 0.56, unstable). Remaining open lever: the 16–256-token retrieval gap
+  (§5.5) and beyond-train-ctx extrapolation (§5.2) — test before long-context claims.
 
 ---
 
@@ -355,8 +356,11 @@ surrenders ~0.96 of plain PNA's LM gain to restore MQAR, retaining a modest −0
 Screen E (300 steps, `results/screenE.json`): selective bounding does **not** work —
 `pna_sumnorm` (norm on sum slice only) 6.9318@300 ≈ `pna_rms` 6.9511. But sum-heavy
 unbounded `pna_sum` (⅙ convex / ⅔ sum / ⅙ max) **retains the full LM gain: 6.6002@300**
-(vs plain pna 6.6275) — it went to a suite MQAR/counting probe Dec 2026 to test whether
-majority-additive channels restore recall at no LM cost.
+(vs plain pna 6.6275). **Suite probe (`results/pna_sum_suite_probe.json`): MQAR8 0.5586**
+(between plain pna 0.4193 and restored 0.99; high seed variance 0.70 vs 0.41), counting
+0.9755 preserved. Fractions alone do not restore recall → **DECISION (Dec 2026): adopt
+`pna_rms` as the mem-v2 merge** (dominates v1 on LM/counting/MQAR); plain `pna` retained
+as a documented LM-only option (best LM, counting ✓, MQAR ✗).
 Trade-off frontier: plain `pna` = best LM (5.65@1000), counting ✓, no MQAR (0.42);
 `pna_rms` = intermediate LM (6.62@1000), counting ✓ (0.986), MQAR ✓ (0.994);
 `sum_rmsnorm` = worst LM (6.83@1000), counting ✓, MQAR ✓ (0.976). Transformer ref 5.21.

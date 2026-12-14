@@ -1,4 +1,14 @@
 {
-  "job": "command",
-  "command": "python3 - << 'PYEOF'\nimport json\ncfg={\"repo_dir\":\"/kaggle/working/soda\",\"workdir\":\"/kaggle/working\",\"clone\":False,\"push\":False,\"mode\":\"clean\",\"steps\":5000,\"nb\":20,\"d_model\":128,\"n_layers\":4,\"mem_state\":16,\"ctx\":1024,\"seeds_gpu0\":\"0,1\",\"seeds_gpu1\":\"2,3\",\"gate_form\":\"pna_sum\",\"mem_mode\":\"global\",\"arms\":[\"mem\"],\"results_dir\":\"results\"}\njson.dump(cfg, open('/kaggle/working/pna_sum_suite_config.json','w'), indent=2)\nprint('wrote pna_sum suite config')\nPYEOF\npython3 scripts/run_flm_kaggle.py --config /kaggle/working/pna_sum_suite_config.json"
+  "job": "scaling_pilot",
+  "scaling_pilot": {
+    "DATA_DIR": "/kaggle/input/datasets/rfenwick/soda-1b-finewebedu",
+    "OUT_DIR": "/kaggle/working/results/memv2_pna_rms",
+    "MAX_STEPS": "2000",
+    "BATCH_SIZE": "1",
+    "GRAD_ACCUM": "16",
+    "DTYPE": "float32",
+    "RESUME": "1",
+    "GATE_FORM": "pna_rms",
+    "MAX_GRAD_NORM_SKIP": "50"
+  }
 }

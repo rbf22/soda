@@ -1,0 +1,48 @@
+{
+  "probe": "suite-scale counting/MQAR gate for gate_form=pna_sum (2/3 sum, unbounded), mem arm (Dec 2026, sodacan v23)",
+  "run_params": {
+    "steps": 5000,
+    "nb": 20,
+    "d_model": 128,
+    "n_layers": 4,
+    "mem_state": 16,
+    "ctx": 1024,
+    "gate_form": "pna_sum",
+    "mem_mode": "global",
+    "mode": "clean",
+    "seeds_gpu0": "0,1",
+    "seeds_gpu1": "2,3"
+  },
+  "mem_pna_sum": {
+    "count_N32": 1.0,
+    "count_N128": 1.0,
+    "count_N256": 0.9755,
+    "mqar4": 0.6411,
+    "mqar8": 0.5586
+  },
+  "per_gpu": {
+    "gpu0_seeds01": {
+      "count_N256": 0.951,
+      "mqar8": 0.7026
+    },
+    "gpu1_seeds23": {
+      "count_N256": 1.0,
+      "mqar8": 0.4146
+    }
+  },
+  "reference": {
+    "mem_sum_rmsnorm": {
+      "count_N256": 0.9896,
+      "mqar8": 0.9755
+    },
+    "mem_plain_pna": {
+      "count_N256": 0.9997,
+      "mqar8": 0.4193
+    },
+    "mem_pna_rms": {
+      "count_N256": 0.9859,
+      "mqar8": 0.9943
+    }
+  },
+  "verdict": "pna_sum MQAR8 0.5586 - between plain pna (0.42) and restored (0.99) but below 0.9 bar, high seed variance (0.70 vs 0.41). Fractions alone do not restore recall. DECISION: adopt pna_rms as mem-v2 merge (dominates v1: LM -0.22@1000, counting 0.986, MQAR 0.994). Plain pna remains documented LM-only option."
+}
