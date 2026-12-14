@@ -3,6 +3,8 @@
 > Consolidated Dec 2026 from the former `docs/{finding,1b_design,paper_validation,review_followup,reviewer_response,upstream_audit,run_notes,kaggle_flm_suite_results,flm_benchmark_results}.md`,
 > which are deleted. `article/` (narrative article, scaling proposal, figures) and
 > `docs/lambda_grant_application.md` remain separate artifacts and are not sources of truth.
+> The Dec 2026 scaling-ablation campaign (Phases A–E) is reviewed as one set in
+> `docs/scaling_ablation_review.md`.
 
 **Reframe of SODA.** Not "convex tree + attention replacement" but a **causal, sub-quadratic LLM whose memory *is* Fenwick.** One algebraic skeleton, one (or two) memory modes, exact recall **and** counting, ordered and bounded, `O(N log N)`/`O(N)` prefill, **`O(log N)` decode state in *both* modes (shared stack; `O(1)` amortized append)** — no `O(N²)`, no graph/edge-list GNN, tensor-core-friendly.
 
