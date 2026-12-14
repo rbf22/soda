@@ -1,0 +1,74 @@
+[
+  {
+    "variant": "pna_baseline",
+    "gate_form": "pna",
+    "steps": 1500,
+    "seeds": [
+      0
+    ],
+    "mqar8": 0.4167,
+    "mqar8_seeds": [
+      0.4167
+    ]
+  },
+  {
+    "variant": "pna_qk_norm",
+    "gate_form": "pna",
+    "steps": 1500,
+    "seeds": [
+      0
+    ],
+    "mqar8": 0.4271,
+    "mqar8_seeds": [
+      0.4271
+    ]
+  },
+  {
+    "variant": "pna_qkv_norm",
+    "gate_form": "pna",
+    "steps": 1500,
+    "seeds": [
+      0
+    ],
+    "mqar8": 0.9979,
+    "mqar8_seeds": [
+      0.9979
+    ]
+  },
+  {
+    "variant": "pna_input_norm",
+    "gate_form": "pna",
+    "steps": 1500,
+    "seeds": [
+      0
+    ],
+    "mqar8": 0.4135,
+    "mqar8_seeds": [
+      0.4135
+    ]
+  },
+  {
+    "variant": "pna_input_qk_norm",
+    "gate_form": "pna",
+    "steps": 1500,
+    "seeds": [
+      0
+    ],
+    "mqar8": 0.9677,
+    "mqar8_seeds": [
+      0.9677
+    ]
+  },
+  {
+    "variant": "pna_rms_control",
+    "gate_form": "pna_rms",
+    "steps": 1500,
+    "seeds": [
+      0
+    ],
+    "mqar8": 0.9865,
+    "mqar8_seeds": [
+      0.9865
+    ]
+  }
+]

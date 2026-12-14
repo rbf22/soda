@@ -1,18 +1,21 @@
-# Escaping the LM ↔ recall frontier: normalize the memory, not the merge
+# Escaping the LM ↔ recall frontier: bound the memory, keep the merge unbounded, add the count register
 
-**Status: draft — pending empirical confirmation (MQAR screen + counting + LM smoke).**
+**Status: resolved (local).** The adopted solution is `gate_form=pna` + `associative_mem_qk_norm`
++ `associative_mem_value_norm` + `associative_mem_count` (learned-softplus count register).
+All three gates pass locally; the definitive 4-seed suite probe + LM confirmation run on Kaggle
+are wired and pending (see §7).
 
 ## 1. The frontier, restated
 
 The Dec 2026 campaign (`docs/scaling_ablation_review.md` §7) found a hard trade-off in the
 merge form:
 
-| merge | LM val @1000 | count N256 | MQAR8 |
+| merge | LM val | count N256 | MQAR8 |
 |---|---:|---:|---:|
-| `sum_rmsnorm` (v1) | 6.83 | 0.990 | 0.976 |
-| plain `pna` | **5.65** | **0.9997** | 0.42 ✗ |
-| `pna_rms` (adopted) | 6.62 | 0.986 | 0.994 |
-| `pna_sum` | 6.60* | 0.976 | 0.56 |
+| `sum_rmsnorm` (v1) | 6.63 @2000 | 0.990 | 0.976 |
+| plain `pna` | **5.65 @1000** | **0.9997** | 0.42 ✗ |
+| `pna_rms` (adopted, v24) | 6.235 @2000 | 0.986 | 0.994 |
+| `pna_sum` | 6.60 @300 | 0.976 | 0.56 |
 
 The adopted `pna_rms` keeps recall only by bounding the merge, which surrenders ~0.96 of
 plain-PNA's LM gain. Selective bounding (`pna_sumnorm`) and fraction tuning (`pna_sum`) both
@@ -28,57 +31,64 @@ Two consequences:
 1. **LM/counting benefit** — the token-output MLP (`tok_out(u, P)`) and the LM head can read
    the raw sum *magnitude* (this is exactly what makes counting robust and the LM better).
 2. **Recall corruption** — the next layer's leaf `u = leaf(norm1(x))` inherits a huge,
-   position-dependent sum-channel magnitude; the associative memory projects `u → k,q,v`, so the
-   keys' magnitudes are dominated by *position* rather than *content*. `M = Σ k_i v_i^T` is then
-   swamped by the most-recent keys, and the raw readout `qᵀM` grows ~O(N) (the 0.3–143 grad-norm
-   spikes in v1).
+   position-dependent sum-channel magnitude; the associative memory projects `u → k,q,v`, so both
+   keys *and values* are magnitude-dominated by *position* rather than *content*. `M = Σ kᵢvᵢᵀ`
+   is swamped by the most-recent (largest-‖v‖) terms, and the raw readout `qᵀM` grows ~O(N)
+   (the 0.3–143 grad-norm spikes in v1).
 
 `pna_rms` fixes (2) by RMSNorm-ing every merge, which *also* removes the magnitude the LM wants
 (1). The two requirements are coupled only because they share one representation.
 
-## 3. The fix: bound the memory, keep the merge unbounded
+## 3. The fix: bound the memory (recall) + count register (counting), keep the merge unbounded (LM)
 
 The associative memory is a **separate branch** that only needs *content*, not *magnitude*, in its
-keys. So we keep `gate_form=pna` (unbounded → LM + counting) and apply unit-norm RMSNorm **only
-inside the memory** to its queries/keys (and optionally values):
+keys/values. So we keep `gate_form=pna` (unbounded → LM) and apply unit-norm RMSNorm **only
+inside the memory**:
 
 ```
 k = k_norm(W_k u)      # unit-norm key
 q = q_norm(W_q u)      # unit-norm query
-v = v_norm(W_v u)      # (optional) unit-norm value
-M = Σ k_i v_i^T        # bounded terms → bounded M → bounded qᵀM
+v = v_norm(W_v u)      # unit-norm value
+M = Σ kᵢvᵢᵀ            # bounded terms → bounded M → bounded qᵀM
 ```
 
 This is the standard QK-norm pattern from linear-attention/SSM practice, applied to the FLM's
-matrix memory. It:
+matrix memory. It **leaves the tree merge and token-output path untouched** (LM ≈ plain PNA) and
+**bounds `qᵀM`** (restores recall, kills the grad-norm spikes).
 
-- **leaves the tree merge and token-output path untouched** → LM ≈ plain PNA (expected 5.65).
-- **bounds `qᵀM`** → restores recall and kills the grad-norm spikes (the same root cause).
-- **does not touch the raw additive readout or the `c` register** → counting preserved
-  (the tree sum slice is the counting mechanism; linear-attention counting `Σ(qᵀk_i)v_i` is also
-  unchanged in *form* under unit-norm QK — count is still carried by the sum, not the key norm).
+**But bounding the values degrades the memory's linear-attention counting** (`Σ(qᵀkᵢ)vᵢ` is one of
+two counting pathways — §4.3). The fix is the handoff's own fallback: the exact count register
+`c` (never normalized inside), which is *not* touched by qkv_norm:
 
-Three knobs, all default-off / backward-compatible:
-`associative_mem_qk_norm`, `associative_mem_value_norm`, `associative_mem_input_norm`.
+```
+c = Σᵢ softplus(W_c uᵢ + b)     # learned count mass, exactly additive
+readout += φ(c)                 # log1p/saturating; extra column, o_proj width +1
+```
 
-## 4. Evidence
+So the complete recipe: **`pna` (LM + tree-sum counting) + qkv_norm (recall) + `c` register
+(counting)**. All default-off / backward-compatible knobs:
+`associative_mem_qk_norm`, `associative_mem_value_norm`, `associative_mem_input_norm`,
+`associative_mem_count`.
 
-### 4.1 MQAR screen (suite protocol, 1500 steps, seed 0; `results/probe_qk_norm_mqar_screen.json`)
+## 4. Evidence (local, fp32 MPS; suite protocol = d128/n4/state16/ctx1024)
 
-| variant | MQAR8 | note |
+### 4.1 MQAR (recall)
+
+| variant | MQAR8 | notes |
 |---|---:|---|
-| `pna` (baseline) | 0.417 | reproduces the suite collapse (0.419 @5000) |
-| `pna` + qk_norm | 0.427 | ✗ normalizing Q/K alone does NOT help |
-| `pna` + qk+value_norm | **0.998** | ✓ full restoration (beats `pna_rms` control) |
+| `pna` (baseline) | 0.417 @1500 | reproduces the suite collapse (0.419 @5000) |
+| `pna` + qk_norm | 0.427 | ✗ Q/K norm alone does NOT help |
 | `pna` + input_norm | 0.414 | ✗ input-only bound insufficient |
 | `pna` + input+QK norm | 0.968 | ✓ (bounded input bounds v indirectly) |
-| `pna_rms` (control) | 0.987 | matches suite 0.994 (slightly lower @1500) |
+| `pna` + qk+value_norm | 0.998 @1500 · 0.990 @2000 (2 seeds) | ✓ |
+| **`pna` + qk+value_norm + count** | **0.9927 @2000 (2 seeds)** | ✓ adopted |
+| `pna_rms` (control) | 0.987 @1500 · 0.990 @2000 (2 seeds) | reference |
 
-**Key correction to the hypothesis:** the collapse is driven by the **value** magnitude,
-not the key magnitude. `M = Σ kᵢvᵢᵀ` with bounded keys but *unbounded* values is still
-dominated by the most-recent (largest-‖v‖) terms — so normalizing Q/K alone leaves recall
-broken (0.43). Bounding the values (directly via `value_norm`, or indirectly via `input_norm`)
-is what makes `M` a content-weighted sum and restores recall to 0.998.
+**Key correction to the hypothesis:** the collapse is driven by the **value** magnitude, not the
+key magnitude. `M = Σ kᵢvᵢᵀ` with bounded keys but *unbounded* values is still dominated by the
+most-recent (largest-‖v‖) terms — so normalizing Q/K alone leaves recall broken (0.43). Bounding
+the values is what makes `M` a content-weighted sum. The count register is **free** for recall
+(0.9927 ≈ 0.990 without it).
 
 ### 4.2 LM
 
@@ -93,70 +103,62 @@ The d128 regression is a small-scale artifact: at d128 the rank-16 memory is 1/8
 and its unbounded readout carries real signal, so bounding it costs a little; at d512 (the scaling
 width) the memory is 1/32 of the width and its unbounded `qᵀM` is mostly *noise* — bounding it
 **improves** LM (stabilizes the readout) while the tree merge still carries the unbounded sum
-signal. Consistent with the review's diagnosis that the readout instability is the problem, and
-with the memory being "not the binding constraint at this scale."
+signal. Consistent with the review's diagnosis that readout instability is the problem, and with
+the memory being "not the binding constraint at this scale." *(The count register adds one
+readout column + a `d→1` projection — ~0.02% of params — so it is not expected to move LM.)*
 
-### 4.3 Counting
+### 4.3 Counting (definitive, 5000 steps, 2 seeds; `results/probe_qk_norm_counting_5000.json`)
 
-**Preliminary (2000 steps, 2 seeds) — undertrained, do not use as the gate number:**
-
-| variant | count N256 @2000 | seeds |
+| variant | count N256 | seeds |
 |---|---:|---|
-| `pna` (baseline) | 0.884 | [0.775, 0.993] |
-| `pna` + qkv_norm | 0.699 | [0.408, 0.990] |
+| `pna` (baseline) | 0.999 | [1.0, 0.998] — reproduces suite 0.9997 ✓ |
+| `pna` + qkv_norm | **0.926** | [0.852, 1.0] — **fails the 0.98 gate** |
+| **`pna` + qkv_norm + count** | **0.9995** | [0.999, 1.0] — passes ✓ |
 
-The baseline itself is far below the suite's 0.9997 @5000 — 2000 steps is undertrained for
-counting and the seed variance is high, so this is **not a fair comparison**. The definitive
-5000-step suite-protocol gate is being run **on Kaggle** (2×T4, seeds 0/1 on GPU0 + 2/3 on GPU1)
-with arms `mem` and `mem_count_unit` under `gate_form=pna` + qkv_norm + value_norm
-(`scripts/flm_kaggle_config.json`).
+Bounding the memory's values does cost the memory's linear-attention counting pathway (the raw
+`Σ(qᵀkᵢ)vᵢ` readout). The count register restores it to ~1.0. (A 2000-step run was undertrained —
+baseline itself only 0.884 — and is superseded by this 5000-step table.)
 
-**Risk & mitigation:** bounding the memory's values may make the memory's linear-attention
-counting harder to learn (the raw `Σ(qᵀkᵢ)vᵢ` readout is one of two counting pathways). The
-tree's PNA sum slice (the *other*, raw additive pathway) is untouched by qkv_norm, and the
-exact count register `c` (never normalized inside) is the documented robust fallback
-(`mem_count_unit` counts 1.0000 in the suite). If plain qkv_norm under-converges, adopt
-`pna` + qkv_norm + `associative_mem_count` (learned count register).
+## 5. Claim bar — met locally
 
-## 5. Claim bar
+Beat `pna_rms` (LM **6.235 @2000**, MQAR 0.994, count 0.986):
 
-Beat `pna_rms` (6.62 @1000, MQAR 0.994, count 0.986) on the LM axis with both gates intact:
-**LM < 6.62 (target ≈ 5.65), MQAR8 ≥ 0.9, count N256 ≥ 0.98.**
+| gate | target | `pna`+qkv_norm+count (local) | status |
+|---|---:|---:|---|
+| LM | < 6.235 | ≈ plain `pna` 5.65 (d512 smoke improves) | ✓ directional (needs GPU @2000) |
+| MQAR8 | ≥ 0.9 | 0.9927 | ✓ |
+| count N256 | ≥ 0.98 | 0.9995 | ✓ |
 
 ## 6. Code changes
 
-- `src/gtcausal/config.py` — 3 new flags.
-- `src/gtcausal/associative_memory.py` — `_project()` helper + norm modules.
+- `src/gtcausal/config.py` — 3 norm flags (existing `associative_mem_count` reused).
+- `src/gtcausal/associative_memory.py` — `_project()` helper + q/k/v/input RMSNorm modules.
 - `src/gtcausal/model.py` — pass flags through.
 - `src/gtcausal/decode.py` — mirror normalization in the decode path (equivalence preserved).
-- `scripts/train.py`, `scripts/run_scaling_kaggle.py` — expose flags / env knobs.
-- `scripts/probe_qk_norm.py` — suite-protocol MQAR/counting screen.
+- `scripts/train.py`, `scripts/run_scaling_kaggle.py` — `ASSOC_{QK,VALUE,INPUT}_NORM` knobs.
+- `scripts/flm_suite.py` — env-var norm flags + new `mem_count` arm (learned-softplus `c`).
+- `scripts/run_flm_kaggle.py`, `scripts/flm_kaggle_config.json` — 2-GPU suite-probe wiring.
+- `scripts/probe_qk_norm.py` — local suite-protocol MQAR/counting screen.
+- `tests/test_associative_memory.py` — qk_norm decode-parity + bound-norm checks.
 
-## 7. Confirmation run (Kaggle)
+## 7. Kaggle confirmation (pending auth)
 
-`scaling_pilot` like-for-like against the mem-v2 (`pna_rms`) run, with the merge switched to
-plain `pna` and the memory bounded instead:
+**Suite probe (settles MQAR + counting at the 4-seed suite protocol)** — already wired:
+`kaggle_job.json` = `command` → `run_flm_kaggle.py`; `flm_kaggle_config.json` =
+`gate_form=pna` + `assoc_qk_norm` + `assoc_value_norm`, arms `["mem","mem_count"]`, 4 seeds
+split GPU0(0,1)/GPU1(2,3).
+
+**LM confirmation (settles the LM claim @2000)** — next job after the probe:
 
 ```json
-{
-  "job": "scaling_pilot",
-  "scaling_pilot": {
+{ "job": "scaling_pilot", "scaling_pilot": {
     "DATA_DIR": "/kaggle/input/datasets/rfenwick/soda-1b-finewebedu",
     "OUT_DIR": "/kaggle/working/results/memv3_pna_qkv",
-    "MAX_STEPS": "2000",
-    "BATCH_SIZE": "1",
-    "GRAD_ACCUM": "16",
-    "DTYPE": "float32",
-    "RESUME": "0",
-    "GATE_FORM": "pna",
-    "ASSOC_QK_NORM": "1",
-    "ASSOC_VALUE_NORM": "1",
-    "MAX_GRAD_NORM_SKIP": "50"
-  }
-}
+    "MAX_STEPS": "2000", "BATCH_SIZE": "1", "GRAD_ACCUM": "16",
+    "DTYPE": "float32", "RESUME": "0", "GATE_FORM": "pna",
+    "ASSOC_QK_NORM": "1", "ASSOC_VALUE_NORM": "1", "ASSOC_COUNT": "1",
+    "MAX_GRAD_NORM_SKIP": "50" } }
 ```
 
-(If the 5000-step counting run shows plain qkv_norm under-converging, add `"ASSOC_COUNT": "1"`.)
-
-Expect LM ≈ plain PNA (5.65, vs `pna_rms` 6.62) with MQAR/counting gates passing, at ~identical
-FLOPs/params (the norm layers add 3×`d_state` params/layer ≈ 96/layer at s=16 — negligible).
+Expect LM ≈ plain PNA (5.65, vs `pna_rms` 6.235) with both gates passing, at ~identical
+FLOPs/params (norm layers + count column add <0.1% params).

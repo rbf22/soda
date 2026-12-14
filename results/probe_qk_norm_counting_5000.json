@@ -1,0 +1,44 @@
+[
+  {
+    "variant": "pna_qkv_norm",
+    "gate_form": "pna",
+    "steps": 5000,
+    "seeds": [
+      0,
+      1
+    ],
+    "count_N256": 0.926,
+    "count_N256_seeds": [
+      0.8521,
+      1.0
+    ]
+  },
+  {
+    "variant": "pna_baseline",
+    "gate_form": "pna",
+    "steps": 5000,
+    "seeds": [
+      0,
+      1
+    ],
+    "count_N256": 0.999,
+    "count_N256_seeds": [
+      1.0,
+      0.9979
+    ]
+  },
+  {
+    "variant": "pna_qkv_norm_count",
+    "gate_form": "pna",
+    "steps": 5000,
+    "seeds": [
+      0,
+      1
+    ],
+    "count_N256": 0.9995,
+    "count_N256_seeds": [
+      0.999,
+      1.0
+    ]
+  }
+]

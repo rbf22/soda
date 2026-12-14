@@ -1,0 +1,44 @@
+[
+  {
+    "variant": "pna_qkv_norm",
+    "gate_form": "pna",
+    "steps": 2000,
+    "seeds": [
+      0,
+      1
+    ],
+    "mqar8": 0.9901,
+    "mqar8_seeds": [
+      0.9802,
+      1.0
+    ]
+  },
+  {
+    "variant": "pna_qkv_norm_count",
+    "gate_form": "pna",
+    "steps": 2000,
+    "seeds": [
+      0,
+      1
+    ],
+    "mqar8": 0.9927,
+    "mqar8_seeds": [
+      0.9854,
+      1.0
+    ]
+  },
+  {
+    "variant": "pna_rms_control",
+    "gate_form": "pna_rms",
+    "steps": 2000,
+    "seeds": [
+      0,
+      1
+    ],
+    "mqar8": 0.9896,
+    "mqar8_seeds": [
+      0.999,
+      0.9802
+    ]
+  }
+]
