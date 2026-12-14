@@ -20,7 +20,7 @@
   "assoc_input_norm": false,
   "arms": [
     "mem",
-    "mem_count_unit"
+    "mem_count"
   ],
   "results_dir": "results"
 }

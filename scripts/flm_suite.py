@@ -45,6 +45,7 @@ torch.set_num_threads(4)
 ARM_KWARGS = {
     "tree": {"associative_mem_state": 0},
     "mem": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","global")},
+    "mem_count": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","global"), "associative_mem_count": True},
     "mem_norm": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","global"), "associative_mem_normalize": True},
     "mem_hybrid": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","global"), "associative_mem_hybrid": True},
     "mem_count_unit": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","global"), "associative_mem_count": True,
