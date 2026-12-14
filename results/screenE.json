@@ -1,0 +1,49 @@
+{
+  "screenE": "300 steps bs1xga16; selective-bounding / sum-heavy PNA variants (Dec 2026)",
+  "f1_pna_sumnorm_thirds_sumnormonly": [
+    {
+      "step": 100,
+      "train_loss": 7.3004,
+      "val_loss": 7.3638,
+      "tokens_s": 2139
+    },
+    {
+      "step": 200,
+      "train_loss": 7.1876,
+      "val_loss": 7.0121,
+      "tokens_s": 2130
+    },
+    {
+      "step": 300,
+      "train_loss": 6.8846,
+      "val_loss": 6.9318,
+      "tokens_s": 2128
+    }
+  ],
+  "f2_pna_sum_2thirds_unbounded": [
+    {
+      "step": 100,
+      "train_loss": 7.2063,
+      "val_loss": 7.2592,
+      "tokens_s": 2130
+    },
+    {
+      "step": 200,
+      "train_loss": 6.8907,
+      "val_loss": 6.7296,
+      "tokens_s": 2119
+    },
+    {
+      "step": 300,
+      "train_loss": 6.5462,
+      "val_loss": 6.6002,
+      "tokens_s": 2117
+    }
+  ],
+  "reference@300": {
+    "plain_pna": 6.6275,
+    "pna_rms": 6.9511,
+    "mem_v1": 7.3178
+  },
+  "verdict": "F2 pna_sum val6.6002@300 RETAINS plain-PNA LM gain (full). F1 6.9318 ~ pna_rms (selective norm costs same as full norm). F2 goes to suite MQAR/counting probe: if MQAR restored at >=0.9 with LM gain intact, pna_sum is the both-worlds merge."
+}

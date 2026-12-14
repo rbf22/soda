@@ -352,6 +352,11 @@ on LM + counting + MQAR and is the mem-v2 merge candidate. **1000-step LM confir
 (Phase D, `results/phaseD.json`): `pna_rms` seeds 0/1 best val 6.5661/6.6636 (mean 6.615)
 vs v1 6.8341 (−0.22; seed spread 0.10) and plain pna 5.6525 — i.e. RMSNorm-after-merge
 surrenders ~0.96 of plain PNA's LM gain to restore MQAR, retaining a modest −0.22 over v1.**
+Screen E (300 steps, `results/screenE.json`): selective bounding does **not** work —
+`pna_sumnorm` (norm on sum slice only) 6.9318@300 ≈ `pna_rms` 6.9511. But sum-heavy
+unbounded `pna_sum` (⅙ convex / ⅔ sum / ⅙ max) **retains the full LM gain: 6.6002@300**
+(vs plain pna 6.6275) — it went to a suite MQAR/counting probe Dec 2026 to test whether
+majority-additive channels restore recall at no LM cost.
 Trade-off frontier: plain `pna` = best LM (5.65@1000), counting ✓, no MQAR (0.42);
 `pna_rms` = intermediate LM (6.62@1000), counting ✓ (0.986), MQAR ✓ (0.994);
 `sum_rmsnorm` = worst LM (6.83@1000), counting ✓, MQAR ✓ (0.976). Transformer ref 5.21.
