@@ -44,6 +44,9 @@ ASSOC_COUNT_MODE = os.environ.get("ASSOC_COUNT_MODE", "learned_softplus")
 ASSOC_COUNT_READOUT = os.environ.get("ASSOC_COUNT_READOUT", "log1p")
 ASSOC_READOUT_SCALE = os.environ.get("ASSOC_READOUT_SCALE", "0") == "1"
 ASSOC_SMALL_O_INIT = os.environ.get("ASSOC_SMALL_O_INIT", "0") == "1"
+ASSOC_QK_NORM = os.environ.get("ASSOC_QK_NORM", "0") == "1"
+ASSOC_VALUE_NORM = os.environ.get("ASSOC_VALUE_NORM", "0") == "1"
+ASSOC_INPUT_NORM = os.environ.get("ASSOC_INPUT_NORM", "0") == "1"
 LOCAL_ATTN_BLOCK = os.environ.get("LOCAL_ATTN_BLOCK", "0")
 PREFIX_ATTENTION = os.environ.get("PREFIX_ATTENTION", "0") == "1"
 MAX_GRAD_NORM_SKIP = os.environ.get("MAX_GRAD_NORM_SKIP", "0")
@@ -75,6 +78,12 @@ if ASSOC_READOUT_SCALE:
     MEM_EXTRA += ["--associative_mem_readout_scale"]
 if ASSOC_SMALL_O_INIT:
     MEM_EXTRA += ["--associative_mem_small_o_init"]
+if ASSOC_QK_NORM:
+    MEM_EXTRA += ["--associative_mem_qk_norm"]
+if ASSOC_VALUE_NORM:
+    MEM_EXTRA += ["--associative_mem_value_norm"]
+if ASSOC_INPUT_NORM:
+    MEM_EXTRA += ["--associative_mem_input_norm"]
 
 ARMS = {
     "mem": {

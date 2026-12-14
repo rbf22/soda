@@ -56,6 +56,9 @@ def build_model(args):
             associative_mem_count_init_bias=args.associative_mem_count_init_bias,
             associative_mem_readout_scale=args.associative_mem_readout_scale,
             associative_mem_small_o_init=args.associative_mem_small_o_init,
+            associative_mem_qk_norm=args.associative_mem_qk_norm,
+            associative_mem_value_norm=args.associative_mem_value_norm,
+            associative_mem_input_norm=args.associative_mem_input_norm,
         )
         return GTCausalLM(cfg)
     if args.model == "b1":
@@ -144,6 +147,9 @@ def main():
     ap.add_argument("--associative_mem_count_init_bias", type=float, default=0.0)
     ap.add_argument("--associative_mem_readout_scale", action="store_true")  # raw readout / sqrt(d_state)
     ap.add_argument("--associative_mem_small_o_init", action="store_true")  # o_proj init std 0.02/sqrt(d_state)
+    ap.add_argument("--associative_mem_qk_norm", action="store_true")       # RMSNorm queries & keys (unit-norm QK)
+    ap.add_argument("--associative_mem_value_norm", action="store_true")    # RMSNorm values (bounds M)
+    ap.add_argument("--associative_mem_input_norm", action="store_true")    # RMSNorm memory input u
     ap.add_argument("--max_grad_norm_skip", type=float, default=0.0)  # >0: skip optimizer step when pre-clip grad norm exceeds this
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default=None)

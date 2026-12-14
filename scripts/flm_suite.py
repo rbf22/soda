@@ -74,6 +74,11 @@ def make(kind, seed, vocab, ctx):
         return TransformerLM(vocab, D_MODEL, N_LAYERS, 4, ctx)
     kw = dict(vocab_size=vocab, d_model=D_MODEL, n_layers=N_LAYERS,
               swiglu_mlp=True, merge_mlp=False, max_train_len=ctx, gate_form=os.environ.get("GATE_FORM","sum_rmsnorm"), **ARM_KWARGS[kind])
+    for flag, env in (("associative_mem_qk_norm", "ASSOC_QK_NORM"),
+                      ("associative_mem_value_norm", "ASSOC_VALUE_NORM"),
+                      ("associative_mem_input_norm", "ASSOC_INPUT_NORM")):
+        if os.environ.get(env) == "1":
+            kw[flag] = True
     return GTCausalLM(GTCausalConfig(**kw))
 
 TRAIN_LOG_EVERY = 10  # log training progress every N steps so long runs stay visible in logs

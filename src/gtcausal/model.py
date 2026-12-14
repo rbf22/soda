@@ -69,6 +69,9 @@ class TreeMixerLayer(nn.Module):
                 eps=config.associative_mem_eps,
                 count_init_bias=config.associative_mem_count_init_bias,
                 readout_scale=config.associative_mem_readout_scale,
+                qk_norm=config.associative_mem_qk_norm,
+                value_norm=config.associative_mem_value_norm,
+                input_norm=config.associative_mem_input_norm,
             )
             if config.associative_mem_state > 0
             else None

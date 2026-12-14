@@ -4,7 +4,7 @@
   "repo_url": "https://github.com/rbf22/soda.git",
   "clone": true,
   "push": true,
-  "mode": "resume",
+  "mode": "clean",
   "steps": 5000,
   "nb": 20,
   "d_model": 128,
@@ -13,18 +13,14 @@
   "ctx": 1024,
   "seeds_gpu0": "0,1",
   "seeds_gpu1": "2,3",
-  "gate_form": "sum_rmsnorm",
+  "gate_form": "pna",
   "mem_mode": "global",
+  "assoc_qk_norm": true,
+  "assoc_value_norm": true,
+  "assoc_input_norm": false,
   "arms": [
-    "tree",
     "mem",
-    "mem_norm",
-    "mem_hybrid",
-    "mem_count_unit",
-    "mem_norm_count_unit",
-    "mem_hybrid_count",
-    "mem+local64",
-    "transformer"
+    "mem_count_unit"
   ],
   "results_dir": "results"
 }

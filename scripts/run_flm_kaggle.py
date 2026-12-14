@@ -172,6 +172,9 @@ def main():
         "N_LAYERS": str(n_layers), "MEM_STATE": str(mem_state), "CTX": str(ctx),
         "GATE_FORM": str(gate_form), "MEM_MODE": str(mem_mode),
         "ARMS_ORDER": json.dumps(arms),
+        "ASSOC_QK_NORM": str(int(bool(cfg.get("assoc_qk_norm", False)))),
+        "ASSOC_VALUE_NORM": str(int(bool(cfg.get("assoc_value_norm", False)))),
+        "ASSOC_INPUT_NORM": str(int(bool(cfg.get("assoc_input_norm", False)))),
     }
 
     # ---- restart handling (CORE) ----
@@ -202,6 +205,9 @@ def main():
 
     run_params = {"steps": steps, "nb": nb, "d_model": d_model, "n_layers": n_layers,
                   "mem_state": mem_state, "ctx": ctx, "gate_form": gate_form, "mem_mode": mem_mode,
+                  "assoc_qk_norm": bool(cfg.get("assoc_qk_norm", False)),
+                  "assoc_value_norm": bool(cfg.get("assoc_value_norm", False)),
+                  "assoc_input_norm": bool(cfg.get("assoc_input_norm", False)),
                   "mode": mode, "seeds_gpu0": seeds_gpu0, "seeds_gpu1": seeds_gpu1}
     merged = merge(gpu0_path, gpu1_path, out_path, arms, run_params=run_params)
     print(f"\nmerged -> {out_path}", flush=True)

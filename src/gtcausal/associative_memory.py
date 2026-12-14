@@ -21,7 +21,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from .tree import next_power_of_two
+from .tree import RMSNorm, next_power_of_two
 
 # stack entry: (level, M, z, c), where z/c may be None
 AssocBlock = Tuple[int, torch.Tensor, Optional[torch.Tensor], Optional[torch.Tensor]]
@@ -92,6 +92,9 @@ class AssociativeMemory(nn.Module):
         eps: float = 1e-6,
         count_init_bias: float = 0.0,
         readout_scale: bool = False,
+        qk_norm: bool = False,
+        value_norm: bool = False,
+        input_norm: bool = False,
     ):
         super().__init__()
         if mode not in ("fenwick", "global"):
@@ -113,6 +116,13 @@ class AssociativeMemory(nn.Module):
         self.count_readout = count_readout
         self.eps = eps
         self.readout_scale = readout_scale
+        self.qk_norm = qk_norm
+        self.value_norm = value_norm
+        self.input_norm = input_norm
+        self.input_norm_layer = RMSNorm(d_model) if input_norm else None
+        self.q_norm = RMSNorm(d_state) if qk_norm else None
+        self.k_norm = RMSNorm(d_state) if qk_norm else None
+        self.v_norm = RMSNorm(d_state) if value_norm else None
         self.k_proj = nn.Linear(d_model, d_state, bias=False)
         self.v_proj = nn.Linear(d_model, d_state, bias=False)
         self.q_proj = nn.Linear(d_model, d_state, bias=False)
@@ -132,6 +142,24 @@ class AssociativeMemory(nn.Module):
         if hybrid:
             self.output_width += self.d_state
         self.o_proj = nn.Linear(self.output_width + (1 if use_count else 0), d_model, bias=False)
+
+    def _project(self, u: torch.Tensor):
+        """Project ``u`` to ``(q, k, key, v)`` with optional QK/value normalization.
+
+        ``input_norm`` is applied by the caller (so the count projection can share
+        the same normalized input); this method applies only the post-projection
+        ``qk_norm``/``value_norm``.
+        """
+        k = self.k_proj(u)
+        v = self.v_proj(u)
+        q = self.q_proj(u)
+        if self.qk_norm:
+            k = self.k_norm(k)
+            q = self.q_norm(q)
+        if self.value_norm:
+            v = self.v_norm(v)
+        key = _key_feature(k, self.key_feature)
+        return q, k, key, v
 
     def _readout(self, q: torch.Tensor, M: torch.Tensor,
                  z: Optional[torch.Tensor], c: Optional[torch.Tensor]) -> torch.Tensor:
@@ -164,10 +192,9 @@ class AssociativeMemory(nn.Module):
         """Parallel prefix readout. u: [B,T,D]; returns [B,T,D]."""
         B, T, _ = u.shape
         Tp = next_power_of_two(T)
-        k = self.k_proj(u)
-        v = self.v_proj(u)
-        q = self.q_proj(u)
-        key = _key_feature(k, self.key_feature)
+        if self.input_norm:
+            u = self.input_norm_layer(u)
+        q, k, key, v = self._project(u)
         if Tp != T:
             # pad after projection/feature map so padding contributes exactly zero
             key = F.pad(key, (0, 0, 0, Tp - T))

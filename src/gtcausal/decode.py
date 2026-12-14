@@ -82,25 +82,19 @@ class GTCausalDecoder:
 
         tree_out = layer.tok_out(u.unsqueeze(1), P.unsqueeze(1)).squeeze(1)
         if layer.assoc_mem is not None:
-            q = layer.assoc_mem.q_proj(u)
-            k = layer.assoc_mem.k_proj(u)
-            v = layer.assoc_mem.v_proj(u)
-            if layer.assoc_mem.key_feature == "relu":
-                key = F.relu(k)
-            elif layer.assoc_mem.key_feature == "softplus":
-                key = F.softplus(k)
-            else:
-                key = k
+            am = layer.assoc_mem
+            uu = am.input_norm_layer(u) if am.input_norm else u
+            q, k, key, v = am._project(uu)
             leaf_matrix = key.unsqueeze(-1) * v.unsqueeze(-2)
-            z = key if layer.assoc_mem.collect_z else None
-            if not layer.assoc_mem.use_count:
+            z = key if am.collect_z else None
+            if not am.use_count:
                 c = None
-            elif layer.assoc_mem.count_mode == "unit":
-                c = torch.ones(u.shape[0], 1, device=u.device, dtype=u.dtype)
+            elif am.count_mode == "unit":
+                c = torch.ones(uu.shape[0], 1, device=uu.device, dtype=uu.dtype)
             else:
-                c = F.softplus(layer.assoc_mem.c_proj(u) + layer.assoc_mem.count_bias)
-            tree_out = tree_out + layer.assoc_mem.query(q, st.assoc_stack)
-            layer.assoc_mem.push(st.assoc_stack, leaf_matrix, z, c)
+                c = F.softplus(am.c_proj(uu) + am.count_bias)
+            tree_out = tree_out + am.query(q, st.assoc_stack)
+            am.push(st.assoc_stack, leaf_matrix, z, c)
         x = x_in + tree_out
         if layer.swiglu is not None:
             x = x + layer.swiglu(layer.norm2(x))

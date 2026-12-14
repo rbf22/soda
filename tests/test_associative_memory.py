@@ -197,3 +197,31 @@ def test_product_state_addition_is_associative():
     assert torch.allclose(sum_M, sum(Ms))
     assert torch.allclose(sum_z, sum(zs))
     assert torch.allclose(sum_c, sum(cs))
+
+
+@pytest.mark.parametrize("kw", [
+    {"associative_mem_qk_norm": True},
+    {"associative_mem_value_norm": True},
+    {"associative_mem_input_norm": True},
+    {"associative_mem_qk_norm": True, "associative_mem_value_norm": True, "associative_mem_input_norm": True},
+])
+def test_qk_norm_decode_parity(kw):
+    cfg = GTCausalConfig(vocab_size=32, d_model=8, n_layers=1, gate_form="pna",
+                         associative_mem_state=4, max_train_len=32, **kw)
+    model = GTCausalLM(cfg).eval()
+    ids = torch.randint(0, 32, (1, 13))
+    with torch.no_grad():
+        parallel = model(ids)
+        incremental = decode_logits(model, ids)
+    assert torch.allclose(parallel, incremental, atol=1e-4)
+
+
+def test_qk_norm_bounds_key_norms():
+    mem = AssociativeMemory(8, 4, qk_norm=True, value_norm=True)
+    u = torch.randn(1, 13, 8)
+    with torch.no_grad():
+        q, k, key, v = mem._project(u)
+    # unit-RMS keys/queries/values (RMSNorm => mean square == 1 up to eps)
+    assert torch.allclose(k.pow(2).mean(-1), torch.ones(1, 13), atol=1e-2)
+    assert torch.allclose(q.pow(2).mean(-1), torch.ones(1, 13), atol=1e-2)
+    assert torch.allclose(v.pow(2).mean(-1), torch.ones(1, 13), atol=1e-2)

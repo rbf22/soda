@@ -48,6 +48,9 @@ class GTCausalConfig:
     associative_mem_count_init_bias: float = 0.0
     associative_mem_readout_scale: bool = False  # scale raw readout by 1/sqrt(d_state) (stabilize, preserves magnitude info)
     associative_mem_small_o_init: bool = False   # init o_proj with std 0.02/sqrt(d_state) instead of 0.02
+    associative_mem_qk_norm: bool = False        # RMSNorm queries & keys (unit-norm QK; stabilizes recall under unbounded merges)
+    associative_mem_value_norm: bool = False     # RMSNorm values (bounds M=sum k v^T under unbounded merges)
+    associative_mem_input_norm: bool = False     # RMSNorm the memory input u before projections
 
     # --- norm ---
     norm_eps: float = 1e-5
