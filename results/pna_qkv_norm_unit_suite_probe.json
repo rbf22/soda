@@ -1,0 +1,76 @@
+{
+  "probe": "suite-scale counting/MQAR gate for gate_form=pna + qkv/value-norm + UNIT count register (sodacan v26, Dec 2026)",
+  "run_params": {
+    "steps": 5000,
+    "nb": 20,
+    "d_model": 128,
+    "n_layers": 4,
+    "mem_state": 16,
+    "ctx": 1024,
+    "gate_form": "pna",
+    "mem_mode": "global",
+    "assoc_qk_norm": true,
+    "assoc_value_norm": true,
+    "assoc_input_norm": false,
+    "mode": "clean",
+    "seeds_gpu0": "0,4",
+    "seeds_gpu1": "1,5"
+  },
+  "arms": {
+    "mem_count_unit": {
+      "count_N32": 1.0,
+      "count_N128": 1.0,
+      "count_N256": 0.9995,
+      "mqar4": 0.999,
+      "mqar8": 0.9823
+    },
+    "mem": {
+      "count_N32": 1.0,
+      "count_N128": 1.0,
+      "count_N256": 0.9646,
+      "mqar4": 0.9997,
+      "mqar8": 0.9552
+    }
+  },
+  "per_gpu": {
+    "gpu0_seeds04": {
+      "mem_count_unit": {
+        "count_N256": 0.999,
+        "mqar4": 1.0,
+        "mqar8": 0.987
+      },
+      "mem": {
+        "count_N256": 1.0,
+        "mqar4": 1.0,
+        "mqar8": 0.9312
+      }
+    },
+    "gpu1_seeds15": {
+      "mem_count_unit": {
+        "count_N256": 1.0,
+        "mqar4": 0.9979,
+        "mqar8": 0.9776
+      },
+      "mem": {
+        "count_N256": 0.9292,
+        "mqar4": 0.9995,
+        "mqar8": 0.9792
+      }
+    }
+  },
+  "reference": {
+    "mem_pna_rms": {
+      "count_N256": 0.9859,
+      "mqar8": 0.9943
+    },
+    "mem_pna_qkv_learnedcount_v25": {
+      "count_N256": 0.9919,
+      "mqar8": 0.7833
+    },
+    "mem_pna_qkv_nocount_v25": {
+      "count_N256": 0.8057,
+      "mqar8": 0.9638
+    }
+  },
+  "verdict": "PASS both gates: mem_count_unit count_N256 0.9995 / MQAR8 0.9823 over seeds 0,1,4,5; both GPU seed-pairs pass both gates (GPU0 0.999/0.987, GPU1 1.000/0.978). Unit c fixes the v25 learned-c MQAR seed1 plateau (MQAR train loss reaches 1.373 vs 1.52 plateau for learned-softplus c) while retaining counting. mem control rerun: count 0.9646 / MQAR 0.9552 (counting still marginally below 0.98 bar without any count register). Adopted candidate: pna + qkv_norm + value_norm + unit count (saturating readout), pending LM confirmation @2000."
+}

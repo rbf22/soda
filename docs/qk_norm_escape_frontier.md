@@ -1,11 +1,11 @@
 # Escaping the LM ↔ recall frontier: bound the memory, keep the merge unbounded, add the count register
 
-**Status: INCONCLUSIVE at the definitive gate (Kaggle v25, 4 seeds) — seed-unstable.**
-Local 2-seed MPS screens passed all gates for `gate_form=pna` + `associative_mem_qk_norm`
-+ `associative_mem_value_norm` + `associative_mem_count` (learned-softplus `c`), but the
-sodacan v25 suite probe (same protocol, CUDA, seeds 0–3) does **not** clear both gates
-simultaneously for either the no-count or count variant (§4.4). Failures are per-seed-pair
-bimodal. Do not adopt yet; next step is to separate seed lottery from systematic interference.
+**Status: gates PASS with the unit count register (Kaggle v26). Adopted candidate:**
+`gate_form=pna` + `associative_mem_qk_norm` + `associative_mem_value_norm` +
+`associative_mem_count` with **`count_mode="unit"`, `count_readout="saturating"`**.
+The learned-softplus `c` (v25) was seed-unstable for MQAR; the unit register clears
+counting (0.9995) and MQAR (0.9823) on all four seeds tested {0,1,4,5} (§4.5).
+Remaining: LM confirmation @2000 steps (§7).
 
 ## 1. The frontier, restated
 
@@ -132,20 +132,30 @@ Neither variant clears both bars (count ≥0.98, MQAR ≥0.9) in the 4-seed mean
 concentrated in single seed-pairs (GPU0) while GPU1 is perfect on both gates for both arms —
 a bimodal seed lottery (mem_count seed=1 MQAR final train loss 1.52 vs ~1.37 for successful
 runs), mirroring the `pna_sum` seed variance (0.70/0.41). Local MPS 2-seed screens (2000-step
-MQAR) did not expose this. Verdict: **not yet proven**; needs failure-rate estimation
-(more seeds) and/or a stability fix (e.g. unit count register instead of learned-softplus).
+MQAR) did not expose this.
 
-## 5. Claim bar — NOT met at the definitive gate
+### 4.5 Unit-count follow-up (sodacan v26, seeds {0,1,4,5}; `results/pna_qkv_norm_unit_suite_probe.json`)
+
+| arm | count N256 | MQAR8 | GPU0 (seeds 0,4) | GPU1 (seeds 1,5) |
+|---|---:|---:|---|---|
+| **`mem_count_unit`** | **0.9995** ✓ | **0.9823** ✓ | 0.999 / 0.987 | 1.000 / 0.978 |
+| `mem` (control rerun) | 0.9646 ✗ (<0.98) | 0.9552 ✓ | 1.000 / 0.931 | 0.929 / 0.979 |
+
+The unit register (`c_t=1`, saturating readout — no learned `c_proj`) fixes both v25 failures:
+seed=1 MQAR now converges (train loss →1.373 vs the learned-`c` plateau at 1.52) and counting
+is restored without any count register being borderline. Both GPU seed-pairs pass both gates.
+This also matches the original suite: `mem_count_unit` under `sum_rmsnorm` was 4-seed-stable
+(count 1.000 / MQAR 0.976).
+
+## 5. Claim bar — capability gates met (unit count); LM pending
 
 Beat `pna_rms` (LM **6.235 @2000**, MQAR 0.994, count 0.986):
 
-| gate | target | local 2-seed MPS | Kaggle v25 4-seed | status |
-|---|---:|---:|---:|---|
-| LM | < 6.235 | ≈ plain `pna` 5.65 (d512 smoke improves) | not run yet | ⏳ |
-| MQAR8 (mem_count) | ≥ 0.9 | 0.9927 | 0.7833 | ✗ |
-| count N256 (mem_count) | ≥ 0.98 | 0.9995 | 0.9919 | ✓ |
-| MQAR8 (mem, no count) | ≥ 0.9 | 0.990 | 0.9638 | ✓ |
-| count N256 (mem, no count) | ≥ 0.98 | 0.926 | 0.8057 | ✗ |
+| gate | target | `pna`+qkv_norm+unit-count | status |
+|---|---:|---:|---|
+| LM | < 6.235 | ≈ plain `pna` 5.65 expected (d512 smoke improves) | ⏳ needs @2000 run |
+| MQAR8 | ≥ 0.9 | **0.9823** (v26, seeds 0,1,4,5) | ✓ |
+| count N256 | ≥ 0.98 | **0.9995** (v26) | ✓ |
 
 ## 6. Code changes
 
@@ -166,11 +176,12 @@ variant clears both gates. (Auth note: requires Kaggle CLI ≥1.8 for `KGAT_` to
 the working CLI is the Python 3.12 venv at `/tmp/kaggle-venv/bin/kaggle` 1.8.4 —
 the old Python 3.9 1.7.4.5 binary has been removed.)
 
-**Next discriminators:** (a) `mem_count_unit` arm (unit `c`, saturating readout — no learned
-`c_proj` to interfere with MQAR; this arm was 4-seed-stable under `sum_rmsnorm`) under
-`pna`+qkv_norm; (b) more seeds (e.g. 4–7) to estimate the per-seed failure rate of each arm;
-(c) check whether the GPU0 failures reproduce deterministically on rerun (same seed → same
-collapse would implicate init/optimization, not hardware nondeterminism).
+**Next discriminator (done, v26):** `mem_count_unit` passes both gates on seeds {0,1,4,5}
+(§4.5) — the learned-`c` interference hypothesis is confirmed for the seed=1 MQAR plateau.
+
+**LM confirmation (next, ~8.5h):** `scaling_pilot` with `GATE_FORM=pna`, `ASSOC_QK_NORM=1`,
+`ASSOC_VALUE_NORM=1`, `ASSOC_COUNT=1`, `ASSOC_COUNT_MODE=unit`,
+`ASSOC_COUNT_READOUT=saturating`, bs1×ga16, 2000 steps — target: beat `pna_rms` 6.235.
 
 **LM confirmation (settles the LM claim @2000)** — next job after the probe:
 
@@ -181,6 +192,7 @@ collapse would implicate init/optimization, not hardware nondeterminism).
     "MAX_STEPS": "2000", "BATCH_SIZE": "1", "GRAD_ACCUM": "16",
     "DTYPE": "float32", "RESUME": "0", "GATE_FORM": "pna",
     "ASSOC_QK_NORM": "1", "ASSOC_VALUE_NORM": "1", "ASSOC_COUNT": "1",
+    "ASSOC_COUNT_MODE": "unit", "ASSOC_COUNT_READOUT": "saturating",
     "MAX_GRAD_NORM_SKIP": "50" } }
 ```
 
