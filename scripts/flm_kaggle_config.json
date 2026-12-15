@@ -11,16 +11,16 @@
   "n_layers": 4,
   "mem_state": 16,
   "ctx": 1024,
-  "seeds_gpu0": "0,1",
-  "seeds_gpu1": "2,3",
+  "seeds_gpu0": "0,4",
+  "seeds_gpu1": "1,5",
   "gate_form": "pna",
   "mem_mode": "global",
   "assoc_qk_norm": true,
   "assoc_value_norm": true,
   "assoc_input_norm": false,
   "arms": [
-    "mem",
-    "mem_count"
+    "mem_count_unit",
+    "mem"
   ],
   "results_dir": "results"
 }
