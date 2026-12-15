@@ -1,9 +1,11 @@
 # Escaping the LM ↔ recall frontier: bound the memory, keep the merge unbounded, add the count register
 
-**Status: resolved (local).** The adopted solution is `gate_form=pna` + `associative_mem_qk_norm`
-+ `associative_mem_value_norm` + `associative_mem_count` (learned-softplus count register).
-All three gates pass locally; the definitive 4-seed suite probe + LM confirmation run on Kaggle
-are wired and pending (see §7).
+**Status: INCONCLUSIVE at the definitive gate (Kaggle v25, 4 seeds) — seed-unstable.**
+Local 2-seed MPS screens passed all gates for `gate_form=pna` + `associative_mem_qk_norm`
++ `associative_mem_value_norm` + `associative_mem_count` (learned-softplus `c`), but the
+sodacan v25 suite probe (same protocol, CUDA, seeds 0–3) does **not** clear both gates
+simultaneously for either the no-count or count variant (§4.4). Failures are per-seed-pair
+bimodal. Do not adopt yet; next step is to separate seed lottery from systematic interference.
 
 ## 1. The frontier, restated
 
@@ -119,15 +121,31 @@ Bounding the memory's values does cost the memory's linear-attention counting pa
 `Σ(qᵀkᵢ)vᵢ` readout). The count register restores it to ~1.0. (A 2000-step run was undertrained —
 baseline itself only 0.884 — and is superseded by this 5000-step table.)
 
-## 5. Claim bar — met locally
+### 4.4 Definitive Kaggle gate (sodacan v25, 5000 steps, seeds 0–3; `results/pna_qkv_norm_suite_probe.json`)
+
+| arm | count N256 | MQAR8 | GPU0 (seeds 0,1) | GPU1 (seeds 2,3) |
+|---|---:|---:|---|---|
+| `mem` (pna+qkv_norm) | 0.806 ✗ | **0.964** ✓ | count 0.613 / MQAR 0.932 | count 0.998 / MQAR 0.996 |
+| `mem_count` (+learned `c`) | **0.992** ✓ | 0.783 ✗ | count 0.984 / MQAR 0.570 | count 1.000 / MQAR 0.996 |
+
+Neither variant clears both bars (count ≥0.98, MQAR ≥0.9) in the 4-seed mean. The failures are
+concentrated in single seed-pairs (GPU0) while GPU1 is perfect on both gates for both arms —
+a bimodal seed lottery (mem_count seed=1 MQAR final train loss 1.52 vs ~1.37 for successful
+runs), mirroring the `pna_sum` seed variance (0.70/0.41). Local MPS 2-seed screens (2000-step
+MQAR) did not expose this. Verdict: **not yet proven**; needs failure-rate estimation
+(more seeds) and/or a stability fix (e.g. unit count register instead of learned-softplus).
+
+## 5. Claim bar — NOT met at the definitive gate
 
 Beat `pna_rms` (LM **6.235 @2000**, MQAR 0.994, count 0.986):
 
-| gate | target | `pna`+qkv_norm+count (local) | status |
-|---|---:|---:|---|
-| LM | < 6.235 | ≈ plain `pna` 5.65 (d512 smoke improves) | ✓ directional (needs GPU @2000) |
-| MQAR8 | ≥ 0.9 | 0.9927 | ✓ |
-| count N256 | ≥ 0.98 | 0.9995 | ✓ |
+| gate | target | local 2-seed MPS | Kaggle v25 4-seed | status |
+|---|---:|---:|---:|---|
+| LM | < 6.235 | ≈ plain `pna` 5.65 (d512 smoke improves) | not run yet | ⏳ |
+| MQAR8 (mem_count) | ≥ 0.9 | 0.9927 | 0.7833 | ✗ |
+| count N256 (mem_count) | ≥ 0.98 | 0.9995 | 0.9919 | ✓ |
+| MQAR8 (mem, no count) | ≥ 0.9 | 0.990 | 0.9638 | ✓ |
+| count N256 (mem, no count) | ≥ 0.98 | 0.926 | 0.8057 | ✗ |
 
 ## 6. Code changes
 
@@ -141,12 +159,18 @@ Beat `pna_rms` (LM **6.235 @2000**, MQAR 0.994, count 0.986):
 - `scripts/probe_qk_norm.py` — local suite-protocol MQAR/counting screen.
 - `tests/test_associative_memory.py` — qk_norm decode-parity + bound-norm checks.
 
-## 7. Kaggle confirmation (pending auth)
+## 7. Kaggle confirmation
 
-**Suite probe (settles MQAR + counting at the 4-seed suite protocol)** — already wired:
-`kaggle_job.json` = `command` → `run_flm_kaggle.py`; `flm_kaggle_config.json` =
-`gate_form=pna` + `assoc_qk_norm` + `assoc_value_norm`, arms `["mem","mem_count"]`, 4 seeds
-split GPU0(0,1)/GPU1(2,3).
+**Suite probe (sodacan v25, COMPLETE ~65 min)** — result in §4.4: seed-unstable, neither
+variant clears both gates. (Auth note: requires Kaggle CLI ≥1.8 for `KGAT_` tokens;
+the working CLI is the Python 3.12 venv at `/tmp/kaggle-venv/bin/kaggle` 1.8.4 —
+the old Python 3.9 1.7.4.5 binary has been removed.)
+
+**Next discriminators:** (a) `mem_count_unit` arm (unit `c`, saturating readout — no learned
+`c_proj` to interfere with MQAR; this arm was 4-seed-stable under `sum_rmsnorm`) under
+`pna`+qkv_norm; (b) more seeds (e.g. 4–7) to estimate the per-seed failure rate of each arm;
+(c) check whether the GPU0 failures reproduce deterministically on rerun (same seed → same
+collapse would implicate init/optimization, not hardware nondeterminism).
 
 **LM confirmation (settles the LM claim @2000)** — next job after the probe:
 

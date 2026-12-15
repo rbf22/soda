@@ -1,0 +1,76 @@
+{
+  "probe": "suite-scale counting/MQAR gate for gate_form=pna + qkv/value-norm (sodacan v25, Dec 2026)",
+  "run_params": {
+    "steps": 5000,
+    "nb": 20,
+    "d_model": 128,
+    "n_layers": 4,
+    "mem_state": 16,
+    "ctx": 1024,
+    "gate_form": "pna",
+    "mem_mode": "global",
+    "assoc_qk_norm": true,
+    "assoc_value_norm": true,
+    "assoc_input_norm": false,
+    "mode": "clean",
+    "seeds_gpu0": "0,1",
+    "seeds_gpu1": "2,3"
+  },
+  "arms": {
+    "mem": {
+      "count_N32": 1.0,
+      "count_N128": 1.0,
+      "count_N256": 0.8057,
+      "mqar4": 1.0,
+      "mqar8": 0.9638
+    },
+    "mem_count": {
+      "count_N32": 1.0,
+      "count_N128": 1.0,
+      "count_N256": 0.9919,
+      "mqar4": 0.8169,
+      "mqar8": 0.7833
+    }
+  },
+  "per_gpu": {
+    "gpu0_seeds01": {
+      "mem": {
+        "count_N256": 0.613,
+        "mqar4": 1.0,
+        "mqar8": 0.9318
+      },
+      "mem_count": {
+        "count_N256": 0.9839,
+        "mqar4": 0.6339,
+        "mqar8": 0.5703
+      }
+    },
+    "gpu1_seeds23": {
+      "mem": {
+        "count_N256": 0.9984,
+        "mqar4": 1.0,
+        "mqar8": 0.9958
+      },
+      "mem_count": {
+        "count_N256": 1.0,
+        "mqar4": 1.0,
+        "mqar8": 0.9964
+      }
+    }
+  },
+  "reference": {
+    "mem_sum_rmsnorm": {
+      "count_N256": 0.9896,
+      "mqar8": 0.9755
+    },
+    "mem_plain_pna": {
+      "count_N256": 0.9997,
+      "mqar8": 0.4193
+    },
+    "mem_pna_rms": {
+      "count_N256": 0.9859,
+      "mqar8": 0.9943
+    }
+  },
+  "verdict": "SEED-UNSTABLE / INCONCLUSIVE at the 4-seed suite protocol. mem (pna+qkv_norm, no count): MQAR8 0.9638 PASS but count_N256 0.8057 FAIL (GPU0 seeds0,1 count 0.613 vs GPU1 seeds2,3 0.998). mem_count (+learned-softplus c register): count_N256 0.9919 PASS but MQAR8 0.7833 FAIL (GPU0 seeds0,1 MQAR8 0.570, seed1 final MQAR train loss 1.52 vs ~1.37 for successful runs; GPU1 seeds2,3 0.996). Neither variant clears BOTH gates (>=0.98 count, >=0.9 MQAR) in the 4-seed mean, unlike the 2-seed local MPS screens. Failures are per-seed-pair bimodal (one GPU/seed-pair perfect on both gates, the other collapses one gate), mirroring pna_sum seed variance. Do NOT adopt yet. Next: distinguish seed lottery from systematic count-register interference (e.g. unit-count arm, more seeds)."
+}
