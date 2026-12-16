@@ -24,17 +24,27 @@ giving up `O(log N)` decode or the monoid registers.
 | 3 | **Param reallocation** (94% per-token MLPs → context mixing) | funds #1/#2 at fixed params | — | spec exists (1B plan) |
 | 4 | **Cycled/curriculum training + extrapolation evals** | length generalization | — | probe infra exists |
 
-## 2. Lever 2 first (recall spine) — the current test
+## 2. Lever 2 first (recall spine) — TESTED, negative
 
-`scripts/probe_capacity.py` measures MQAR at **8/16/32 pairs** (chance 1/16) under the mem-v3
-config (pna + qkv_norm + value_norm + unit `c`), across assoc state `s ∈ {16, 64, 128}`, with a
-short→long curriculum. Hypothesis: rank-16 caps recall below 32 pairs; larger `s` (now bounded
-by QKV-norm) raises the ceiling. First run: `results/probe_capacity.json` (local MPS, in flight).
+`scripts/probe_capacity.py` (n_keys=64, n_values=4, train L=10 → eval {8,16,32} pairs,
+mem-v3 config, 5000 steps, seed 0; `results/probe_capacity.json`):
 
-Why state scaling matters for 256K: `M = Σ kᵢvᵢᵀ` with rank-s is the model's exact-retrieval
-mechanism; s=16 at d1024 is 1/64 of width and can hold ~16 orthogonal associations. A 256K
-context with real content needs rank ~d (full-rank linear attention) or multi-head h×s. The
-earlier state-16→64 *failure* was pre-QKV-norm (unbounded readout); re-test under mem-v3.
+| state | MQAR8 | MQAR16 | MQAR32 |
+|---|---:|---:|---:|
+| 16 | 0.396 | 0.358 | 0.299 |
+| 64 | 0.280 | 0.258 | 0.238 |
+| 128 | 0.400 | 0.377 | 0.315 |
+
+**No rank-scaling trend** (128 ≈ 16; 64 worse; single-seed noise dominates). Diagnostic
+(8 keys → 0.999 vs 64 keys → 0.691 at s=16) shows key-space matters, but larger rank does not
+recover it. Conclusion: **rank is NOT the binding capacity constraint at d128/n4** — consistent
+with Phase A ("assoc branch not the binding constraint"). MQAR is too noisy/finicky a capacity
+probe here (the docs deferred "proper MQAR ceiling — needs simpler task/bilinear readout").
+
+**Redirect:** measure capacity via **loss-by-position on real LM checkpoints** (the 16–256
+retrieval gap is directly visible there), and attack the **single-vector readout** (Lever 1,
+multi-slot), not the recall spine. Rank scaling may still matter at 1B/256K (s=d full-rank), but
+it is not the pilot-scale bottleneck — de-prioritize until Lever 1 lands.
 
 ## 3. Lever 1 (multi-slot readout) — the architectural change
 

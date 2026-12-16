@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from gtcausal import GTCausalConfig, GTCausalLM  # noqa: E402
 from probe_recall_count import make_mqar  # noqa: E402
 
-N_KEYS, N_VALUES = 32, 16  # up to 32 key->value pairs; chance = 1/16 = 0.0625
+N_KEYS, N_VALUES = 64, 4  # up to 64 key->value pairs; chance = 1/4 = 0.25 (easy readout)
 
 
 def build(d, n_layers, ctx, state):
@@ -70,7 +70,7 @@ def main():
     ap.add_argument("--d_model", type=int, default=128)
     ap.add_argument("--n_layers", type=int, default=4)
     ap.add_argument("--states", default="16,64,128")
-    ap.add_argument("--eval_pairs", default="8,16,32")
+    ap.add_argument("--eval_pairs", default="8,16,32,64")
     ap.add_argument("--steps", type=int, default=5000)
     ap.add_argument("--seeds", default="0")
     ap.add_argument("--batch", type=int, default=48)
@@ -84,8 +84,9 @@ def main():
     seeds = [int(s) for s in args.seeds.split(",")]
     eval_pairs = [int(p) for p in args.eval_pairs.split(",")]
     eval_Ls = [2 * p + 2 for p in eval_pairs]
-    # curriculum: cycle through 4..max_eval pairs (short->long, per docs MQAR needs curriculum)
-    train_Ls = [2 * p + 2 for p in [4, 8, 16, max(eval_pairs)]]
+    # MQAR only trains stably at 4 pairs (short); capacity = how far recall GENERALIZES from
+    # there. Cycled curricula up to 64 pairs poison it. Train at L=10 fixed, eval at all pairs.
+    train_Ls = [10]
     ctx = max(eval_Ls)
     fn = make_mqar(N_KEYS, N_VALUES)
 

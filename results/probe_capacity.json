@@ -1,0 +1,53 @@
+[
+  {
+    "state": 16,
+    "steps": 5000,
+    "seeds": [
+      0
+    ],
+    "d_model": 128,
+    "n_layers": 4,
+    "mqar_pairs_seed0": {
+      "8": 0.3958,
+      "16": 0.3583,
+      "32": 0.299
+    },
+    "mqar_8_mean": 0.3958,
+    "mqar_16_mean": 0.3583,
+    "mqar_32_mean": 0.299
+  },
+  {
+    "state": 64,
+    "steps": 5000,
+    "seeds": [
+      0
+    ],
+    "d_model": 128,
+    "n_layers": 4,
+    "mqar_pairs_seed0": {
+      "8": 0.2802,
+      "16": 0.2583,
+      "32": 0.2375
+    },
+    "mqar_8_mean": 0.2802,
+    "mqar_16_mean": 0.2583,
+    "mqar_32_mean": 0.2375
+  },
+  {
+    "state": 128,
+    "steps": 5000,
+    "seeds": [
+      0
+    ],
+    "d_model": 128,
+    "n_layers": 4,
+    "mqar_pairs_seed0": {
+      "8": 0.4,
+      "16": 0.3771,
+      "32": 0.3146
+    },
+    "mqar_8_mean": 0.4,
+    "mqar_16_mean": 0.3771,
+    "mqar_32_mean": 0.3146
+  }
+]
