@@ -49,6 +49,7 @@ ASSOC_VALUE_NORM = os.environ.get("ASSOC_VALUE_NORM", "0") == "1"
 ASSOC_INPUT_NORM = os.environ.get("ASSOC_INPUT_NORM", "0") == "1"
 LOCAL_ATTN_BLOCK = os.environ.get("LOCAL_ATTN_BLOCK", "0")
 PREFIX_ATTENTION = os.environ.get("PREFIX_ATTENTION", "0") == "1"
+BLOCK_READOUT = os.environ.get("BLOCK_READOUT", "0") == "1"
 MAX_GRAD_NORM_SKIP = os.environ.get("MAX_GRAD_NORM_SKIP", "0")
 
 COMMON = [
@@ -70,6 +71,8 @@ if int(LOCAL_ATTN_BLOCK) > 0:
     MEM_EXTRA += ["--local_attn_block", str(LOCAL_ATTN_BLOCK)]
 if PREFIX_ATTENTION:
     MEM_EXTRA += ["--prefix_attention"]
+if BLOCK_READOUT:
+    MEM_EXTRA += ["--block_readout"]
 if ASSOC_COUNT:
     MEM_EXTRA += ["--associative_mem_count",
                   "--associative_mem_count_mode", ASSOC_COUNT_MODE,
