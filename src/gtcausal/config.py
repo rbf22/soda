@@ -36,6 +36,7 @@ class GTCausalConfig:
     local_attn_block: int = 0             # 0 = off; >0 = block-causal local attention branch
     local_attn_heads: int = 4
     prefix_attention: bool = False        # attend over O(log N) Fenwick prefix blocks
+    block_readout: bool = False           # widen prefix readout: concat(additive fold P, block-attended summary)
     associative_mem_state: int = 0         # 0 = off; >0 = matrix-valued associative memory dim
     associative_mem_mode: str = "fenwick"  # "fenwick" | "global"
     associative_mem_normalize: bool = False  # normalized-only readout using z

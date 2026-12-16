@@ -285,11 +285,16 @@ class LeafShift(nn.Module):
 # Per-token output (causal analog of paper Eqs. 12-13, no global softmax)
 # --------------------------------------------------------------------------
 class TokenOutput(nn.Module):
-    """``z = u * (Wtd P)``; ``gamma = sigmoid(MLPgate(cat[u, WtdP, z]))``; ``out = u + gamma * MLPupd(...)``."""
+    """``z = u * (Wtd P)``; ``gamma = sigmoid(MLPgate(cat[u, WtdP, z]))``; ``out = u + gamma * MLPupd(...)``.
 
-    def __init__(self, d: int, hidden: int):
+    ``context_dim`` may exceed ``d`` when the prefix context is widened (e.g. block_readout
+    concatenates the additive fold with a block-attended summary).
+    """
+
+    def __init__(self, d: int, hidden: int, context_dim: Optional[int] = None):
         super().__init__()
-        self.w_td = nn.Linear(d, d, bias=False)
+        self.context_dim = context_dim or d
+        self.w_td = nn.Linear(self.context_dim, d, bias=False)
         self.mlp_gate = _mlp(3 * d, hidden, d)
         self.mlp_upd = _mlp(3 * d, hidden, d)
 

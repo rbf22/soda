@@ -45,6 +45,7 @@ def build_model(args):
             local_attn_block=args.local_attn_block,
             local_attn_heads=args.local_attn_heads,
             prefix_attention=args.prefix_attention,
+            block_readout=args.block_readout,
             associative_mem_state=args.associative_mem_state,
             associative_mem_mode=args.associative_mem_mode,
             associative_mem_normalize=args.associative_mem_normalize,
@@ -136,6 +137,7 @@ def main():
     ap.add_argument("--local_attn_block", type=int, default=0)  # 0 = off; e.g. 64
     ap.add_argument("--local_attn_heads", type=int, default=4)
     ap.add_argument("--prefix_attention", action="store_true")  # attend over Fenwick prefix blocks
+    ap.add_argument("--block_readout", action="store_true")      # widen readout: concat(fold P, block-attended)
     ap.add_argument("--associative_mem_state", type=int, default=0)  # 0=off; e.g. 32/64
     ap.add_argument("--associative_mem_mode", default="fenwick", choices=["fenwick", "global"])
     ap.add_argument("--associative_mem_normalize", action="store_true")  # z register + normalized readout

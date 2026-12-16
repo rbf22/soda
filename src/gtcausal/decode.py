@@ -72,13 +72,20 @@ class GTCausalDecoder:
         P = torch.zeros_like(u)
         for lvl, _idx, S in st.stack:
             P = layer._merge(lvl + 1, P, S)
-        if cfg.prefix_attention and st.stack:
-            blocks = torch.stack([S for _lvl, _idx, S in st.stack], dim=1)  # [B,K,D]
-            q = layer.prefix_q(u)
-            k = layer.prefix_k(blocks)
-            scores = (q.unsqueeze(1) * k).sum(dim=-1) / (u.shape[-1] ** 0.5)
-            weights = scores.softmax(dim=1)
-            P = P + (weights.unsqueeze(-1) * blocks).sum(dim=1)
+        if cfg.prefix_attention or cfg.block_readout:
+            if st.stack:
+                blocks = torch.stack([S for _lvl, _idx, S in st.stack], dim=1)  # [B,K,D]
+                q = layer.prefix_q(u)
+                k = layer.prefix_k(blocks)
+                scores = (q.unsqueeze(1) * k).sum(dim=-1) / (u.shape[-1] ** 0.5)
+                weights = scores.softmax(dim=1)
+                B = (weights.unsqueeze(-1) * blocks).sum(dim=1)
+            else:
+                B = torch.zeros_like(u)
+            if cfg.block_readout:
+                P = torch.cat([P, B], dim=-1)
+            else:
+                P = P + B
 
         tree_out = layer.tok_out(u.unsqueeze(1), P.unsqueeze(1)).squeeze(1)
         if layer.assoc_mem is not None:

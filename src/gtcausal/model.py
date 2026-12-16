@@ -46,7 +46,8 @@ class TreeMixerLayer(nn.Module):
             )
             self.use_expander = config.use_expander
 
-        self.tok_out = TokenOutput(d, config.gate_mlp_hidden)
+        self.tok_out = TokenOutput(d, config.gate_mlp_hidden,
+                                   context_dim=2 * d if config.block_readout else None)
         self.norm2 = RMSNorm(d, eps=config.norm_eps)
         self.swiglu = SwiGLU(d, config.mlp_ratio) if config.swiglu_mlp else None
         self.norm_local = RMSNorm(d, eps=config.norm_eps) if config.local_attn_block > 0 else None
@@ -55,8 +56,8 @@ class TreeMixerLayer(nn.Module):
             if config.local_attn_block > 0
             else None
         )
-        self.prefix_q = nn.Linear(d, d, bias=False) if config.prefix_attention else None
-        self.prefix_k = nn.Linear(d, d, bias=False) if config.prefix_attention else None
+        self.prefix_q = nn.Linear(d, d, bias=False) if (config.prefix_attention or config.block_readout) else None
+        self.prefix_k = nn.Linear(d, d, bias=False) if (config.prefix_attention or config.block_readout) else None
         self.assoc_mem = (
             AssociativeMemory(
                 d, config.associative_mem_state, config.associative_mem_mode,
@@ -109,7 +110,11 @@ class TreeMixerLayer(nn.Module):
             S.append(self._merge(l, h[:, 0::2], h[:, 1::2]))
 
         P = top_down_prefix(S, self._merge, L)
-        if self.prefix_q is not None:
+        if self.config.block_readout:
+            # widen the readout: additive fold (counting/aggregate) + content-attended block summary (retrieval)
+            B = self._prefix_attention(u, S, L)
+            P = torch.cat([P, B], dim=-1)
+        elif self.prefix_q is not None:
             P = P + self._prefix_attention(u, S, L)
         tree_out = self.tok_out(u, P)
         if self.assoc_mem is not None:
