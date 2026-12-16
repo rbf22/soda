@@ -46,6 +46,12 @@ retrieval gap is directly visible there), and attack the **single-vector readout
 multi-slot), not the recall spine. Rank scaling may still matter at 1B/256K (s=d full-rank), but
 it is not the pilot-scale bottleneck — de-prioritize until Lever 1 lands.
 
+**Baseline loss-by-position (v27 mem-v3 vs transformer, `results/loss_by_position/memv3_summary.json`):**
+mem-v3 effective context is now ~64–256 tokens (vs ~16 for v1): it *beats* the transformer at
+0–1 (6.10 vs 6.54) and 1–4 (5.60 vs 5.91), and the gap to transformer is down to ~0.5–0.7
+(vs ~1.9 for v1), opening in the 16–256 range and flat beyond. The remaining ~0.6 retrieval
+plateau is exactly the single-vector readout limit that block_readout targets.
+
 ## 3. Lever 1 (multi-slot readout) — the architectural change
 
 The 16–256-token retrieval gap (flat loss-by-position after ~16 tokens) is the single-vector

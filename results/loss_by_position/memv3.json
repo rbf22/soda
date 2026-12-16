@@ -1,0 +1,46 @@
+{
+  "model": "gt",
+  "ctx": 2048,
+  "overall_loss": 5.142963908929378,
+  "d_model": 512,
+  "n_layers": 16,
+  "associative_mem_state": 16,
+  "checkpoint": "/tmp/out27/results/memv3_pna_qkv_unit/mem/best.pt",
+  "buckets": [
+    {
+      "start": 0,
+      "end": 1,
+      "loss": 6.1015949630737305
+    },
+    {
+      "start": 1,
+      "end": 4,
+      "loss": 5.6009344991048176
+    },
+    {
+      "start": 4,
+      "end": 16,
+      "loss": 5.373941555023193
+    },
+    {
+      "start": 16,
+      "end": 64,
+      "loss": 5.234770603179932
+    },
+    {
+      "start": 64,
+      "end": 256,
+      "loss": 5.139322408040365
+    },
+    {
+      "start": 256,
+      "end": 1024,
+      "loss": 5.126020107269287
+    },
+    {
+      "start": 1024,
+      "end": 2048,
+      "loss": 5.147066459655762
+    }
+  ]
+}

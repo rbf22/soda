@@ -1,0 +1,105 @@
+{
+  "note": "loss-by-position @ctx2048 (within trained length) for mem-v3 vs transformer control (v27 checkpoints, CPU/MPS eval on data/smoke)",
+  "memv3": {
+    "model": "gt",
+    "ctx": 2048,
+    "overall_loss": 5.142963908929378,
+    "d_model": 512,
+    "n_layers": 16,
+    "associative_mem_state": 16,
+    "checkpoint": "/tmp/out27/results/memv3_pna_qkv_unit/mem/best.pt",
+    "buckets": [
+      {
+        "start": 0,
+        "end": 1,
+        "loss": 6.1015949630737305
+      },
+      {
+        "start": 1,
+        "end": 4,
+        "loss": 5.6009344991048176
+      },
+      {
+        "start": 4,
+        "end": 16,
+        "loss": 5.373941555023193
+      },
+      {
+        "start": 16,
+        "end": 64,
+        "loss": 5.234770603179932
+      },
+      {
+        "start": 64,
+        "end": 256,
+        "loss": 5.139322408040365
+      },
+      {
+        "start": 256,
+        "end": 1024,
+        "loss": 5.126020107269287
+      },
+      {
+        "start": 1024,
+        "end": 2048,
+        "loss": 5.147066459655762
+      }
+    ]
+  },
+  "transformer": {
+    "model": "b1",
+    "ctx": 2048,
+    "overall_loss": 4.476465947777033,
+    "d_model": 768,
+    "n_layers": 16,
+    "associative_mem_state": 0,
+    "checkpoint": "/tmp/out27/results/memv3_pna_qkv_unit/transformer/best.pt",
+    "buckets": [
+      {
+        "start": 0,
+        "end": 1,
+        "loss": 6.5396440315246585
+      },
+      {
+        "start": 1,
+        "end": 4,
+        "loss": 5.910274346669515
+      },
+      {
+        "start": 4,
+        "end": 16,
+        "loss": 5.260270067850748
+      },
+      {
+        "start": 16,
+        "end": 64,
+        "loss": 4.7211027971903485
+      },
+      {
+        "start": 64,
+        "end": 256,
+        "loss": 4.516007404327393
+      },
+      {
+        "start": 256,
+        "end": 1024,
+        "loss": 4.480162595113119
+      },
+      {
+        "start": 1024,
+        "end": 2048,
+        "loss": 4.439411449432373
+      }
+    ]
+  },
+  "reference_memv1": {
+    "0-1": 7.651,
+    "1-4": 7.053,
+    "4-16": 6.774,
+    "16-64": 6.67,
+    "64-256": 6.682,
+    "256-1024": 6.645,
+    "1024-2048": 6.601
+  },
+  "verdict": "mem-v3 effective context now ~64-256 tokens (vs ~16 for v1): gains +0.97 from pos0-1 to 16-64 and beats transformer at 0-1 (6.10 vs 6.54) and 1-4 (5.60 vs 5.91). Remaining gap to transformer is the 16-256 retrieval plateau (~0.5-0.7, flat beyond 256) -- the single-vector readout limit, targeted by block_readout (multi-slot)."
+}
