@@ -62,6 +62,13 @@ it was a wash only because each block was a lossy single vector). The change:
 Target signature: decode state `O(K·log N)` vectors (linear in K, log in N — the "capacity for
 context" trade made correctly). At K=16, d=1024, 256K: ~27 MB/layer decode state, fine.
 
+**First cut shipped (commit `3992155`):** `block_readout` flag widens the readout D→2D by
+concatenating the additive fold `P` with a content-attended summary over the O(log N) Fenwick
+blocks (`tok_out` context_dim=2D). Decode mirrors it (O(log N) state preserved; 3 new
+decode-equiv tests). **d512/ctx256/300-step smoke: tie (6.959 vs 6.943 baseline)** — perplexity
+neutral at this scale, as expected; the lever targets the 16–256 retrieval slope which only
+shows at ctx2048/2000 steps (loss-by-position), pending v27.
+
 ## 4. Combination matrix (run order)
 
 1. `probe_capacity.py`: state ∈ {16,64,128} × MQAR{8,16,32} pairs. *(running)*
