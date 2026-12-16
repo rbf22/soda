@@ -30,8 +30,15 @@ def build(kind, args):
             leaf_mlp_hidden=args.leaf_mlp_hidden, gate_mlp_hidden=args.gate_mlp_hidden,
             local_attn_block=args.local_attn_block,
             prefix_attention=args.prefix_attention,
+            block_readout=args.block_readout,
             associative_mem_state=args.associative_mem_state,
             associative_mem_mode=args.associative_mem_mode,
+            associative_mem_qk_norm=args.associative_mem_qk_norm,
+            associative_mem_value_norm=args.associative_mem_value_norm,
+            associative_mem_input_norm=args.associative_mem_input_norm,
+            associative_mem_count=args.associative_mem_count,
+            associative_mem_count_mode=args.associative_mem_count_mode,
+            associative_mem_count_readout=args.associative_mem_count_readout,
         ))
     if kind == "b1":
         return TransformerLM(VOCAB, args.d_model, args.n_layers, args.n_heads, build_ctx)
@@ -59,8 +66,15 @@ def main():
     ap.add_argument("--gate_mlp_hidden", type=int, default=0)
     ap.add_argument("--local_attn_block", type=int, default=0)
     ap.add_argument("--prefix_attention", action="store_true")
+    ap.add_argument("--block_readout", action="store_true")
     ap.add_argument("--associative_mem_state", type=int, default=0)
     ap.add_argument("--associative_mem_mode", default="global")
+    ap.add_argument("--associative_mem_qk_norm", action="store_true")
+    ap.add_argument("--associative_mem_value_norm", action="store_true")
+    ap.add_argument("--associative_mem_input_norm", action="store_true")
+    ap.add_argument("--associative_mem_count", action="store_true")
+    ap.add_argument("--associative_mem_count_mode", default="learned_softplus")
+    ap.add_argument("--associative_mem_count_readout", default="log1p")
     ap.add_argument("--seed", type=int, default=1234)
     args = ap.parse_args()
 
