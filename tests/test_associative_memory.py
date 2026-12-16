@@ -194,9 +194,12 @@ def test_product_state_addition_is_associative():
     sum_M = sum(block[1] for block in stack)
     sum_z = sum(block[2] for block in stack)
     sum_c = sum(block[3] for block in stack)
-    assert torch.allclose(sum_M, sum(Ms))
-    assert torch.allclose(sum_z, sum(zs))
-    assert torch.allclose(sum_c, sum(cs))
+    # The Fenwick binary-counter carry sums blocks in a different order than the direct list
+    # sum, so float32 reordering error (~1e-7) can exceed allclose's default atol=1e-8 when a
+    # random component cancels near zero. Use a tolerance that admits the reordering error.
+    assert torch.allclose(sum_M, sum(Ms), atol=1e-5)
+    assert torch.allclose(sum_z, sum(zs), atol=1e-5)
+    assert torch.allclose(sum_c, sum(cs), atol=1e-5)
 
 
 @pytest.mark.parametrize("kw", [
