@@ -22,9 +22,9 @@ Rationale in one line: **keep the tree merge unbounded (LM + tree-sum counting),
 associative memory's Q/K/V (recall), and carry counting in the exact unit register `c`
 (counting)** — three mechanisms, three jobs, instead of one RMSNorm compromising all of them.
 
-**Status:** MQAR + counting gates **pass** at the definitive 4-seed suite protocol (v26);
-LM confirmation @2000 steps is **v27, in flight**. If v27 val < 6.235, mem-v3 supersedes
-mem-v2 (`pna_rms`) as adopted.
+**Status:** **ADOPTED.** mem-v3 = `pna` + qkv_norm + value_norm + unit count register clears all
+three gates — LM **5.1183 @2000** (v27; vs transformer 4.436, gap 0.68), MQAR **0.9823**,
+counting **0.9995** (v26). Full result: `results/memv3_2000.json`.
 
 ## 2. The original problem (180M scaling pilot, matched params)
 
@@ -181,27 +181,12 @@ Key commits: `246190d` (candidate+plumbing), `ab379ea` (mem_count arm), `99dbf13
 8. **Shell lesson:** never pipe long jobs through `tail` (buffers until EOF; a timeout SIGTERM
    lost a 4h local counting run with zero output). Prefer direct streaming + incremental writes.
 
-## 8. Pending: v27 LM confirmation (submitted 2026-12-15)
+## 8. v27 LM confirmation — COMPLETE (adopted)
 
-`scripts/kaggle_job.json`:
-```json
-{ "job": "scaling_pilot", "scaling_pilot": {
-    "DATA_DIR": "/kaggle/input/datasets/rfenwick/soda-1b-finewebedu",
-    "OUT_DIR": "/kaggle/working/results/memv3_pna_qkv_unit",
-    "MAX_STEPS": "2000", "BATCH_SIZE": "1", "GRAD_ACCUM": "16", "DTYPE": "float32",
-    "RESUME": "0", "GATE_FORM": "pna", "ASSOC_STATE": "16",
-    "ASSOC_QK_NORM": "1", "ASSOC_VALUE_NORM": "1", "ASSOC_COUNT": "1",
-    "ASSOC_COUNT_MODE": "unit", "ASSOC_COUNT_READOUT": "saturating",
-    "MAX_GRAD_NORM_SKIP": "50" } }
-```
-Expected: mem val ≈ plain `pna` trajectory (5.65@1000 reference) → **success = best val < 6.235**.
-Transformer GPU1 arm is the control (v24: 4.4394@2000).
-
-**On COMPLETE:** pull output (or `train_log.jsonl`/`summary.json` from the mem arm), archive to
-`results/memv3_2000.json`, update `docs/scaling_ablation_review.md` §9 + §5.5 frontier table and
-this doc's §5.5, then decide adoption (mem-v3 vs mem-v2). Also worth running afterwards:
-loss-by-position on the memv3 ckpt (`scripts/eval_loss_by_position.py`, CPU sibling kernel
-`rfenwick/sodacan-cpu-eval` with `enable_gpu:false` — no GPU queue).
+mem-v3 (`pna` + qkv_norm + value_norm + unit count), bs1×ga16, 2000 steps:
+**best val 5.1183 @2000** (transformer control 4.4359), **0 grad skips** (norms 0.59–0.95).
+Beats mem-v2 (6.235) by **1.12** and v1 (6.629) by **1.51**; gap to transformer closed from
+1.80 → **0.68**. Still descending at 2000. `results/memv3_2000.json`.
 
 ## 9. Open questions after v27
 

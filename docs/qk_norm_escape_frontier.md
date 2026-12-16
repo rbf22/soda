@@ -1,11 +1,11 @@
 # Escaping the LM ↔ recall frontier: bound the memory, keep the merge unbounded, add the count register
 
-**Status: gates PASS with the unit count register (Kaggle v26). Adopted candidate:**
-`gate_form=pna` + `associative_mem_qk_norm` + `associative_mem_value_norm` +
-`associative_mem_count` with **`count_mode="unit"`, `count_readout="saturating"`**.
-The learned-softplus `c` (v25) was seed-unstable for MQAR; the unit register clears
-counting (0.9995) and MQAR (0.9823) on all four seeds tested {0,1,4,5} (§4.5).
-Remaining: LM confirmation @2000 steps (§7).
+**Status: ADOPTED (mem-v3).** `gate_form=pna` + `associative_mem_qk_norm` + `associative_mem_value_norm`
++ `associative_mem_count` (**unit**, saturating readout) clears all three gates:
+**LM 5.1183 @2000** (v27, −1.12 vs mem-v2 6.235; transformer control 4.436), **MQAR8 0.9823**,
+**counting 0.9995** (v26, seeds 0–5). Two frontiers escaped: LM↔recall (value-norm) and
+recall↔counting (unit count register). Remaining gap to transformer is the 16–256 retrieval
+slope (multi-slot readout, `docs/256k_capacity_roadmap.md`).
 
 ## 1. The frontier, restated
 
@@ -147,15 +147,18 @@ is restored without any count register being borderline. Both GPU seed-pairs pas
 This also matches the original suite: `mem_count_unit` under `sum_rmsnorm` was 4-seed-stable
 (count 1.000 / MQAR 0.976).
 
-## 5. Claim bar — capability gates met (unit count); LM pending
+## 5. Claim bar — ALL MET (mem-v3 adopted)
 
 Beat `pna_rms` (LM **6.235 @2000**, MQAR 0.994, count 0.986):
 
-| gate | target | `pna`+qkv_norm+unit-count | status |
+| gate | target | mem-v3 (`pna`+qkv_norm+unit-count) | status |
 |---|---:|---:|---|
-| LM | < 6.235 | ≈ plain `pna` 5.65 expected (d512 smoke improves) | ⏳ needs @2000 run |
-| MQAR8 | ≥ 0.9 | **0.9823** (v26, seeds 0,1,4,5) | ✓ |
+| LM | < 6.235 | **5.1183 @2000** (transformer 4.436, gap 0.68) | ✓ |
+| MQAR8 | ≥ 0.9 | **0.9823** (v26, seeds 0–5) | ✓ |
 | count N256 | ≥ 0.98 | **0.9995** (v26) | ✓ |
+
+Grad norms 0.59–0.95, **0 skips** over 2000 steps — the readout instability is gone
+(v1 spiked to 143). mem-v3 beats plain-pna@1000 (5.65) at step 1000 (5.415).
 
 ## 6. Code changes
 

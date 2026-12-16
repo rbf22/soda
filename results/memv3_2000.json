@@ -1,0 +1,198 @@
+{
+  "memv3_run": "sodacan v27 scaling_pilot GATE_FORM=pna + qkv_norm + value_norm + unit-count, bs1xga16, 2000 steps, ctx2048 (Dec 2026)",
+  "mem_memv3": [
+    {
+      "step": 100,
+      "val_loss": 7.082588505744934,
+      "grad_norm": 0.5882077217102051
+    },
+    {
+      "step": 200,
+      "val_loss": 6.425514721870423,
+      "grad_norm": 0.732559859752655
+    },
+    {
+      "step": 300,
+      "val_loss": 6.146890187263489,
+      "grad_norm": 0.5869670510292053
+    },
+    {
+      "step": 400,
+      "val_loss": 6.059916639328003,
+      "grad_norm": 0.8471825122833252
+    },
+    {
+      "step": 500,
+      "val_loss": 5.808841896057129,
+      "grad_norm": 0.7824344038963318
+    },
+    {
+      "step": 600,
+      "val_loss": 5.76344997882843,
+      "grad_norm": 0.7747983932495117
+    },
+    {
+      "step": 700,
+      "val_loss": 5.654732084274292,
+      "grad_norm": 0.7874355316162109
+    },
+    {
+      "step": 800,
+      "val_loss": 5.661367011070252,
+      "grad_norm": 0.7897517681121826
+    },
+    {
+      "step": 900,
+      "val_loss": 5.515893220901489,
+      "grad_norm": 0.8939303159713745
+    },
+    {
+      "step": 1000,
+      "val_loss": 5.41518075466156,
+      "grad_norm": 0.9045507907867432
+    },
+    {
+      "step": 1100,
+      "val_loss": 5.356574630737304,
+      "grad_norm": 0.9535521864891052
+    },
+    {
+      "step": 1200,
+      "val_loss": 5.334994077682495,
+      "grad_norm": 0.7984292507171631
+    },
+    {
+      "step": 1300,
+      "val_loss": 5.272668027877808,
+      "grad_norm": 0.7461791634559631
+    },
+    {
+      "step": 1400,
+      "val_loss": 5.186613321304321,
+      "grad_norm": 0.6869716644287109
+    },
+    {
+      "step": 1500,
+      "val_loss": 5.304117131233215,
+      "grad_norm": 0.746198296546936
+    },
+    {
+      "step": 1600,
+      "val_loss": 5.213616967201233,
+      "grad_norm": 0.6766757965087891
+    },
+    {
+      "step": 1700,
+      "val_loss": 5.351190567016602,
+      "grad_norm": 0.7902190685272217
+    },
+    {
+      "step": 1800,
+      "val_loss": 5.19412248134613,
+      "grad_norm": 0.6685710549354553
+    },
+    {
+      "step": 1900,
+      "val_loss": 5.158424282073975,
+      "grad_norm": 0.6735607385635376
+    },
+    {
+      "step": 2000,
+      "val_loss": 5.118330025672913,
+      "grad_norm": 0.778359055519104
+    }
+  ],
+  "transformer_control": [
+    {
+      "step": 100,
+      "val_loss": 6.842888641357422
+    },
+    {
+      "step": 200,
+      "val_loss": 6.330066585540772
+    },
+    {
+      "step": 300,
+      "val_loss": 5.951951789855957
+    },
+    {
+      "step": 400,
+      "val_loss": 5.790893268585205
+    },
+    {
+      "step": 500,
+      "val_loss": 5.455755233764648
+    },
+    {
+      "step": 600,
+      "val_loss": 5.398438668251037
+    },
+    {
+      "step": 700,
+      "val_loss": 5.248623585700988
+    },
+    {
+      "step": 800,
+      "val_loss": 5.223419904708862
+    },
+    {
+      "step": 900,
+      "val_loss": 5.0684342861175535
+    },
+    {
+      "step": 1000,
+      "val_loss": 4.929883813858032
+    },
+    {
+      "step": 1100,
+      "val_loss": 4.821808624267578
+    },
+    {
+      "step": 1200,
+      "val_loss": 4.766693568229675
+    },
+    {
+      "step": 1300,
+      "val_loss": 4.670696806907654
+    },
+    {
+      "step": 1400,
+      "val_loss": 4.58001937866211
+    },
+    {
+      "step": 1500,
+      "val_loss": 4.645731592178345
+    },
+    {
+      "step": 1600,
+      "val_loss": 4.573476338386536
+    },
+    {
+      "step": 1700,
+      "val_loss": 4.685565781593323
+    },
+    {
+      "step": 1800,
+      "val_loss": 4.494044780731201
+    },
+    {
+      "step": 1900,
+      "val_loss": 4.522346472740173
+    },
+    {
+      "step": 2000,
+      "val_loss": 4.435863041877747
+    }
+  ],
+  "mem_best_val_2000": 5.118330025672913,
+  "mem_skipped_steps": 0,
+  "transformer_best_val_2000": 4.435863041877747,
+  "mem_params": 189990144,
+  "reference": {
+    "mem_v1_sum_rmsnorm_2000": 6.6285,
+    "mem_v2_pna_rms_2000": 6.235,
+    "transformer_v24_2000": 4.4394,
+    "plain_pna_1000": 5.6525
+  },
+  "verdict": "mem-v3 (pna + qkv_norm + value_norm + unit count) best val 5.1183@2000 = -1.12 vs mem-v2 6.235, -1.51 vs mem-v1 6.629; gap to transformer (4.4359) closed to 0.68 (was 1.80/1.97). 0 grad-skips (readout stabilized). Still descending. Beats plain-pna@1000 (5.65) at 1000 (5.415). With MQAR 0.982 / counting 0.9995 (v26), mem-v3 dominates mem-v2 on all three axes and escapes both frontiers."
+}

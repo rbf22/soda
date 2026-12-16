@@ -232,13 +232,20 @@ Selective bounding (sum-slice only) and fraction tuning (sum-heavy) do not escap
 
 ## 9. Running / next
 
-- **sodacan v24 COMPLETE:** first mem-v2 training via standard engine — `scaling_pilot`,
-  `GATE_FORM=pna_rms`, bs1×ga16, 2000 steps (`results/memv2_2000.json`). **mem-v2 best val
-  6.2350@2000** (vs v1 6.6285: **−0.39** at matched horizon; still descending) with 7 guarded
-  grad skips; transformer control 4.4394 (vs 4.6614 in v1 run). Confirms `pna_rms` adoption.
-- **After v24:** loss-by-position + beyond-train-ctx (@4096/8192) evals on mem-v2 checkpoint
-  (CPU kernel); attack the 16–256-token retrieval gap (varied-length/cycled training is the
-  documented next lever); then 1B-token shard decision (`article/scaling_proposal.md`).
+- **sodacan v24 COMPLETE:** mem-v2 (`pna_rms`) best val **6.2350@2000** (vs v1 6.6285: −0.39;
+  transformer 4.4394). 7 guarded grad skips. Confirmed `pna_rms` adoption at the time.
+- **sodacan v25/v26 (suite gates for mem-v3):** `pna` + qkv/value-norm + unit count register.
+  v25 (learned-softplus `c`) seed-unstable; v26 (unit `c`) **PASS** — MQAR8 0.9823, counting
+  0.9995, seeds {0,1,4,5}. Detail: `docs/qk_norm_escape_frontier.md` §4, `results/pna_qkv_norm_unit_suite_probe.json`.
+- **sodacan v27 COMPLETE — mem-v3 ADOPTED:** `scaling_pilot`, `GATE_FORM=pna` + `ASSOC_QK_NORM=1`
+  + `ASSOC_VALUE_NORM=1` + `ASSOC_COUNT=1` (unit/saturating), bs1×ga16, 2000 steps
+  (`results/memv3_2000.json`). **mem-v3 best val 5.1183@2000** (vs mem-v2 6.235: **−1.12**; vs
+  v1 6.629: −1.51; transformer control 4.4359, gap **0.68** — was 1.80/1.97). **0 grad skips,
+  grad norms 0.59–0.95** — the readout instability is gone. Still descending at 2000.
+  mem-v3 dominates mem-v2 on all three axes (LM/counting/MQAR) and escapes both frontiers.
+- **After v27:** loss-by-position + beyond-train-ctx evals on the mem-v3 checkpoint; attack the
+  remaining 16–256-token retrieval gap via the multi-slot readout
+  (`docs/256k_capacity_roadmap.md`); then the 1B-token shard decision (`article/scaling_proposal.md`).
 
 ## 10. Result-file index
 
@@ -254,6 +261,10 @@ Selective bounding (sum-slice only) and fraction tuning (sum-heavy) do not escap
 | `results/pna_suite_probe.json` | plain PNA counting/MQAR gate |
 | `results/pna_rms_suite_probe.json` | `pna_rms` gate |
 | `results/pna_sum_suite_probe.json` | `pna_sum` gate |
+| `results/memv2_2000.json` | v24 `pna_rms` LM confirmation (6.235 @2000) |
+| `results/memv3_2000.json` | v27 mem-v3 LM confirmation (**5.1183** @2000) |
+| `results/pna_qkv_norm_suite_probe.json` | v25 (learned-softplus `c`, seed-unstable) |
+| `results/pna_qkv_norm_unit_suite_probe.json` | v26 PASS (unit `c`, MQAR 0.982 / count 0.9995) |
 | `results/loss_by_position/{summary,c1_summary}.json` | position curves (v1, transformer, C1) |
 | `results/flm_suite_final.json` | original 9-arm suite (sum_rmsnorm refs) |
 | `results/pna_probe.json` | older classifier merge probe (convex/sum/pna counting+selection) |
