@@ -3,11 +3,11 @@
   "scaling_pilot": {
     "DATA_DIR": "/kaggle/input/datasets/rfenwick/soda-1b-finewebedu",
     "OUT_DIR": "/kaggle/working/results/memv3_br",
-    "MAX_STEPS": "2000",
+    "MAX_STEPS": "4000",
     "BATCH_SIZE": "1",
     "GRAD_ACCUM": "16",
     "DTYPE": "float32",
-    "RESUME": "0",
+    "RESUME": "1",
     "GATE_FORM": "pna",
     "ASSOC_STATE": "16",
     "ASSOC_QK_NORM": "1",
