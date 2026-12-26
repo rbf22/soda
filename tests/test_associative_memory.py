@@ -228,3 +228,57 @@ def test_qk_norm_bounds_key_norms():
     assert torch.allclose(k.pow(2).mean(-1), torch.ones(1, 13), atol=1e-2)
     assert torch.allclose(q.pow(2).mean(-1), torch.ones(1, 13), atol=1e-2)
     assert torch.allclose(v.pow(2).mean(-1), torch.ones(1, 13), atol=1e-2)
+
+
+@pytest.mark.parametrize("mode", ["fenwick", "global"])
+@pytest.mark.parametrize("heads", [2, 4])
+def test_multihead_assoc_decode_equivalence(mode, heads):
+    cfg = GTCausalConfig(
+        vocab_size=32, d_model=8, n_layers=1, gate_form="pna",
+        associative_mem_state=8, associative_mem_heads=heads,
+        associative_mem_mode=mode, associative_mem_normalize=True,
+        associative_mem_count=True, associative_mem_count_mode="unit",
+        associative_mem_count_readout="saturating",
+        associative_mem_qk_norm=True, associative_mem_value_norm=True,
+        max_train_len=64,
+    )
+    model = GTCausalLM(cfg).eval()
+    for T in (1, 2, 7, 31, 64):
+        ids = torch.randint(0, 32, (1, T))
+        with torch.no_grad():
+            a = model(ids)
+            b = decode_logits(model, ids)
+        diff = (a - b).abs().max().item()
+        assert diff < 1e-4, (mode, heads, T, diff)
+
+
+def test_multihead_assoc_invalid_heads():
+    with pytest.raises(ValueError):
+        AssociativeMemory(4, 8, heads=3)
+    with pytest.raises(ValueError):
+        GTCausalConfig(associative_mem_state=8, associative_mem_heads=3)
+
+
+def test_multihead_assoc_unit_count_forward_exact():
+    mem = AssociativeMemory(8, 8, use_count=True, count_mode="unit",
+                            count_readout="identity", heads=4)
+    with torch.no_grad():
+        mem.k_proj.weight.zero_()
+        mem.v_proj.weight.zero_()
+        mem.q_proj.weight.zero_()
+        mem.o_proj.weight.zero_()
+        mem.o_proj.weight[0, -1] = 1.0
+    u = torch.randn(1, 13, 8)
+    out = mem(u)
+    assert torch.allclose(out[0, :, 0], torch.arange(13, dtype=out.dtype), atol=1e-6)
+
+
+def test_multihead_assoc_qk_norm_bounds_per_head():
+    mem = AssociativeMemory(8, 8, qk_norm=True, value_norm=True, heads=4)
+    u = torch.randn(1, 13, 8)
+    with torch.no_grad():
+        q, k, key, v = mem._project(u)
+    assert k.shape == (1, 13, 4, 2)
+    assert torch.allclose(k.pow(2).mean(-1), torch.ones(1, 13, 4), atol=1e-2)
+    assert torch.allclose(q.pow(2).mean(-1), torch.ones(1, 13, 4), atol=1e-2)
+    assert torch.allclose(v.pow(2).mean(-1), torch.ones(1, 13, 4), atol=1e-2)

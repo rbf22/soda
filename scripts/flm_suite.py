@@ -50,6 +50,9 @@ ARM_KWARGS = {
     "mem_hybrid": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","global"), "associative_mem_hybrid": True},
     "mem_count_unit": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","global"), "associative_mem_count": True,
                        "associative_mem_count_mode": "unit", "associative_mem_count_readout": "saturating"},
+    "mem_count_unit_h4": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","global"), "associative_mem_count": True,
+                          "associative_mem_count_mode": "unit", "associative_mem_count_readout": "saturating",
+                          "associative_mem_heads": 4},
     "mem_norm_count_unit": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","global"),
                             "associative_mem_normalize": True, "associative_mem_count": True,
                             "associative_mem_count_mode": "unit", "associative_mem_count_readout": "saturating"},
@@ -81,6 +84,8 @@ def make(kind, seed, vocab, ctx):
                       ("block_readout", "BLOCK_READOUT")):
         if os.environ.get(env) == "1":
             kw[flag] = True
+    if os.environ.get("ASSOC_HEADS") and "associative_mem_heads" not in kw:
+        kw["associative_mem_heads"] = int(os.environ["ASSOC_HEADS"])
     return GTCausalLM(GTCausalConfig(**kw))
 
 TRAIN_LOG_EVERY = 10  # log training progress every N steps so long runs stay visible in logs
@@ -166,6 +171,8 @@ def main():
                 per_seed["mqar8"].append(mqar_acc(mm, mqar_fn, 18, 48, NB))
                 per_seed["mqar4"] = per_seed.get("mqar4", []) + [mqar_acc(mm, mqar_fn, 10, 48, NB)]
             row = {"arm": kind, "n_seeds": len(SEEDS),
+                   "assoc_heads": (ARM_KWARGS.get(kind, {}).get("associative_mem_heads")
+                                   or int(os.environ.get("ASSOC_HEADS", "1"))),
                    "count_N32": sum(per_seed["c32"]) / len(per_seed["c32"]),
                    "count_N128": sum(per_seed["c128"]) / len(per_seed["c128"]),
                    "count_N256": sum(per_seed["c256"]) / len(per_seed["c256"]),

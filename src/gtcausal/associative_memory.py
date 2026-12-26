@@ -95,10 +95,13 @@ class AssociativeMemory(nn.Module):
         qk_norm: bool = False,
         value_norm: bool = False,
         input_norm: bool = False,
+        heads: int = 1,
     ):
         super().__init__()
         if mode not in ("fenwick", "global"):
             raise ValueError(mode)
+        if heads < 1 or d_state % heads != 0:
+            raise ValueError(f"heads={heads} must divide d_state={d_state}")
         if count_readout not in ("identity", "log1p", "saturating"):
             raise ValueError(count_readout)
         if key_feature not in ("raw", "relu", "softplus"):
@@ -107,6 +110,8 @@ class AssociativeMemory(nn.Module):
             raise ValueError(count_mode)
         self.d_model = d_model
         self.d_state = d_state
+        self.n_heads = heads
+        self.head_dim = d_state // heads
         self.mode = mode
         self.normalize = normalize
         self.hybrid = hybrid
@@ -120,9 +125,12 @@ class AssociativeMemory(nn.Module):
         self.value_norm = value_norm
         self.input_norm = input_norm
         self.input_norm_layer = RMSNorm(d_model) if input_norm else None
-        self.q_norm = RMSNorm(d_state) if qk_norm else None
-        self.k_norm = RMSNorm(d_state) if qk_norm else None
-        self.v_norm = RMSNorm(d_state) if value_norm else None
+        # Heads split the d_state dim into independent blocks of head_dim. Per-head QK/value
+        # normalization matches the single-head unit-RMS semantics when heads > 1.
+        norm_dim = self.head_dim if heads > 1 else d_state
+        self.q_norm = RMSNorm(norm_dim) if qk_norm else None
+        self.k_norm = RMSNorm(norm_dim) if qk_norm else None
+        self.v_norm = RMSNorm(norm_dim) if value_norm else None
         self.k_proj = nn.Linear(d_model, d_state, bias=False)
         self.v_proj = nn.Linear(d_model, d_state, bias=False)
         self.q_proj = nn.Linear(d_model, d_state, bias=False)
@@ -153,6 +161,12 @@ class AssociativeMemory(nn.Module):
         k = self.k_proj(u)
         v = self.v_proj(u)
         q = self.q_proj(u)
+        if self.n_heads > 1:
+            # split the total state width into independent heads (last dims: H, head_dim)
+            shape = u.shape[:-1] + (self.n_heads, self.head_dim)
+            k = k.reshape(shape)
+            v = v.reshape(shape)
+            q = q.reshape(shape)
         if self.qk_norm:
             k = self.k_norm(k)
             q = self.q_norm(q)
@@ -163,30 +177,59 @@ class AssociativeMemory(nn.Module):
 
     def _readout(self, q: torch.Tensor, M: torch.Tensor,
                  z: Optional[torch.Tensor], c: Optional[torch.Tensor]) -> torch.Tensor:
-        # q: [B,T,ds] or [B,ds]; M: [B,T,ds,ds] or [B,ds,ds]
-        if q.dim() == 3:
-            B, T, ds = q.shape
-            raw = torch.bmm(q.reshape(B * T, 1, ds), M.reshape(B * T, ds, ds)).reshape(B, T, ds)
-            denom_shape = (B, T, 1)
+        if self.n_heads == 1:
+            # single head: q [B,T,ds] or [B,ds]; M [B,T,ds,ds] or [B,ds,ds]
+            if q.dim() == 3:
+                B, T, ds = q.shape
+                raw = torch.bmm(q.reshape(B * T, 1, ds), M.reshape(B * T, ds, ds)).reshape(B, T, ds)
+                denom_shape = (B, T, 1)
+            else:
+                raw = torch.bmm(q.unsqueeze(1), M).squeeze(1)
+                denom_shape = (q.shape[0], 1)
+            if self.readout_scale:
+                raw = raw / math.sqrt(q.shape[-1])
+            features = []
+            # normalize-only mode emits just normalized recall; hybrid adds it to raw.
+            if not self.normalize or self.hybrid:
+                features.append(raw)
+            if self.normalize or self.hybrid:
+                assert z is not None
+                denom = (q * z).sum(dim=-1, keepdim=True).reshape(denom_shape).clamp(min=self.eps)
+                features.append(raw / denom)
+            if self.use_count:
+                assert c is not None
+                features.append(_count_feature(c, self.count_readout))
+            return self.o_proj(torch.cat(features, dim=-1))
+
+        # multi-head: q [B,T,H,s] (parallel) or [B,H,s] (decode); M [...,H,s,s]
+        H, s = self.n_heads, self.head_dim
+        ds = H * s
+        parallel = q.dim() == 4
+        if parallel:
+            B, T = q.shape[:2]
+            N = B * T
         else:
-            raw = torch.bmm(q.unsqueeze(1), M).squeeze(1)
-            denom_shape = (q.shape[0], 1)
-
+            B = q.shape[0]
+            T = None
+            N = B
+        qf = q.reshape(N, H, s)
+        Mf = M.reshape(N, H, s, s)
+        raw = torch.bmm(qf.reshape(N * H, 1, s), Mf.reshape(N * H, s, s)).reshape(N, H, s)
         if self.readout_scale:
-            raw = raw / math.sqrt(q.shape[-1])
-
+            raw = raw / math.sqrt(s)
         features = []
-        # normalize-only mode emits just normalized recall; hybrid adds it to raw.
         if not self.normalize or self.hybrid:
-            features.append(raw)
+            features.append(raw.reshape(N, ds))
         if self.normalize or self.hybrid:
             assert z is not None
-            denom = (q * z).sum(dim=-1, keepdim=True).reshape(denom_shape).clamp(min=self.eps)
-            features.append(raw / denom)
+            zf = z.reshape(N, H, s)
+            denom = (qf * zf).sum(dim=-1, keepdim=True).clamp(min=self.eps)
+            features.append((raw / denom).reshape(N, ds))
         if self.use_count:
             assert c is not None
-            features.append(_count_feature(c, self.count_readout))
-        return self.o_proj(torch.cat(features, dim=-1))
+            features.append(_count_feature(c.reshape(N, -1), self.count_readout))
+        out = self.o_proj(torch.cat(features, dim=-1))
+        return out.reshape(B, T, self.d_model) if parallel else out
 
     def forward(self, u: torch.Tensor) -> torch.Tensor:
         """Parallel prefix readout. u: [B,T,D]; returns [B,T,D]."""
@@ -197,9 +240,10 @@ class AssociativeMemory(nn.Module):
         q, k, key, v = self._project(u)
         if Tp != T:
             # pad after projection/feature map so padding contributes exactly zero
-            key = F.pad(key, (0, 0, 0, Tp - T))
-            v = F.pad(v, (0, 0, 0, Tp - T))
-            q = F.pad(q, (0, 0, 0, Tp - T))
+            pad = (0, 0) * (key.dim() - 2) + (0, Tp - T) + (0, 0)
+            key = F.pad(key, pad)
+            v = F.pad(v, pad)
+            q = F.pad(q, pad)
         leaves_M = key.unsqueeze(-1) * v.unsqueeze(-2)
         M = _prefix_sum(leaves_M, self.mode)
         z = _prefix_sum(key, self.mode) if self.collect_z else None

@@ -100,7 +100,8 @@ def merge(gpu0_path, gpu1_path, out_path, arms_order, run_params=None):
         entry = {"arm": arm, "n_runs": len(ok), "n_errors": n_errors,
                  "seeds": sorted({s for r in rs for s in r.get("seeds", [])}),
                  "d_model": sample.get("d_model"), "n_layers": sample.get("n_layers"),
-                 "mem_state": sample.get("mem_state"), "steps": sample.get("steps")}
+                 "mem_state": sample.get("mem_state"), "steps": sample.get("steps"),
+                 "assoc_heads": sample.get("assoc_heads")}
         for k in ("count_N32", "count_N128", "count_N256", "mqar4", "mqar8"):
             vals = [r[k] for r in ok if k in r and isinstance(r[k], (int, float))]
             entry[k] = round(sum(vals) / len(vals), 4) if vals else None
@@ -181,6 +182,7 @@ def main():
         "ASSOC_QK_NORM": str(int(bool(cfg.get("assoc_qk_norm", False)))),
         "ASSOC_VALUE_NORM": str(int(bool(cfg.get("assoc_value_norm", False)))),
         "ASSOC_INPUT_NORM": str(int(bool(cfg.get("assoc_input_norm", False)))),
+        "ASSOC_HEADS": str(int(cfg.get("assoc_heads", 1))),
         "BLOCK_READOUT": str(int(bool(cfg.get("block_readout", False)))),
     }
 
@@ -215,6 +217,7 @@ def main():
                   "assoc_qk_norm": bool(cfg.get("assoc_qk_norm", False)),
                   "assoc_value_norm": bool(cfg.get("assoc_value_norm", False)),
                   "assoc_input_norm": bool(cfg.get("assoc_input_norm", False)),
+                  "assoc_heads": cfg.get("assoc_heads", 1),
                   "block_readout": bool(cfg.get("block_readout", False)),
                   "mode": mode, "seeds_gpu0": seeds_gpu0, "seeds_gpu1": seeds_gpu1}
     merged = merge(gpu0_path, gpu1_path, out_path, arms, run_params=run_params)
