@@ -191,6 +191,13 @@ def main():
         ckpt = load_checkpoint(args.resume, model, opt, map_location=device)
         start_step = int(ckpt.get("step", 0))
         best_val = float(ckpt.get("best_val", float("inf")))
+        # ckpt.pt stores the pre-eval best_val; best.pt may hold a better value from the
+        # last eval before a crash/interruption. Don't let a resumed run regress best.pt.
+        sibling_best = os.path.join(os.path.dirname(os.path.abspath(args.resume)), "best.pt")
+        if os.path.exists(sibling_best) and os.path.abspath(sibling_best) != os.path.abspath(args.resume):
+            bckpt = torch.load(sibling_best, map_location="cpu", weights_only=False)
+            best_val = min(best_val, float(bckpt.get("best_val", float("inf"))))
+            del bckpt
         extra = ckpt.get("extra", {})
         if "torch_rng" in extra:
             torch.set_rng_state(extra["torch_rng"].cpu())
@@ -265,12 +272,14 @@ def main():
                 f.write(json.dumps(rec) + "\n")
             print(f"step {step}/{args.max_steps} | loss {train_loss:.4f} val {val_loss:.4f} | {tok_s:.0f} tok/s | {dt:.0f}s", flush=True)
             ckpt_extra = {"torch_rng": torch.get_rng_state(), "numpy_rng": np.random.get_state()}
+            is_best = val_loss < best_val
+            if is_best:
+                best_val = val_loss
             save_checkpoint(
                 os.path.join(args.out_dir, "ckpt.pt"), model, opt, step=step, best_val=best_val,
                 extra=ckpt_extra,
             )
-            if val_loss < best_val:
-                best_val = val_loss
+            if is_best:
                 save_checkpoint(
                     os.path.join(args.out_dir, "best.pt"), model, opt, step=step, best_val=best_val,
                     extra=ckpt_extra,
