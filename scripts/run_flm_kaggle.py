@@ -105,6 +105,12 @@ def merge(gpu0_path, gpu1_path, out_path, arms_order, run_params=None):
             vals = [r[k] for r in ok if k in r and isinstance(r[k], (int, float))]
             entry[k] = round(sum(vals) / len(vals), 4) if vals else None
             entry[k + "_n"] = len(vals)  # how many seeds produced this number
+        per_seed = {}
+        for r in ok:
+            for k, v in r.get("per_seed", {}).items():
+                per_seed.setdefault(k, []).extend(v)
+        if per_seed:
+            entry["per_seed"] = per_seed
         errs = [r["error"] for r in rs if "error" in r]
         if errs and not ok:
             entry["error"] = errs[0]
@@ -175,6 +181,7 @@ def main():
         "ASSOC_QK_NORM": str(int(bool(cfg.get("assoc_qk_norm", False)))),
         "ASSOC_VALUE_NORM": str(int(bool(cfg.get("assoc_value_norm", False)))),
         "ASSOC_INPUT_NORM": str(int(bool(cfg.get("assoc_input_norm", False)))),
+        "BLOCK_READOUT": str(int(bool(cfg.get("block_readout", False)))),
     }
 
     # ---- restart handling (CORE) ----
@@ -208,6 +215,7 @@ def main():
                   "assoc_qk_norm": bool(cfg.get("assoc_qk_norm", False)),
                   "assoc_value_norm": bool(cfg.get("assoc_value_norm", False)),
                   "assoc_input_norm": bool(cfg.get("assoc_input_norm", False)),
+                  "block_readout": bool(cfg.get("block_readout", False)),
                   "mode": mode, "seeds_gpu0": seeds_gpu0, "seeds_gpu1": seeds_gpu1}
     merged = merge(gpu0_path, gpu1_path, out_path, arms, run_params=run_params)
     print(f"\nmerged -> {out_path}", flush=True)

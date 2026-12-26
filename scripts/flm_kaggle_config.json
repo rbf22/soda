@@ -18,6 +18,7 @@
   "assoc_qk_norm": true,
   "assoc_value_norm": true,
   "assoc_input_norm": false,
+  "block_readout": true,
   "arms": [
     "mem_count_unit",
     "mem"

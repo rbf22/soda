@@ -77,7 +77,8 @@ def make(kind, seed, vocab, ctx):
               swiglu_mlp=True, merge_mlp=False, max_train_len=ctx, gate_form=os.environ.get("GATE_FORM","sum_rmsnorm"), **ARM_KWARGS[kind])
     for flag, env in (("associative_mem_qk_norm", "ASSOC_QK_NORM"),
                       ("associative_mem_value_norm", "ASSOC_VALUE_NORM"),
-                      ("associative_mem_input_norm", "ASSOC_INPUT_NORM")):
+                      ("associative_mem_input_norm", "ASSOC_INPUT_NORM"),
+                      ("block_readout", "BLOCK_READOUT")):
         if os.environ.get(env) == "1":
             kw[flag] = True
     return GTCausalLM(GTCausalConfig(**kw))
@@ -171,11 +172,13 @@ def main():
                    "mqar4": sum(per_seed["mqar4"]) / len(per_seed["mqar4"]),
                    "mqar8": sum(per_seed["mqar8"]) / len(per_seed["mqar8"]),
                    "seeds": SEEDS,
+                   "per_seed": per_seed,
                    "d_model": D_MODEL, "n_layers": N_LAYERS, "mem_state": MEM_STATE, "steps": STEPS}
             results.append(row)
             os.makedirs("results", exist_ok=True)
             json.dump(results, open(results_path, "w"), indent=2)
             print(f"{kind:22s} {row['count_N32']:6.3f} {row['count_N128']:6.3f} {row['count_N256']:6.3f} mqar4={row['mqar4']:6.3f} mqar8={row['mqar8']:6.3f} {time.time()-t:6.1f}", flush=True)
+            print(f"[per-seed] {kind} seeds={SEEDS} mqar8={[round(x,4) for x in per_seed['mqar8']]} c256={[round(x,4) for x in per_seed['c256']]}", flush=True)
             print(f"[bench] arm={kind} full_json={json.dumps(row)}", flush=True)
         except Exception as e:
             import traceback
