@@ -1,0 +1,102 @@
+{
+  "probe": "suite-scale counting/MQAR capability gates for block_readout=1 with mem-v3 config (pna + qkv/value-norm + unit count), sodacan v29, Dec 26 2026",
+  "run_params": {
+    "steps": 5000,
+    "nb": 20,
+    "d_model": 128,
+    "n_layers": 4,
+    "mem_state": 16,
+    "ctx": 1024,
+    "gate_form": "pna",
+    "mem_mode": "global",
+    "assoc_qk_norm": true,
+    "assoc_value_norm": true,
+    "assoc_input_norm": false,
+    "block_readout": true,
+    "mode": "clean",
+    "seeds_gpu0": "0,4",
+    "seeds_gpu1": "1,5"
+  },
+  "arms": {
+    "mem_count_unit": {
+      "count_N32": 1.0,
+      "count_N128": 1.0,
+      "count_N256": 0.9622,
+      "mqar4": 0.6112,
+      "mqar8": 0.5497,
+      "per_seed": {
+        "c256": [
+          0.9781,
+          0.874,
+          0.999,
+          0.9979
+        ],
+        "mqar8": [
+          0.2677,
+          0.8625,
+          0.8365,
+          0.2323
+        ],
+        "mqar4": [
+          0.2812,
+          0.949,
+          1.0,
+          0.2146
+        ]
+      },
+      "seeds": [
+        0,
+        1,
+        4,
+        5
+      ]
+    },
+    "mem": {
+      "count_N32": 1.0,
+      "count_N128": 1.0,
+      "count_N256": 0.9094,
+      "mqar4": 0.9596,
+      "mqar8": 0.8742,
+      "per_seed": {
+        "c256": [
+          0.6385,
+          1.0,
+          1.0,
+          0.999
+        ],
+        "mqar8": [
+          0.849,
+          0.6667,
+          0.9979,
+          0.9833
+        ],
+        "mqar4": [
+          0.9208,
+          0.9177,
+          1.0,
+          1.0
+        ]
+      },
+      "seeds": [
+        0,
+        1,
+        4,
+        5
+      ]
+    }
+  },
+  "reference_no_block_readout_v26": {
+    "mem_count_unit": {
+      "count_N256": 0.9995,
+      "mqar8": 0.9823,
+      "mqar4": 0.999
+    },
+    "mem": {
+      "count_N256": 0.9646,
+      "mqar8": 0.9552,
+      "mqar4": 0.9997
+    }
+  },
+  "gpu_wall_seconds": 4331,
+  "verdict": "FAIL both gates with block_readout=1. mem_count_unit: MQAR8 0.5497 (vs 0.9823 without block_readout), ALL 4 seeds below 0.9 (0.268, 0.863, 0.836, 0.232); counting N256 0.9622 (seed4 0.874). mem control: MQAR8 0.8742 (seed4 0.667) and counting N256 0.9094 (seed0 0.639). The widened (D->2D) readout with O(log N) block attention destabilizes recall/counting and is negative on the 16-256 loss-by-position slope too (v28) \u2014 reject block_readout first cut."
+}

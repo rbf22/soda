@@ -84,9 +84,14 @@ blocks (`tok_out` context_dim=2D). Decode mirrors it (O(log N) state preserved; 
 decode-equiv tests). **d512/ctx256/300-step smoke: tie (6.959 vs 6.943 baseline)** — perplexity
 neutral at this scale, as expected. **2000-step scaling + loss-by-position (v28): NEGATIVE on
 the 16–256 slope** (see §2) — widening the readout with the same single-vector-per-block tree
-does not recover the missing retrieval capacity. Next lever: K channel vectors per tree node
-(pairwise merge) *plus* content selection over blocks, and the capability gates for
-block_readout (suite MQAR/counting with `BLOCK_READOUT=1`) are pending.
+does not recover the missing retrieval capacity.
+**Capability gates (v29, `results/block_readout_suite_probe.json`, 5000 steps, seeds 0/1/4/5):
+FAIL.** `mem_count_unit` + block_readout: MQAR8 **0.5497** (vs 0.9823 without; all 4 seeds
+below 0.9: 0.268, 0.863, 0.836, 0.232), counting N256 0.9622 (seed4 0.874); `mem` control:
+MQAR8 0.8742 (seed4 0.667), counting N256 0.9094 (seed0 0.639). Per-seed logging shows the
+damage is seed-bimodal, hidden by means. **Reject the first-cut block_readout** (negative on
+target slope + breaks recall/counting); next lever is K channel vectors *inside* tree nodes
+(node capacity) rather than an attended concat over single-vector blocks.
 
 ## 4. Combination matrix (run order)
 
