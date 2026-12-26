@@ -1,0 +1,68 @@
+{
+  "note": "\u00a74 item 2 harder-ceiling capacity probe: mem-v3 config (pna+qk_norm+value_norm+unit count), d128 n4, 5000 steps, seed 0, trained L=10 (4 pairs) MQAR, eval elsewhere; local MPS (same protocol as results/probe_capacity.json). Chance = 0.25.",
+  "states_tested": [
+    64,
+    128,
+    256
+  ],
+  "eval_pairs": [
+    16,
+    32,
+    64
+  ],
+  "rows": [
+    {
+      "state": 64,
+      "steps": 5000,
+      "seeds": [
+        0
+      ],
+      "d_model": 128,
+      "n_layers": 4,
+      "mqar_pairs_seed0": {
+        "16": 0.3646,
+        "32": 0.2812,
+        "64": 0.2656
+      },
+      "mqar_16_mean": 0.3646,
+      "mqar_32_mean": 0.2812,
+      "mqar_64_mean": 0.2656
+    },
+    {
+      "state": 128,
+      "steps": 5000,
+      "seeds": [
+        0
+      ],
+      "d_model": 128,
+      "n_layers": 4,
+      "mqar_pairs_seed0": {
+        "16": 0.3,
+        "32": 0.2906,
+        "64": 0.2615
+      },
+      "mqar_16_mean": 0.3,
+      "mqar_32_mean": 0.2906,
+      "mqar_64_mean": 0.2615
+    },
+    {
+      "state": 256,
+      "steps": 5000,
+      "seeds": [
+        0
+      ],
+      "d_model": 128,
+      "n_layers": 4,
+      "mqar_pairs_seed0": {
+        "16": 0.3292,
+        "32": 0.2677,
+        "64": 0.2333
+      },
+      "mqar_16_mean": 0.3292,
+      "mqar_32_mean": 0.2677,
+      "mqar_64_mean": 0.2333
+    }
+  ],
+  "reference_prior_probe": "results/probe_capacity.json states 16/64/128, pairs 8/16/32: MQAR8 0.40/0.28/0.40, MQAR16 0.36/0.26/0.38, MQAR32 0.30/0.24/0.31 \u2014 flat/no trend.",
+  "verdict": "No rank-scaling trend at the harder ceiling either: state 64 MQAR16/32/64 = 0.365/0.281/0.266, state 128 = 0.300/0.291/0.262, state 256 = 0.329/0.268/0.233 (all near chance 0.25). Confirms \u00a72 redirect: assoc-memory rank is not the binding capacity at d128/n4; rank scaling stays de-prioritized. (Single seed; MQAR generalization from 4 trained pairs remains the task bottleneck.)"
+}

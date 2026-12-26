@@ -41,6 +41,12 @@ recover it. Conclusion: **rank is NOT the binding capacity constraint at d128/n4
 with Phase A ("assoc branch not the binding constraint"). MQAR is too noisy/finicky a capacity
 probe here (the docs deferred "proper MQAR ceiling — needs simpler task/bilinear readout").
 
+**Harder-ceiling probe (Dec 2026, `results/probe_capacity_hard.json`, states 64/128/256 ×
+MQAR16/32/64, seed 0, 5000 steps):** state 64: 0.365/0.281/0.266; state 128: 0.300/0.291/0.262;
+state 256: 0.329/0.268/0.233 (chance 0.25). **Still no rank-scaling trend** (if anything worse
+at 256); confirms the redirect. MQAR generalization from the 4 trained pairs is the task
+bottleneck, not state rank.
+
 **Redirect:** measure capacity via **loss-by-position on real LM checkpoints** (the 16–256
 retrieval gap is directly visible there), and attack the **single-vector readout** (Lever 1,
 multi-slot), not the recall spine. Rank scaling may still matter at 1B/256K (s=d full-rank), but
@@ -109,14 +115,24 @@ target slope + breaks recall/counting); next lever is K channel vectors *inside*
 
 ## 4. Combination matrix (run order)
 
-1. `probe_capacity.py`: state ∈ {16,64,128} × MQAR{8,16,32} pairs. *(running)*
+1. `probe_capacity.py`: state ∈ {16,64,128} × MQAR{8,16,32} pairs. *(done: no trend §2)*
 2. `probe_capacity.py`: state ∈ {64, 128, 256} × MQAR{16,32,64} pairs (harder ceiling).
+   *(done Dec 2026: still no trend, `results/probe_capacity_hard.json`, §2)*
 3. Multi-head assoc memory (h heads × s) vs single wide s, same total rank — which scales
-   better per param?
+   better per param? *(`associative_mem_heads` implemented Dec 2026: block-diagonal M per
+   head, per-head QK/value norm, decode-eq tests; 237 tests pass. Suite comparison
+   `mem_count_unit` (1×64) vs `mem_count_unit_h4` (4×16) at state 64, 5000 steps, seeds 0/1:
+   pushed after v30 resume, result pending.)*
 4. Multi-slot K ∈ {2,4,8} block bank on the suite (MQAR8 + counting) + a local LM smoke
    (d512) to check the 16–256 slope moves.
 5. Multi-slot + full-width mem + param-reallocation (reduced design) → pilot at ctx4096/8192,
    then a 1B-token cycled-ctx run with evals at 4K/16K/64K/256K.
+
+**Pilot-scale checkpoints (Dec 2026, v28 memv3_br):** beyond-train-ctx eval at ctx 4096/8192
+shows no extrapolation gain but no blow-up: mem out-of-range 2048–4096 5.26 / 2048–8192 5.35 vs
+in-range ~5.17–5.24; transformer 2048–4096 4.79 / 2048–8192 5.12 vs in-range ~4.43–4.58 —
+transformer degrades faster beyond 2048 but stays ahead in every bucket
+(`results/loss_by_position/memv3_br_beyond_ctx_summary.json`).
 
 ## 5. Baselines for 256K (add before claiming anything)
 
