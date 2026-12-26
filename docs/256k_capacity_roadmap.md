@@ -52,6 +52,16 @@ mem-v3 effective context is now ~64–256 tokens (vs ~16 for v1): it *beats* the
 (vs ~1.9 for v1), opening in the 16–256 range and flat beyond. The remaining ~0.6 retrieval
 plateau is exactly the single-vector readout limit that block_readout targets.
 
+**v28 block_readout result — NEGATIVE on the target slope (Dec 2026,
+`results/loss_by_position/memv3_br_summary.json`):** the first-cut multi-slot readout
+(2000 steps, seed 0, best val 5.2023 vs v27 5.1183) does **not** move the 16–256 retrieval
+plateau. Loss-by-position vs v27 mem-v3: 4–16 improved (5.374→5.160), 16–64 unchanged
+(5.235→5.250), 64–256 ~flat (5.139→5.117), 256–2048 worse (5.126→5.152; 5.147→5.237);
+overall 5.143→5.195. Gap to transformer in 16–256 stays ~0.58–0.70. So the block-attended
+concat summary (D→2D, same node vectors) is not enough — the "lossy single vector per block"
+side of the problem remains; Lever 1's real form (K channel vectors *inside* each tree node,
+content selection among them) is still untested.
+
 ## 3. Lever 1 (multi-slot readout) — the architectural change
 
 The 16–256-token retrieval gap (flat loss-by-position after ~16 tokens) is the single-vector
@@ -72,8 +82,11 @@ context" trade made correctly). At K=16, d=1024, 256K: ~27 MB/layer decode state
 concatenating the additive fold `P` with a content-attended summary over the O(log N) Fenwick
 blocks (`tok_out` context_dim=2D). Decode mirrors it (O(log N) state preserved; 3 new
 decode-equiv tests). **d512/ctx256/300-step smoke: tie (6.959 vs 6.943 baseline)** — perplexity
-neutral at this scale, as expected; the lever targets the 16–256 retrieval slope which only
-shows at ctx2048/2000 steps (loss-by-position), pending v27.
+neutral at this scale, as expected. **2000-step scaling + loss-by-position (v28): NEGATIVE on
+the 16–256 slope** (see §2) — widening the readout with the same single-vector-per-block tree
+does not recover the missing retrieval capacity. Next lever: K channel vectors per tree node
+(pairwise merge) *plus* content selection over blocks, and the capability gates for
+block_readout (suite MQAR/counting with `BLOCK_READOUT=1`) are pending.
 
 ## 4. Combination matrix (run order)
 

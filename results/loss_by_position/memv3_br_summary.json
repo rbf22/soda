@@ -1,0 +1,278 @@
+{
+  "note": "loss-by-position @ctx2048 (within trained length) for v28 block_readout (memv3_br, 2000 steps) vs v27 mem-v3 baseline and transformer; CPU eval, bs2x20, seed 1234 (same protocol as memv3_summary.json)",
+  "memv3_br": {
+    "model": "gt",
+    "ctx": 2048,
+    "overall_loss": 5.194688978121849,
+    "d_model": 512,
+    "n_layers": 16,
+    "associative_mem_state": 16,
+    "checkpoint": "sodacan results/memv3_br/mem/best.pt",
+    "buckets": [
+      {
+        "start": 0,
+        "end": 1,
+        "loss": 6.413762962818145
+      },
+      {
+        "start": 1,
+        "end": 4,
+        "loss": 5.553696457544962
+      },
+      {
+        "start": 4,
+        "end": 16,
+        "loss": 5.1595263640085856
+      },
+      {
+        "start": 16,
+        "end": 64,
+        "loss": 5.25035138130188
+      },
+      {
+        "start": 64,
+        "end": 256,
+        "loss": 5.1165105183919275
+      },
+      {
+        "start": 256,
+        "end": 1024,
+        "loss": 5.1521275520324705
+      },
+      {
+        "start": 1024,
+        "end": 2048,
+        "loss": 5.236829113960266
+      }
+    ]
+  },
+  "transformer": {
+    "model": "b1",
+    "ctx": 2048,
+    "overall_loss": 4.434250253299251,
+    "d_model": 768,
+    "n_layers": 16,
+    "associative_mem_state": 0,
+    "checkpoint": "sodacan results/memv3_br/transformer/best.pt",
+    "buckets": [
+      {
+        "start": 0,
+        "end": 1,
+        "loss": 7.582063865661621
+      },
+      {
+        "start": 1,
+        "end": 4,
+        "loss": 5.66059668858846
+      },
+      {
+        "start": 4,
+        "end": 16,
+        "loss": 5.384377288818359
+      },
+      {
+        "start": 16,
+        "end": 64,
+        "loss": 4.5491366227467855
+      },
+      {
+        "start": 64,
+        "end": 256,
+        "loss": 4.5413832823435465
+      },
+      {
+        "start": 256,
+        "end": 1024,
+        "loss": 4.431507364908854
+      },
+      {
+        "start": 1024,
+        "end": 2048,
+        "loss": 4.393033528327942
+      }
+    ]
+  },
+  "memv3_v27_reference": {
+    "overall_loss": 5.142963908929378,
+    "buckets": [
+      {
+        "start": 0,
+        "end": 1,
+        "loss": 6.1015949630737305
+      },
+      {
+        "start": 1,
+        "end": 4,
+        "loss": 5.6009344991048176
+      },
+      {
+        "start": 4,
+        "end": 16,
+        "loss": 5.373941555023193
+      },
+      {
+        "start": 16,
+        "end": 64,
+        "loss": 5.234770603179932
+      },
+      {
+        "start": 64,
+        "end": 256,
+        "loss": 5.139322408040365
+      },
+      {
+        "start": 256,
+        "end": 1024,
+        "loss": 5.126020107269287
+      },
+      {
+        "start": 1024,
+        "end": 2048,
+        "loss": 5.147066459655762
+      }
+    ]
+  },
+  "transformer_v27_reference": {
+    "overall_loss": 4.476465947777033,
+    "buckets": [
+      {
+        "start": 0,
+        "end": 1,
+        "loss": 6.5396440315246585
+      },
+      {
+        "start": 1,
+        "end": 4,
+        "loss": 5.910274346669515
+      },
+      {
+        "start": 4,
+        "end": 16,
+        "loss": 5.260270067850748
+      },
+      {
+        "start": 16,
+        "end": 64,
+        "loss": 4.7211027971903485
+      },
+      {
+        "start": 64,
+        "end": 256,
+        "loss": 4.516007404327393
+      },
+      {
+        "start": 256,
+        "end": 1024,
+        "loss": 4.480162595113119
+      },
+      {
+        "start": 1024,
+        "end": 2048,
+        "loss": 4.439411449432373
+      }
+    ]
+  },
+  "delta_memv3_br_minus_v27": [
+    {
+      "start": 0,
+      "end": 1,
+      "memv3": 6.1015949630737305,
+      "memv3_br": 6.413762962818145,
+      "delta": 0.3122
+    },
+    {
+      "start": 1,
+      "end": 4,
+      "memv3": 5.6009344991048176,
+      "memv3_br": 5.553696457544962,
+      "delta": -0.0472
+    },
+    {
+      "start": 4,
+      "end": 16,
+      "memv3": 5.373941555023193,
+      "memv3_br": 5.1595263640085856,
+      "delta": -0.2144
+    },
+    {
+      "start": 16,
+      "end": 64,
+      "memv3": 5.234770603179932,
+      "memv3_br": 5.25035138130188,
+      "delta": 0.0156
+    },
+    {
+      "start": 64,
+      "end": 256,
+      "memv3": 5.139322408040365,
+      "memv3_br": 5.1165105183919275,
+      "delta": -0.0228
+    },
+    {
+      "start": 256,
+      "end": 1024,
+      "memv3": 5.126020107269287,
+      "memv3_br": 5.1521275520324705,
+      "delta": 0.0261
+    },
+    {
+      "start": 1024,
+      "end": 2048,
+      "memv3": 5.147066459655762,
+      "memv3_br": 5.236829113960266,
+      "delta": 0.0898
+    }
+  ],
+  "delta_memv3_br_minus_transformer": [
+    {
+      "start": 0,
+      "end": 1,
+      "memv3": 7.582063865661621,
+      "memv3_br": 6.413762962818145,
+      "delta": -1.1683
+    },
+    {
+      "start": 1,
+      "end": 4,
+      "memv3": 5.66059668858846,
+      "memv3_br": 5.553696457544962,
+      "delta": -0.1069
+    },
+    {
+      "start": 4,
+      "end": 16,
+      "memv3": 5.384377288818359,
+      "memv3_br": 5.1595263640085856,
+      "delta": -0.2249
+    },
+    {
+      "start": 16,
+      "end": 64,
+      "memv3": 4.5491366227467855,
+      "memv3_br": 5.25035138130188,
+      "delta": 0.7012
+    },
+    {
+      "start": 64,
+      "end": 256,
+      "memv3": 4.5413832823435465,
+      "memv3_br": 5.1165105183919275,
+      "delta": 0.5751
+    },
+    {
+      "start": 256,
+      "end": 1024,
+      "memv3": 4.431507364908854,
+      "memv3_br": 5.1521275520324705,
+      "delta": 0.7206
+    },
+    {
+      "start": 1024,
+      "end": 2048,
+      "memv3": 4.393033528327942,
+      "memv3_br": 5.236829113960266,
+      "delta": 0.8438
+    }
+  ],
+  "verdict": "NEGATIVE on target: block_readout (first-cut multi-slot readout) does not move the 16-256 retrieval plateau. vs v27 mem-v3: 16-64 unchanged (5.235->5.250), 64-256 slightly better (5.139->5.117), 256-2048 worse (5.126->5.152; 5.147->5.237); early 4-16 better (5.374->5.160); overall 5.143->5.195 (+0.05, consistent with 5.2023 vs 5.1183 val loss). Gap to transformer in 16-64/64-256 remains ~0.58-0.70. Caveat: bucket 0-1 is 40 tokens (noisy); transformer reference differs slightly between runs due to eval sample."
+}
