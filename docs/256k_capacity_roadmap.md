@@ -62,6 +62,20 @@ concat summary (D→2D, same node vectors) is not enough — the "lossy single v
 side of the problem remains; Lever 1's real form (K channel vectors *inside* each tree node,
 content selection among them) is still untested.
 
+**Beyond-train-ctx eval (Dec 2026, `results/loss_by_position/memv3_br_beyond_ctx_summary.json`):**
+ran the v28 checkpoints (trained ctx2048) at ctx 4096 (bs1×10 iters) and 8192 (bs1×6) on the
+CPU kernel, `build_ctx=8192` for both (state_dict shapes unchanged; mem shares merge weights
+across all 13 levels, transformer RoPE tables non-persistent). **No extrapolation gain, but no
+blow-up.** Within-run out-of-range vs in-range buckets: mem beyond-train 2048–4096 **5.261**
+vs in-range 64–2048 ~5.17–5.24 (+~0.05); ctx8192 avg 2048–8192 **5.350** (est 4096–8192
+~5.39). Transformer 2048–4096 **4.788** vs in-range ~4.43–4.58 (+~0.25); ctx8192 avg
+2048–8192 **5.118** (est 4096–8192 ~5.28). Relative degradation beyond train ctx is larger
+for the RoPE transformer, so the absolute gap narrows from ~0.6 nats in-range (16–256) to
+~0.3 at 2048–4096 and ~0.1–0.2 at 4096–8192 — but the transformer stays better at every
+bucket, and neither model improves with >2048 context. Caveat: single-seed, ctx8192 has
+only 6 windows (0–16 buckets noisy: e.g. transformer 0–1 = 8.46 is sampling noise; long
+out-of-range buckets average 12k–37k tokens so the direction is reliable).
+
 ## 3. Lever 1 (multi-slot readout) — the architectural change
 
 The 16–256-token retrieval gap (flat loss-by-position after ~16 tokens) is the single-vector

@@ -1,0 +1,51 @@
+{
+  "model": "b1",
+  "ctx": 8192,
+  "overall_loss": 4.976839682620873,
+  "d_model": 768,
+  "n_layers": 16,
+  "associative_mem_state": 0,
+  "checkpoint": "/kaggle/input/notebooks/rfenwick/sodacan/results/memv3_br/transformer/best.pt",
+  "buckets": [
+    {
+      "start": 0,
+      "end": 1,
+      "loss": 8.464725414911905
+    },
+    {
+      "start": 1,
+      "end": 4,
+      "loss": 7.968653149074978
+    },
+    {
+      "start": 4,
+      "end": 16,
+      "loss": 5.54986392127143
+    },
+    {
+      "start": 16,
+      "end": 64,
+      "loss": 4.969346629248725
+    },
+    {
+      "start": 64,
+      "end": 256,
+      "loss": 4.431853400336371
+    },
+    {
+      "start": 256,
+      "end": 1024,
+      "loss": 4.502009126875135
+    },
+    {
+      "start": 1024,
+      "end": 2048,
+      "loss": 4.568929036458333
+    },
+    {
+      "start": 2048,
+      "end": 8192,
+      "loss": 5.118120246463352
+    }
+  ]
+}
