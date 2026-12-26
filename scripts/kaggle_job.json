@@ -1,4 +1,4 @@
 {
   "job": "command",
-  "command": "python3 scripts/run_flm_kaggle.py"
+  "command": "bash scripts/kaggle_gates_and_preserve.sh"
 }
