@@ -47,6 +47,15 @@ state 256: 0.329/0.268/0.233 (chance 0.25). **Still no rank-scaling trend** (if 
 at 256); confirms the redirect. MQAR generalization from the 4 trained pairs is the task
 bottleneck, not state rank.
 
+**Multi-head assoc memory (v31, Dec 2026, `results/multihead_suite_probe.json`):** at the same
+total state 64 and params, `mem_count_unit_h4` (4 heads × 16) vs single-head `mem_count_unit`
+(1×64), 5000 steps, seeds 0/1: **MQAR8 0.9948** (0.9896, 1.0) vs **0.8359** (0.9677, 0.7042);
+MQAR4 1.0 vs 0.999; counting N32/N128 1.0 both, N256 0.9521 (seed1 0.9042) vs 1.0. Matches/beats
+the state-16 reference (MQAR8 0.9823, N256 0.9995) at the same params. Preliminary interpretation:
+**per-head width ~16 (not total state) governs recall**; splitting total rank into heads avoids
+single-wide dilution (consistent with no rank-scaling trend for single-head 64/128/256). Caveats:
+2-seed screening only, counting N256 dip on seed1; confirm with 4 seeds + d512 LM smoke/loss-by-position.
+
 **Redirect:** measure capacity via **loss-by-position on real LM checkpoints** (the 16–256
 retrieval gap is directly visible there), and attack the **single-vector readout** (Lever 1,
 multi-slot), not the recall spine. Rank scaling may still matter at 1B/256K (s=d full-rank), but
@@ -126,10 +135,9 @@ target slope + breaks recall/counting); next lever is K channel vectors *inside*
 2. `probe_capacity.py`: state ∈ {64, 128, 256} × MQAR{16,32,64} pairs (harder ceiling).
    *(done Dec 2026: still no trend, `results/probe_capacity_hard.json`, §2)*
 3. Multi-head assoc memory (h heads × s) vs single wide s, same total rank — which scales
-   better per param? *(`associative_mem_heads` implemented Dec 2026: block-diagonal M per
-   head, per-head QK/value norm, decode-eq tests; 237 tests pass. Suite comparison
-   `mem_count_unit` (1×64) vs `mem_count_unit_h4` (4×16) at state 64, 5000 steps, seeds 0/1:
-   pushed as v31, result pending.)*
+   better per param? *(done Dec 2026, `results/multihead_suite_probe.json`, §2: 4×16 `mem_count_unit_h4`
+   MQAR8 0.9948 vs 1×64 0.8359, counting N256 0.952 vs 1.0; 2 seeds. Next: 4-seed confirm +
+   d512 LM smoke/loss-by-position in the Jan 2 window.)*
 4. Multi-slot K ∈ {2,4,8} block bank on the suite (MQAR8 + counting) + a local LM smoke
    (d512) to check the 16–256 slope moves.
 5. Multi-slot + full-width mem + param-reallocation (reduced design) → pilot at ctx4096/8192,
