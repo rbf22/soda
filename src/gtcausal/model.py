@@ -32,7 +32,8 @@ class TreeMixerLayer(nn.Module):
         d = config.d_model
         self.config = config
         self.norm1 = RMSNorm(d, eps=config.norm_eps)
-        self.leaf = LeafShift(d, config.leaf_mlp_hidden, use_shift=config.use_shift, eps=config.norm_eps)
+        self.leaf = LeafShift(d, config.leaf_mlp_hidden, use_shift=config.use_shift,
+                              eps=config.norm_eps, n_channels=config.node_channels)
 
         if config.share_across_levels:
             self.merge = make_merge(config)
@@ -56,8 +57,16 @@ class TreeMixerLayer(nn.Module):
             if config.local_attn_block > 0
             else None
         )
-        self.prefix_q = nn.Linear(d, d, bias=False) if (config.prefix_attention or config.block_readout) else None
-        self.prefix_k = nn.Linear(d, d, bias=False) if (config.prefix_attention or config.block_readout) else None
+        self.prefix_q = (
+            nn.Linear(d, d, bias=False)
+            if (config.prefix_attention or config.block_readout or config.node_channels > 1)
+            else None
+        )
+        self.prefix_k = (
+            nn.Linear(d, d, bias=False)
+            if (config.prefix_attention or config.block_readout or config.node_channels > 1)
+            else None
+        )
         self.assoc_mem = (
             AssociativeMemory(
                 d, config.associative_mem_state, config.associative_mem_mode,
@@ -79,15 +88,31 @@ class TreeMixerLayer(nn.Module):
             else None
         )
 
-    def _merge(self, level: int, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+    def _merge_scalar(self, level: int, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
         if self.config.share_across_levels:
             return self.merge(level, a, b)
         return self.merge[level](level, a, b)
 
-    def _expander(self, level: int, h: torch.Tensor, src: torch.Tensor) -> torch.Tensor:
+    def _merge(self, level: int, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
+        if self.config.node_channels > 1:
+            # Apply the shared merge independently to every channel (flatten leading dims:
+            # [B,N,K,D] -> [B*N*K,D] or decode [B,K,D] -> [B*K,D]).
+            shape = a.shape
+            out = self._merge_scalar(level, a.reshape(-1, shape[-1]), b.reshape(-1, b.shape[-1]))
+            return out.reshape(shape)
+        return self._merge_scalar(level, a, b)
+
+    def _expander_scalar(self, level: int, h: torch.Tensor, src: torch.Tensor) -> torch.Tensor:
         if self.config.share_across_levels:
             return self.expander(h, src)
         return self.expander[level](h, src)
+
+    def _expander(self, level: int, h: torch.Tensor, src: torch.Tensor) -> torch.Tensor:
+        if self.config.node_channels > 1:
+            shape = h.shape
+            out = self._expander_scalar(level, h.reshape(-1, shape[-1]), src.reshape(-1, src.shape[-1]))
+            return out.reshape(shape)
+        return self._expander_scalar(level, h, src)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         B, T, D = x.shape
@@ -96,10 +121,14 @@ class TreeMixerLayer(nn.Module):
         if T != T_pad:
             x = F.pad(x, (0, 0, 0, T_pad - T))
 
-        u = self.leaf(self.norm1(x))
+        u_raw = self.leaf(self.norm1(x))
+        if self.config.node_channels > 1:
+            u = u_raw.mean(dim=-2)  # [B, T, D] token representation
+        else:
+            u = u_raw
 
         # bottom-up summaries (with optional expander at each level)
-        S = [u]
+        S = [u_raw]
         for l in range(1, L + 1):
             h = S[l - 1]
             if self.config.use_expander:
@@ -107,16 +136,28 @@ class TreeMixerLayer(nn.Module):
                 bp = self._backpointer(l - 1, n).to(h.device)
                 valid = bp >= 0
                 src = h[:, bp.clamp(min=0)]
-                h = torch.where(valid[None, :, None], self._expander(l - 1, h, src), h)
+                mask = valid.view(1, -1, *([1] * (h.dim() - 2)))
+                h = torch.where(mask, self._expander(l - 1, h, src), h)
             S.append(self._merge(l, h[:, 0::2], h[:, 1::2]))
 
-        P = top_down_prefix(S, self._merge, L)
-        if self.config.block_readout:
-            # widen the readout: additive fold (counting/aggregate) + content-attended block summary (retrieval)
-            B = self._prefix_attention(u, S, L)
-            P = torch.cat([P, B], dim=-1)
-        elif self.prefix_q is not None:
-            P = P + self._prefix_attention(u, S, L)
+        if self.config.node_channels > 1:
+            # K-channel nodes: content-attend over the O(K log N) live block channels;
+            # fold the K-channel prefix context to D for the token-output gate.
+            P_ch = top_down_prefix(S, self._merge, L)  # [B,T,K,D]
+            P_fold = P_ch.mean(dim=-2)
+            B_att = self._channel_block_attention(u, S, L)
+            if self.config.block_readout:
+                P = torch.cat([P_fold, B_att], dim=-1)
+            else:
+                P = P_fold + B_att
+        else:
+            P = top_down_prefix(S, self._merge, L)
+            if self.config.block_readout:
+                # widen the readout: additive fold (counting/aggregate) + content-attended block summary (retrieval)
+                B = self._prefix_attention(u, S, L)
+                P = torch.cat([P, B], dim=-1)
+            elif self.prefix_q is not None:
+                P = P + self._prefix_attention(u, S, L)
         tree_out = self.tok_out(u, P)
         if self.assoc_mem is not None:
             tree_out = tree_out + self.assoc_mem(u)
@@ -145,6 +186,33 @@ class TreeMixerLayer(nn.Module):
         q = self.prefix_q(u)
         k = self.prefix_k(blocks)
         scores = (q.unsqueeze(2) * k).sum(dim=-1) / (D ** 0.5)
+        scores = scores.masked_fill(~mask.unsqueeze(0), -1e4)
+        weights = scores.softmax(dim=2)
+        weights = weights * mask.any(dim=1).unsqueeze(0).unsqueeze(-1)  # t=0 -> zero
+        return (weights.unsqueeze(-1) * blocks).sum(dim=2)
+
+    def _channel_block_attention(self, u: torch.Tensor, S, L: int) -> torch.Tensor:
+        """Content attention over the O(K log T) live Fenwick block channels.
+
+        Each live block contributes ``node_channels`` candidate vectors; the query
+        selects among all live block channels rather than one pooled vector.
+        """
+        if L == 0:
+            return torch.zeros_like(u)
+        B, T, D = u.shape
+        K = self.config.node_channels
+        device = u.device
+        t = torch.arange(T, device=device)
+        levels = torch.arange(L, device=device)
+        idx = (t[:, None] >> (levels[None, :] + 1)) * 2  # [T,L]
+        mask = ((t[:, None] >> levels[None, :]) & 1).bool()  # [T,L]
+        # S[k] is [B, T>>k, K, D]; gather block per token -> [B,T,L,K,D]
+        blocks = torch.stack([S[k][:, idx[:, k]] for k in range(L)], dim=2)
+        blocks = blocks.reshape(B, T, L * K, D)
+        mask = mask.unsqueeze(-1).expand(T, L, K).reshape(T, L * K)
+        q = self.prefix_q(u)  # [B,T,D]
+        k = self.prefix_k(blocks)  # [B,T,LK,D]
+        scores = (q.unsqueeze(2) * k).sum(dim=-1) / (D ** 0.5)  # [B,T,LK]
         scores = scores.masked_fill(~mask.unsqueeze(0), -1e4)
         weights = scores.softmax(dim=2)
         weights = weights * mask.any(dim=1).unsqueeze(0).unsqueeze(-1)  # t=0 -> zero

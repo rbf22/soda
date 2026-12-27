@@ -31,6 +31,8 @@ def build(kind, args):
             local_attn_block=args.local_attn_block,
             prefix_attention=args.prefix_attention,
             block_readout=args.block_readout,
+            node_channels=args.node_channels,
+            associative_mem_heads=args.associative_mem_heads,
             associative_mem_state=args.associative_mem_state,
             associative_mem_mode=args.associative_mem_mode,
             associative_mem_qk_norm=args.associative_mem_qk_norm,
@@ -67,7 +69,9 @@ def main():
     ap.add_argument("--local_attn_block", type=int, default=0)
     ap.add_argument("--prefix_attention", action="store_true")
     ap.add_argument("--block_readout", action="store_true")
+    ap.add_argument("--node_channels", type=int, default=1)
     ap.add_argument("--associative_mem_state", type=int, default=0)
+    ap.add_argument("--associative_mem_heads", type=int, default=1)
     ap.add_argument("--associative_mem_mode", default="global")
     ap.add_argument("--associative_mem_qk_norm", action="store_true")
     ap.add_argument("--associative_mem_value_norm", action="store_true")

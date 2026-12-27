@@ -63,29 +63,54 @@ class GTCausalDecoder:
         xn = layer.norm1(x)
         if cfg.use_shift:
             prev = st.prev_x if st.prev_x is not None else torch.zeros_like(xn)
-            h = torch.cat([prev, xn], dim=-1)
+            u_raw = layer.leaf.forward_normalized(prev, xn)
         else:
-            h = xn
-        u = layer.leaf.w2(F.gelu(layer.leaf.w1(layer.leaf.norm(h))))
+            u_raw = layer.leaf.forward_normalized(None, xn)
+        if cfg.node_channels > 1:
+            u = u_raw.mean(dim=-2)  # [B,D]
+        else:
+            u = u_raw
 
-        # prefix context: left fold over the Fenwick stack, oldest/largest first
-        P = torch.zeros_like(u)
-        for lvl, _idx, S in st.stack:
-            P = layer._merge(lvl + 1, P, S)
-        if cfg.prefix_attention or cfg.block_readout:
+        if cfg.node_channels > 1:
+            # prefix context: fold over Fenwick stack per channel, then fold channels for D
+            P_ch = torch.zeros_like(u_raw)  # [B,K,D]
+            for lvl, _idx, S in st.stack:
+                P_ch = layer._merge(lvl + 1, P_ch, S)
+            P_fold = P_ch.mean(dim=-2)
+            # content attention over the O(K log T) live block channels
             if st.stack:
-                blocks = torch.stack([S for _lvl, _idx, S in st.stack], dim=1)  # [B,K,D]
+                blocks = torch.stack([S for _lvl, _idx, S in st.stack], dim=1)  # [B,n,K,D]
+                blocks = blocks.reshape(blocks.shape[0], -1, blocks.shape[-1])
                 q = layer.prefix_q(u)
                 k = layer.prefix_k(blocks)
                 scores = (q.unsqueeze(1) * k).sum(dim=-1) / (u.shape[-1] ** 0.5)
                 weights = scores.softmax(dim=1)
-                B = (weights.unsqueeze(-1) * blocks).sum(dim=1)
+                B_att = (weights.unsqueeze(-1) * blocks).sum(dim=1)
             else:
-                B = torch.zeros_like(u)
+                B_att = torch.zeros_like(u)
             if cfg.block_readout:
-                P = torch.cat([P, B], dim=-1)
+                P = torch.cat([P_fold, B_att], dim=-1)
             else:
-                P = P + B
+                P = P_fold + B_att
+        else:
+            # prefix context: left fold over the Fenwick stack, oldest/largest first
+            P = torch.zeros_like(u)
+            for lvl, _idx, S in st.stack:
+                P = layer._merge(lvl + 1, P, S)
+            if cfg.prefix_attention or cfg.block_readout:
+                if st.stack:
+                    blocks = torch.stack([S for _lvl, _idx, S in st.stack], dim=1)  # [B,K,D]
+                    q = layer.prefix_q(u)
+                    k = layer.prefix_k(blocks)
+                    scores = (q.unsqueeze(1) * k).sum(dim=-1) / (u.shape[-1] ** 0.5)
+                    weights = scores.softmax(dim=1)
+                    B_att = (weights.unsqueeze(-1) * blocks).sum(dim=1)
+                else:
+                    B_att = torch.zeros_like(u)
+                if cfg.block_readout:
+                    P = torch.cat([P, B_att], dim=-1)
+                else:
+                    P = P + B_att
 
         tree_out = layer.tok_out(u.unsqueeze(1), P.unsqueeze(1)).squeeze(1)
         if layer.assoc_mem is not None:
@@ -106,9 +131,9 @@ class GTCausalDecoder:
         if layer.swiglu is not None:
             x = x + layer.swiglu(layer.norm2(x))
 
-        # update state: save (normalized) layer input, push leaf, carry
+        # update state: save (normalized) layer input, push leaf node, carry
         st.prev_x = xn
-        self._push(layer, st, u, bp_tables)
+        self._push(layer, st, u_raw, bp_tables)
         return x
 
     def _push(self, layer, st: _LayerState, u: torch.Tensor, bp_tables) -> None:

@@ -39,6 +39,7 @@ D_MODEL = int(os.environ.get("D_MODEL", "128"))
 N_LAYERS = int(os.environ.get("N_LAYERS", "4"))
 MEM_STATE = int(os.environ.get("MEM_STATE", "16"))
 CTX = int(os.environ.get("CTX", "1024"))
+NODE_CHANNELS = int(os.environ.get("NODE_CHANNELS", "1"))
 torch.set_num_threads(4)
 
 # (arm-name, kwargs for GTCausalLM; None => TransformerLM)
@@ -53,6 +54,15 @@ ARM_KWARGS = {
     "mem_count_unit_h4": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","global"), "associative_mem_count": True,
                           "associative_mem_count_mode": "unit", "associative_mem_count_readout": "saturating",
                           "associative_mem_heads": 4},
+    "mem_count_unit_h4_k2": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","global"), "associative_mem_count": True,
+                             "associative_mem_count_mode": "unit", "associative_mem_count_readout": "saturating",
+                             "associative_mem_heads": 4, "node_channels": 2},
+    "mem_count_unit_h4_k4": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","global"), "associative_mem_count": True,
+                             "associative_mem_count_mode": "unit", "associative_mem_count_readout": "saturating",
+                             "associative_mem_heads": 4, "node_channels": 4},
+    "mem_count_unit_h4_k8": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","global"), "associative_mem_count": True,
+                             "associative_mem_count_mode": "unit", "associative_mem_count_readout": "saturating",
+                             "associative_mem_heads": 4, "node_channels": 8},
     "mem_norm_count_unit": {"associative_mem_state": MEM_STATE, "associative_mem_mode": os.environ.get("MEM_MODE","global"),
                             "associative_mem_normalize": True, "associative_mem_count": True,
                             "associative_mem_count_mode": "unit", "associative_mem_count_readout": "saturating"},
@@ -86,6 +96,8 @@ def make(kind, seed, vocab, ctx):
             kw[flag] = True
     if os.environ.get("ASSOC_HEADS") and "associative_mem_heads" not in kw:
         kw["associative_mem_heads"] = int(os.environ["ASSOC_HEADS"])
+    if NODE_CHANNELS != 1 and "node_channels" not in kw:
+        kw["node_channels"] = NODE_CHANNELS
     return GTCausalLM(GTCausalConfig(**kw))
 
 TRAIN_LOG_EVERY = 10  # log training progress every N steps so long runs stay visible in logs
@@ -173,6 +185,8 @@ def main():
             row = {"arm": kind, "n_seeds": len(SEEDS),
                    "assoc_heads": (ARM_KWARGS.get(kind, {}).get("associative_mem_heads")
                                    or int(os.environ.get("ASSOC_HEADS", "1"))),
+                   "node_channels": (ARM_KWARGS.get(kind, {}).get("node_channels")
+                                     or NODE_CHANNELS),
                    "count_N32": sum(per_seed["c32"]) / len(per_seed["c32"]),
                    "count_N128": sum(per_seed["c128"]) / len(per_seed["c128"]),
                    "count_N256": sum(per_seed["c256"]) / len(per_seed["c256"]),

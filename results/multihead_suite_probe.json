@@ -1,6 +1,6 @@
 {
-  "probe": "multi-head vs single-wide associative memory capability gates (state 64: 1x64 vs 4x16), mem-v3 config (pna + qk/value-norm + unit count), sodacan v31, Dec 26 2026",
-  "note": "2-seed screening (seeds 0,1; one run per GPU), 5000 steps, d128 n4 ctx1024. Same total state (64) and params (4,143,744 vs 4,143,168; only per-head norm weights differ). chance mqar8=1/8=0.125; counting chance = 1/4 (4-way).",
+  "probe": "multi-head vs single-wide associative memory capability gates (state 64: 1x64 vs 4x16), mem-v3 config (pna + qk/value-norm + unit count), sodacan v31 (seeds 0,1) + v34 (seeds 2,3), Dec 26-27 2026",
+  "note": "4-seed confirmation (seeds 0,1 in v31; seeds 2,3 in v34; one run per GPU), 5000 steps, d128 n4 ctx1024. Same total state (64) and params (4,143,744 vs 4,143,168; only per-head norm weights differ). chance mqar8=1/8=0.125; counting chance = 1/4 (4-way). v34 was run via scripts/kaggle_gates_and_preserve.sh with the same arms/seeds 2,3.",
   "run_params": {
     "steps": 5000,
     "nb": 20,
@@ -22,11 +22,13 @@
   "arms": [
     {
       "arm": "mem_count_unit",
-      "n_runs": 2,
+      "n_runs": 4,
       "n_errors": 0,
       "seeds": [
         0,
-        1
+        1,
+        2,
+        3
       ],
       "d_model": 128,
       "n_layers": 4,
@@ -34,35 +36,45 @@
       "steps": 5000,
       "assoc_heads": 1,
       "count_N32": 1.0,
-      "count_N32_n": 2,
+      "count_N32_n": 4,
       "count_N128": 1.0,
-      "count_N128_n": 2,
-      "count_N256": 1.0,
-      "count_N256_n": 2,
-      "mqar4": 0.999,
-      "mqar4_n": 2,
-      "mqar8": 0.8359,
-      "mqar8_n": 2,
+      "count_N128_n": 4,
+      "count_N256": 0.9292,
+      "count_N256_n": 4,
+      "mqar4": 0.6396,
+      "mqar4_n": 4,
+      "mqar8": 0.5487,
+      "mqar8_n": 4,
       "per_seed": {
         "c32": [
+          1.0,
+          1.0,
           1.0,
           1.0
         ],
         "c128": [
           1.0,
+          1.0,
+          1.0,
           1.0
         ],
         "c256": [
           1.0,
-          1.0
+          1.0,
+          0.9989583333333333,
+          0.7177083333333333
         ],
         "mqar4": [
           0.9979166666666667,
-          1.0
+          1.0,
+          0.28020833333333334,
+          0.28020833333333334
         ],
         "mqar8": [
           0.9677083333333333,
-          0.7041666666666667
+          0.7041666666666667,
+          0.26145833333333335,
+          0.26145833333333335
         ]
       },
       "checks": {
@@ -71,15 +83,60 @@
         "metrics_present": true,
         "params_match": true
       },
-      "correct": true
+      "correct": true,
+      "screening_v31_seeds_0_1": {
+        "seeds": [
+          0,
+          1
+        ],
+        "count_N32": 1.0,
+        "count_N128": 1.0,
+        "count_N256": 1.0,
+        "mqar4": 0.999,
+        "mqar8": 0.8359,
+        "per_seed": {
+          "c32": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "c128": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "c256": [
+            1.0,
+            1.0,
+            0.9989583333333333,
+            0.7177083333333333
+          ],
+          "mqar4": [
+            0.9979166666666667,
+            1.0,
+            0.28020833333333334,
+            0.28020833333333334
+          ],
+          "mqar8": [
+            0.9677083333333333,
+            0.7041666666666667,
+            0.26145833333333335,
+            0.26145833333333335
+          ]
+        }
+      }
     },
     {
       "arm": "mem_count_unit_h4",
-      "n_runs": 2,
+      "n_runs": 4,
       "n_errors": 0,
       "seeds": [
         0,
-        1
+        1,
+        2,
+        3
       ],
       "d_model": 128,
       "n_layers": 4,
@@ -87,35 +144,45 @@
       "steps": 5000,
       "assoc_heads": 4,
       "count_N32": 1.0,
-      "count_N32_n": 2,
-      "count_N128": 1.0,
-      "count_N128_n": 2,
-      "count_N256": 0.9521,
-      "count_N256_n": 2,
-      "mqar4": 1.0,
-      "mqar4_n": 2,
-      "mqar8": 0.9948,
-      "mqar8_n": 2,
+      "count_N32_n": 4,
+      "count_N128": 0.9984,
+      "count_N128_n": 4,
+      "count_N256": 0.8133,
+      "count_N256_n": 4,
+      "mqar4": 0.9997,
+      "mqar4_n": 4,
+      "mqar8": 0.9336,
+      "mqar8_n": 4,
       "per_seed": {
         "c32": [
+          1.0,
+          1.0,
           1.0,
           1.0
         ],
         "c128": [
           1.0,
-          1.0
+          1.0,
+          0.9958333333333333,
+          0.9979166666666667
         ],
         "c256": [
           1.0,
-          0.9041666666666667
+          0.9041666666666667,
+          0.975,
+          0.37395833333333334
         ],
         "mqar4": [
           1.0,
-          1.0
+          1.0,
+          1.0,
+          0.9989583333333333
         ],
         "mqar8": [
           0.9895833333333334,
-          1.0
+          1.0,
+          0.990625,
+          0.7541666666666667
         ]
       },
       "checks": {
@@ -124,7 +191,50 @@
         "metrics_present": true,
         "params_match": true
       },
-      "correct": true
+      "correct": true,
+      "screening_v31_seeds_0_1": {
+        "seeds": [
+          0,
+          1
+        ],
+        "count_N32": 1.0,
+        "count_N128": 1.0,
+        "count_N256": 0.9521,
+        "mqar4": 1.0,
+        "mqar8": 0.9948,
+        "per_seed": {
+          "c32": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "c128": [
+            1.0,
+            1.0,
+            0.9958333333333333,
+            0.9979166666666667
+          ],
+          "c256": [
+            1.0,
+            0.9041666666666667,
+            0.975,
+            0.37395833333333334
+          ],
+          "mqar4": [
+            1.0,
+            1.0,
+            1.0,
+            0.9989583333333333
+          ],
+          "mqar8": [
+            0.9895833333333334,
+            1.0,
+            0.990625,
+            0.7541666666666667
+          ]
+        }
+      }
     }
   ],
   "reference_v26_mem_count_unit_state16": {
@@ -133,5 +243,23 @@
     "mqar4": 0.999
   },
   "prior_single_head_state64_context": "results/probe_capacity_hard.json: single-seed d128 n4 5000-step MQAR probe showed no rank scaling with state 64/128/256 (MQAR16/32/64 near chance); this suite shows single-head state 64 also degrades MQAR8 (0.836 mean, seed1 0.704) whereas 4x16 heads restores it to 0.995.",
-  "verdict": "PASS screening: 4 heads x 16 (assoc_heads=4, state=64) MQAR8 0.9948 (per-seed 0.9896, 1.0) vs single-head 1x64 0.8359 (0.9677, 0.7042); counting N32/N128 1.0 both; N256 0.9521 h4 (seed1 0.9042) vs 1.0 h1. Multi-head matches/beats the state-16 reference (MQAR8 0.9823) at the same params. Interpretation: per-head rank 16 (not total state 64) governs recall; splitting total state into heads avoids the single-wide dilution. Caveats: 2 seeds only, counting N256 dip on seed1; needs 4-seed confirmation + LM d512 smoke/loss-by-position before adoption."
+  "verdict": "4-seed confirmation: multi-head 4x16 beats single-wide 1x64 on recall: MQAR8 mean 0.9336 (seeds 0-3: 0.9896, 1.0, 0.9906, 0.7542) vs 0.5487 (0.9677, 0.7042, 0.2615, 0.2615); MQAR4 0.9997 vs 0.6396 (single-wide collapses on seeds 2/3). Counting N32/N128 ~1.0 both; N256 h4 0.8133 (0.975 on seed2, but seed3 0.374) vs h1 0.9292 (0.7177 seed3) \u2014 counting N256 not improved and seed-sensitive. Interpretation holds: per-head width ~16 governs recall; seed 3 shows counting-N256 instability in h4 (needs attention before adoption). Next: v35 d512 LM validation (state 64, 4x16) + loss-by-position; K-channel node spec gates (K=2,4,8).",
+  "run_params_v34": {
+    "steps": 5000,
+    "nb": 20,
+    "d_model": 128,
+    "n_layers": 4,
+    "mem_state": 64,
+    "ctx": 1024,
+    "gate_form": "pna",
+    "mem_mode": "global",
+    "assoc_qk_norm": true,
+    "assoc_value_norm": true,
+    "assoc_input_norm": false,
+    "assoc_heads": 1,
+    "block_readout": false,
+    "mode": "clean",
+    "seeds_gpu0": "2",
+    "seeds_gpu1": "3"
+  }
 }

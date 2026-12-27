@@ -23,8 +23,8 @@ def next_power_of_two(n: int) -> int:
 
 
 def interleave(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
-    """Interleave two ``[B, N, D]`` tensors into ``[B, 2N, D]`` (a even, b odd)."""
-    return torch.stack([a, b], dim=2).reshape(a.shape[0], 2 * a.shape[1], a.shape[2])
+    """Interleave two ``[B, N, ...]`` tensors along the sequence dim (a even, b odd)."""
+    return torch.stack([a, b], dim=2).reshape(a.shape[0], 2 * a.shape[1], *a.shape[2:])
 
 
 class RMSNorm(nn.Module):
@@ -262,23 +262,45 @@ class Expander(nn.Module):
 # Leaf shift
 # --------------------------------------------------------------------------
 class LeafShift(nn.Module):
-    """``u_i = W2 GELU(W1 LN(cat[e(x_{i-1}), e(x_i)]))`` (LEFT neighbour; zero at i=0)."""
+    """``u_i = W2 GELU(W1 LN(cat[e(x_{i-1}), e(x_i)]))`` (LEFT neighbour; zero at i=0).
 
-    def __init__(self, d: int, hidden: int, use_shift: bool = True, eps: float = 1e-5):
+    With ``n_channels > 1`` the leaf outputs ``K`` channel vectors per token
+    (shape ``[B, T, K, D]``; ``[B, K, D]`` for a single decode step) instead of one
+    ``[B, T, D]`` vector, used as the K channels stored in each tree node.
+    """
+
+    def __init__(self, d: int, hidden: int, use_shift: bool = True, eps: float = 1e-5,
+                 n_channels: int = 1):
         super().__init__()
+        self.d = d
+        self.n_channels = n_channels
         self.use_shift = use_shift
         d_in = 2 * d if use_shift else d
         self.norm = RMSNorm(d_in, eps=eps)
         self.w1 = nn.Linear(d_in, hidden)
-        self.w2 = nn.Linear(hidden, d)
+        self.w2 = nn.Linear(hidden, d * n_channels)
+
+    def _split_out(self, y: torch.Tensor) -> torch.Tensor:
+        if self.n_channels == 1:
+            return y
+        return y.reshape(*y.shape[:-1], self.n_channels, self.d)
+
+    def forward_normalized(self, prev_norm: Optional[torch.Tensor], cur_norm: torch.Tensor) -> torch.Tensor:
+        """Leaf transform from already normalized current/previous layer inputs.
+
+        Used by the incremental decoder, which stores the previous normalized input.
+        """
+        if self.use_shift:
+            h = torch.cat([prev_norm, cur_norm], dim=-1)
+        else:
+            h = cur_norm
+        return self._split_out(self.w2(F.gelu(self.w1(self.norm(h)))))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         if self.use_shift:
             x_prev = F.pad(x[:, :-1], (0, 0, 1, 0))
-            h = torch.cat([x_prev, x], dim=-1)
-        else:
-            h = x
-        return self.w2(F.gelu(self.w1(self.norm(h))))
+            return self.forward_normalized(x_prev, x)
+        return self.forward_normalized(None, x)
 
 
 # --------------------------------------------------------------------------
@@ -335,10 +357,14 @@ def bottom_up(
 
 
 def top_down_prefix(S: List[torch.Tensor], merge: nn.Module, L: int) -> torch.Tensor:
-    """Prefix context of everything strictly BEFORE each leaf, ``[B, T, D]``."""
+    """Prefix context of everything strictly BEFORE each leaf, ``[B, T, ...]``.
+
+    Preserves any trailing channel dims: for K-channel nodes ``S[l]`` is
+    ``[B, T>>l, K, D]`` and the result is ``[B, T, K, D]``.
+    """
     B = S[0].shape[0]
-    D = S[0].shape[-1]
-    P = torch.zeros(B, 1, D, device=S[0].device, dtype=S[0].dtype)  # empty prefix
+    trailing = tuple(S[0].shape[2:])
+    P = torch.zeros((B, 1) + trailing, device=S[0].device, dtype=S[0].dtype)  # empty prefix
     for l in range(L, 0, -1):
         right = merge(l, P, S[l - 1][:, 0::2])
         P = interleave(P, right)

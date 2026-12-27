@@ -37,6 +37,9 @@ class GTCausalConfig:
     local_attn_heads: int = 4
     prefix_attention: bool = False        # attend over O(log N) Fenwick prefix blocks
     block_readout: bool = False           # widen prefix readout: concat(additive fold P, block-attended summary)
+    node_channels: int = 1                # K channel vectors per Fenwick tree node (multi-slot block bank)
+                                          # K>1: leaf projects K channels, merge acts per channel,
+                                          # readout content-attends over O(K log N) live block channels.
     associative_mem_state: int = 0         # 0 = off; >0 = matrix-valued associative memory dim
     associative_mem_heads: int = 1         # split associative_mem_state into h heads (h * head_dim = state)
     associative_mem_mode: str = "fenwick"  # "fenwick" | "global"
@@ -70,6 +73,8 @@ class GTCausalConfig:
             raise ValueError(f"unknown associative_mem_count_mode: {self.associative_mem_count_mode}")
         if self.associative_mem_count_readout not in ("identity", "log1p", "saturating"):
             raise ValueError(f"unknown associative_mem_count_readout: {self.associative_mem_count_readout}")
+        if self.node_channels < 1:
+            raise ValueError("node_channels must be >= 1")
         if self.associative_mem_heads < 1:
             raise ValueError("associative_mem_heads must be >= 1")
         if self.associative_mem_state > 0 and self.associative_mem_state % self.associative_mem_heads != 0:

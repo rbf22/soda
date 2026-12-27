@@ -19,7 +19,7 @@ giving up `O(log N)` decode or the monoid registers.
 
 | # | lever | capacity effect | decode cost | readiness |
 |---|---|---|---|---|
-| 1 | **Multi-slot Fenwick block bank** (K channels/node + content selection) | widens per-token readout O(d)→O(K·d) | O(K·log N) — still log in N | **needs impl** (big) |
+| 1 | **Multi-slot Fenwick block bank** (K channels/node + content selection) | widens per-token readout O(d)→O(K·d) | O(K·log N) — still log in N | **first cut implemented** (per-channel merge + content selection; suite gates pending) |
 | 2 | **Assoc memory full-width / multi-head** (rank-16 → s=d or h×s) | recall spine capacity (exact retrieval) | O(s²) state (fine at s=d) | config-only, **testing now** |
 | 3 | **Param reallocation** (94% per-token MLPs → context mixing) | funds #1/#2 at fixed params | — | spec exists (1B plan) |
 | 4 | **Cycled/curriculum training + extrapolation evals** | length generalization | — | probe infra exists |
@@ -47,14 +47,19 @@ state 256: 0.329/0.268/0.233 (chance 0.25). **Still no rank-scaling trend** (if 
 at 256); confirms the redirect. MQAR generalization from the 4 trained pairs is the task
 bottleneck, not state rank.
 
-**Multi-head assoc memory (v31, Dec 2026, `results/multihead_suite_probe.json`):** at the same
-total state 64 and params, `mem_count_unit_h4` (4 heads × 16) vs single-head `mem_count_unit`
-(1×64), 5000 steps, seeds 0/1: **MQAR8 0.9948** (0.9896, 1.0) vs **0.8359** (0.9677, 0.7042);
-MQAR4 1.0 vs 0.999; counting N32/N128 1.0 both, N256 0.9521 (seed1 0.9042) vs 1.0. Matches/beats
-the state-16 reference (MQAR8 0.9823, N256 0.9995) at the same params. Preliminary interpretation:
+**Multi-head assoc memory (v31 seeds 0/1 + v34 seeds 2/3, Dec 2026,
+`results/multihead_suite_probe.json`):** at the same total state 64 and params,
+`mem_count_unit_h4` (4 heads × 16) vs single-head `mem_count_unit` (1×64), 5000 steps.
+2-seed screening (v31): **MQAR8 0.9948** (0.9896, 1.0) vs **0.8359** (0.9677, 0.7042); MQAR4
+1.0 vs 0.999; counting N32/N128 1.0 both, N256 0.9521 (seed1 0.9042) vs 1.0. 4-seed confirmation
+(v34 seeds 2/3): MQAR8 mean **0.9336** (0.9896, 1.0, 0.9906, 0.7542) vs **0.5487** (0.9677,
+0.7042, 0.2615, 0.2615); MQAR4 **0.9997** vs **0.6396** (single-wide collapses on seeds 2/3);
+counting N32/N128 ~1.0 both, N256 h4 **0.8133** (seed2 0.975, seed3 0.374) vs h1 **0.9292**
+(seed3 0.7177) — counting N256 not improved and seed-sensitive. Matches/beats the state-16
+reference (MQAR8 0.9823, N256 0.9995) at the same params on recall. Interpretation:
 **per-head width ~16 (not total state) governs recall**; splitting total rank into heads avoids
-single-wide dilution (consistent with no rank-scaling trend for single-head 64/128/256). Caveats:
-2-seed screening only, counting N256 dip on seed1. **LM smoke (v33, `results/multihead_lm_smoke/`):**
+single-wide dilution (consistent with no rank-scaling trend for single-head 64/128/256). Caveat:
+seed 3 shows counting-N256 instability in h4. **LM smoke (v33, `results/multihead_lm_smoke/`):**
 d512 n16 ctx256, 300 steps, bs8, seed 0: `4×16` best val **6.8519** vs `1×64` **7.0614**
 (−0.21 nats; better at every eval 100/200/300: 7.329/7.012/6.852 vs 7.557/7.242/7.061), same
 params (283.89M vs 283.89M) and wall (585 s vs 581 s). Low-power screening (300 steps, 1 seed,
@@ -134,18 +139,30 @@ damage is seed-bimodal, hidden by means. **Reject the first-cut block_readout** 
 target slope + breaks recall/counting); next lever is K channel vectors *inside* tree nodes
 (node capacity) rather than an attended concat over single-vector blocks.
 
+**K-channel node first cut (implemented Dec 2026, config `node_channels=K`):** each leaf emits
+K channel vectors (`LeafShift` out width K·D; token repr = channel mean). Bottom-up merges and
+the additive prefix fold apply the shared merge independently per channel (so additive
+registers/counting are untouched); readout content-attends over all O(K·log N) live block
+channels (`_channel_block_attention`), and the K-channel prefix fold is averaged to D. Decode
+keeps the Fenwick stack of `[B,K,D]` nodes and mirrors the channel attention
+(`O(K·log N)` state; `tests/test_node_channels.py` verifies bit-for-bit parallel/decode
+equivalence including `block_readout` and expander). Suite arms `mem_count_unit_h4_k{2,4,8}`
+wired through `flm_suite.py`/`train.py`/`run_scaling_kaggle.py`; gates + d512 LM smoke pending.
+
 ## 4. Combination matrix (run order)
 
 1. `probe_capacity.py`: state ∈ {16,64,128} × MQAR{8,16,32} pairs. *(done: no trend §2)*
 2. `probe_capacity.py`: state ∈ {64, 128, 256} × MQAR{16,32,64} pairs (harder ceiling).
    *(done Dec 2026: still no trend, `results/probe_capacity_hard.json`, §2)*
 3. Multi-head assoc memory (h heads × s) vs single wide s, same total rank — which scales
-   better per param? *(done Dec 2026, `results/multihead_suite_probe.json`, §2: 4×16 `mem_count_unit_h4`
-   MQAR8 0.9948 vs 1×64 0.8359, counting N256 0.952 vs 1.0; 2 seeds. LM smoke v33
-   d512/ctx256/300: 4×16 6.852 vs 1×64 7.061. Next: 1400-step d512/ctx2048
-   validation (v35, ~7–9 h; compare per-100 curve to v27) + loss-by-position; 4-seed gate confirm v34 running.)*
+   better per param? *(done Dec 2026, `results/multihead_suite_probe.json`, §2: 4-seed,
+   4×16 `mem_count_unit_h4` MQAR8 mean 0.9336 vs 1×64 0.5487, counting N32/N128 ~1.0 both,
+   N256 0.813 vs 0.929 (seed-sensitive); LM smoke v33 d512/ctx256/300: 4×16 6.852 vs 1×64
+   7.061. v34 seeds 2/3 complete; v35 1400-step d512/ctx2048 validation queued — compare
+   per-100 curve to v27 + loss-by-position.)*
 4. Multi-slot K ∈ {2,4,8} block bank on the suite (MQAR8 + counting) + a local LM smoke
-   (d512) to check the 16–256 slope moves.
+   (d512) to check the 16–256 slope moves. *(first cut implemented (`node_channels`); backlog
+   suite gates K=2,4,8 pending GPU slot after v35.)*
 5. Multi-slot + full-width mem + param-reallocation (reduced design) → pilot at ctx4096/8192,
    then a 1B-token cycled-ctx run with evals at 4K/16K/64K/256K.
 
