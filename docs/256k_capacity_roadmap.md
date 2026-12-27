@@ -68,6 +68,13 @@ concat summary (D→2D, same node vectors) is not enough — the "lossy single v
 side of the problem remains; Lever 1's real form (K channel vectors *inside* each tree node,
 content selection among them) is still untested.
 
+**v30 resume 2000→2600 of v28 (Dec 2026, `results/memv3_br_2600/`):** both arms improved
+with the extra ~30% tokens but the gap **widened**: mem best **5.0534** (@2300; step 2600
+5.1702) vs v28 5.2023; transformer best **4.2161** (@2500; 2600 4.4004) vs v28 4.4350;
+gap 0.767 → **0.837 nats**. This does not rescue `block_readout` (gates still FAIL); more
+LM steps don't close the gap. Session timing: resumed mem 1,684 tok/s (11,675 s for 600
+steps), transformer 2,131 tok/s (9,226 s); both exit 0.
+
 **Beyond-train-ctx eval (Dec 2026, `results/loss_by_position/memv3_br_beyond_ctx_summary.json`):**
 ran the v28 checkpoints (trained ctx2048) at ctx 4096 (bs1×10 iters) and 8192 (bs1×6) on the
 CPU kernel, `build_ctx=8192` for both (state_dict shapes unchanged; mem shares merge weights
@@ -122,7 +129,7 @@ target slope + breaks recall/counting); next lever is K channel vectors *inside*
    better per param? *(`associative_mem_heads` implemented Dec 2026: block-diagonal M per
    head, per-head QK/value norm, decode-eq tests; 237 tests pass. Suite comparison
    `mem_count_unit` (1×64) vs `mem_count_unit_h4` (4×16) at state 64, 5000 steps, seeds 0/1:
-   pushed after v30 resume, result pending.)*
+   pushed as v31, result pending.)*
 4. Multi-slot K ∈ {2,4,8} block bank on the suite (MQAR8 + counting) + a local LM smoke
    (d512) to check the 16–256 slope moves.
 5. Multi-slot + full-width mem + param-reallocation (reduced design) → pilot at ctx4096/8192,
