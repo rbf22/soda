@@ -1,0 +1,9 @@
+{
+  "probe": "multi-head vs single-wide assoc memory LM smoke (d512 n16 ctx256, 300 steps, seed 0, bs8, pna + qk/value-norm + unit count) — sodacan v33, Dec 27 2026",
+  "note": "Both arms trained to completion (exit 0) in 581-585s; kernel status ERROR afterwards because the checkpoint-preservation copy filled /kaggle/working (v33 mounted v32 output which had copied the 9.4GB memv3_br twice over versions; nbconvert then failed with 'No space left on device'). The results files were still published/downloadable; this is a low-power 300-step ctx256 screening smoke, single seed, weak absolute signal but a consistent ordering across all 3 evals.",
+  "config": {"d_model": 512, "n_layers": 16, "ctx": 256, "batch_size": 8, "grad_accum": 1, "steps": 300, "seed": 0, "gate_form": "pna", "assoc_state": 64, "assoc_qk_norm": true, "assoc_value_norm": true, "count": "unit/saturating"},
+  "single_64": {"heads": 1, "heads_x_dim": "1x64", "params": 283889152, "best_val_loss": 7.0614, "val_curve": {"100": 7.5572, "200": 7.2416, "300": 7.0614}, "wall_s": 581.2},
+  "h4_4x16": {"heads": 4, "heads_x_dim": "4x16", "params": 283886848, "best_val_loss": 6.8519, "val_curve": {"100": 7.3287, "200": 7.0117, "300": 6.8519}, "wall_s": 584.7},
+  "delta_best_val_h4_minus_single": -0.2095,
+  "verdict": "Multi-head 4x16 beats single-wide 1x64 at every eval (-0.23/-0.23/-0.21 nats at 100/200/300 steps) at essentially identical params and wall time. Combined with v31 gates (MQAR8 0.9948 vs 0.8359), multi-head is a promising cheap fix for the assoc memory rank dilution; needs a full d512/ctx2048 2000-step run + loss-by-position (next quota window) versus v27 (state 16, best 5.1183) and transformer (4.4359)."
+}

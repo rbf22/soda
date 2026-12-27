@@ -54,7 +54,12 @@ MQAR4 1.0 vs 0.999; counting N32/N128 1.0 both, N256 0.9521 (seed1 0.9042) vs 1.
 the state-16 reference (MQAR8 0.9823, N256 0.9995) at the same params. Preliminary interpretation:
 **per-head width ~16 (not total state) governs recall**; splitting total rank into heads avoids
 single-wide dilution (consistent with no rank-scaling trend for single-head 64/128/256). Caveats:
-2-seed screening only, counting N256 dip on seed1; confirm with 4 seeds + d512 LM smoke/loss-by-position.
+2-seed screening only, counting N256 dip on seed1. **LM smoke (v33, `results/multihead_lm_smoke/`):**
+d512 n16 ctx256, 300 steps, bs8, seed 0: `4×16` best val **6.8519** vs `1×64` **7.0614**
+(−0.21 nats; better at every eval 100/200/300: 7.329/7.012/6.852 vs 7.557/7.242/7.061), same
+params (283.89M vs 283.89M) and wall (585 s vs 581 s). Low-power screening (300 steps, 1 seed,
+ctx256; kernel status ERROR afterwards due to disk-full preserving checkpoints, not training).
+Next: full d512/ctx2048 2000-step run + loss-by-position vs v27 (state 16) and transformer.
 
 **Redirect:** measure capacity via **loss-by-position on real LM checkpoints** (the 16–256
 retrieval gap is directly visible there), and attack the **single-vector readout** (Lever 1,
@@ -136,8 +141,9 @@ target slope + breaks recall/counting); next lever is K channel vectors *inside*
    *(done Dec 2026: still no trend, `results/probe_capacity_hard.json`, §2)*
 3. Multi-head assoc memory (h heads × s) vs single wide s, same total rank — which scales
    better per param? *(done Dec 2026, `results/multihead_suite_probe.json`, §2: 4×16 `mem_count_unit_h4`
-   MQAR8 0.9948 vs 1×64 0.8359, counting N256 0.952 vs 1.0; 2 seeds. Next: 4-seed confirm +
-   d512 LM smoke/loss-by-position in the Jan 2 window.)*
+   MQAR8 0.9948 vs 1×64 0.8359, counting N256 0.952 vs 1.0; 2 seeds. LM smoke v33
+   d512/ctx256/300: 4×16 6.852 vs 1×64 7.061. Next: full 2000-step d512/ctx2048 +
+   loss-by-position in the Jan 2 window.)*
 4. Multi-slot K ∈ {2,4,8} block bank on the suite (MQAR8 + counting) + a local LM smoke
    (d512) to check the 16–256 slope moves.
 5. Multi-slot + full-width mem + param-reallocation (reduced design) → pilot at ctx4096/8192,
