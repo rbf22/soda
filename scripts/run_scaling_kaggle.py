@@ -39,6 +39,7 @@ RESUME_FROM = os.environ.get("RESUME_FROM", "")  # optional mounted dir containi
 # Mem-arm knobs (defaults preserve the pilot configuration that was actually run).
 GATE_FORM = os.environ.get("GATE_FORM", "sum_rmsnorm")
 ASSOC_STATE = os.environ.get("ASSOC_STATE", "16")
+ASSOC_HEADS = int(os.environ.get("ASSOC_HEADS", "1"))
 ASSOC_COUNT = os.environ.get("ASSOC_COUNT", "0") == "1"
 ASSOC_COUNT_MODE = os.environ.get("ASSOC_COUNT_MODE", "learned_softplus")
 ASSOC_COUNT_READOUT = os.environ.get("ASSOC_COUNT_READOUT", "log1p")
@@ -87,6 +88,8 @@ if ASSOC_VALUE_NORM:
     MEM_EXTRA += ["--associative_mem_value_norm"]
 if ASSOC_INPUT_NORM:
     MEM_EXTRA += ["--associative_mem_input_norm"]
+if ASSOC_HEADS != 1:
+    MEM_EXTRA += ["--associative_mem_heads", str(ASSOC_HEADS)]
 
 ARMS = {
     "mem": {
