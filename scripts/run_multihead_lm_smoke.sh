@@ -16,6 +16,7 @@ PY
 echo "DATA_DIR=$DATA_DIR"
 
 COMMON=(
+  --model gt
   --data_dir "$DATA_DIR" --device cuda --dtype float32
   --ctx 256 --batch_size 8 --grad_accum 1
   --max_steps 300 --eval_interval 100 --eval_iters 20
