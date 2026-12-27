@@ -1,21 +1,4 @@
 {
-  "job": "scaling_pilot",
-  "scaling_pilot": {
-    "DATA_DIR": "/kaggle/input/datasets/rfenwick/soda-1b-finewebedu",
-    "OUT_DIR": "/kaggle/working/results/memv3_br",
-    "MAX_STEPS": "2600",
-    "BATCH_SIZE": "1",
-    "GRAD_ACCUM": "16",
-    "DTYPE": "float32",
-    "RESUME": "1",
-    "GATE_FORM": "pna",
-    "ASSOC_STATE": "16",
-    "ASSOC_QK_NORM": "1",
-    "ASSOC_VALUE_NORM": "1",
-    "ASSOC_COUNT": "1",
-    "ASSOC_COUNT_MODE": "unit",
-    "ASSOC_COUNT_READOUT": "saturating",
-    "BLOCK_READOUT": "1",
-    "MAX_GRAD_NORM_SKIP": "50"
-  }
+  "job": "command",
+  "command": "bash scripts/kaggle_gates_and_preserve.sh"
 }
