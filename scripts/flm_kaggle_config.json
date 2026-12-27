@@ -11,8 +11,8 @@
   "n_layers": 4,
   "mem_state": 64,
   "ctx": 1024,
-  "seeds_gpu0": "2",
-  "seeds_gpu1": "3",
+  "seeds_gpu0": "0",
+  "seeds_gpu1": "1",
   "gate_form": "pna",
   "mem_mode": "global",
   "assoc_qk_norm": true,
@@ -20,8 +20,9 @@
   "assoc_input_norm": false,
   "block_readout": false,
   "arms": [
-    "mem_count_unit",
-    "mem_count_unit_h4"
+    "mem_count_unit_h4_k2",
+    "mem_count_unit_h4_k4",
+    "mem_count_unit_h4_k8"
   ],
   "results_dir": "results"
 }
