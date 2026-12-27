@@ -1,4 +1,4 @@
 {
   "job": "command",
-  "command": "bash scripts/kaggle_gates_and_preserve.sh"
+  "command": "bash scripts/run_multihead_lm_smoke.sh"
 }
