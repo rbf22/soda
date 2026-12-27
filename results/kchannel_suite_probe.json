@@ -1,0 +1,232 @@
+{
+  "probe": "K-channel Fenwick tree node capability gates (mem-v3 state 64, 4x16 multi-head assoc; K=2,4,8 vs K=1 baseline), sodacan v36, Dec 27 2026",
+  "note": "2-seed screening (seeds 0,1; one run per GPU), 5000 steps, d128 n4 ctx1024, pna + qk/value-norm + unit count. K = node_channels (K leaf/node channel vectors per tree node; per-channel merge; content attention over K*log N live block channels). Baseline K=1 from results/multihead_suite_probe.json (same seeds/config, v31).",
+  "run_params": {
+    "steps": 5000,
+    "nb": 20,
+    "d_model": 128,
+    "n_layers": 4,
+    "mem_state": 64,
+    "ctx": 1024,
+    "gate_form": "pna",
+    "mem_mode": "global",
+    "assoc_qk_norm": true,
+    "assoc_value_norm": true,
+    "assoc_input_norm": false,
+    "assoc_heads": 1,
+    "block_readout": false,
+    "node_channels": 1,
+    "mode": "clean",
+    "seeds_gpu0": "0",
+    "seeds_gpu1": "1"
+  },
+  "arms": [
+    {
+      "arm": "mem_count_unit_h4_k2",
+      "n_runs": 2,
+      "n_errors": 0,
+      "seeds": [
+        0,
+        1
+      ],
+      "d_model": 128,
+      "n_layers": 4,
+      "mem_state": 64,
+      "steps": 5000,
+      "assoc_heads": 4,
+      "node_channels": 2,
+      "count_N32": 1.0,
+      "count_N32_n": 2,
+      "count_N128": 1.0,
+      "count_N128_n": 2,
+      "count_N256": 0.8693,
+      "count_N256_n": 2,
+      "mqar4": 0.9995,
+      "mqar4_n": 2,
+      "mqar8": 0.9781,
+      "mqar8_n": 2,
+      "per_seed": {
+        "c32": [
+          1.0,
+          1.0
+        ],
+        "c128": [
+          1.0,
+          1.0
+        ],
+        "c256": [
+          1.0,
+          0.7385416666666667
+        ],
+        "mqar4": [
+          0.9989583333333333,
+          1.0
+        ],
+        "mqar8": [
+          0.9791666666666666,
+          0.9770833333333333
+        ]
+      },
+      "checks": {
+        "no_errors": true,
+        "has_runs": true,
+        "metrics_present": true,
+        "params_match": true
+      },
+      "correct": true
+    },
+    {
+      "arm": "mem_count_unit_h4_k4",
+      "n_runs": 2,
+      "n_errors": 0,
+      "seeds": [
+        0,
+        1
+      ],
+      "d_model": 128,
+      "n_layers": 4,
+      "mem_state": 64,
+      "steps": 5000,
+      "assoc_heads": 4,
+      "node_channels": 4,
+      "count_N32": 1.0,
+      "count_N32_n": 2,
+      "count_N128": 1.0,
+      "count_N128_n": 2,
+      "count_N256": 0.9896,
+      "count_N256_n": 2,
+      "mqar4": 1.0,
+      "mqar4_n": 2,
+      "mqar8": 0.9516,
+      "mqar8_n": 2,
+      "per_seed": {
+        "c32": [
+          1.0,
+          1.0
+        ],
+        "c128": [
+          1.0,
+          1.0
+        ],
+        "c256": [
+          0.9989583333333333,
+          0.9802083333333333
+        ],
+        "mqar4": [
+          1.0,
+          1.0
+        ],
+        "mqar8": [
+          0.9333333333333333,
+          0.9697916666666667
+        ]
+      },
+      "checks": {
+        "no_errors": true,
+        "has_runs": true,
+        "metrics_present": true,
+        "params_match": true
+      },
+      "correct": true
+    },
+    {
+      "arm": "mem_count_unit_h4_k8",
+      "n_runs": 2,
+      "n_errors": 0,
+      "seeds": [
+        0,
+        1
+      ],
+      "d_model": 128,
+      "n_layers": 4,
+      "mem_state": 64,
+      "steps": 5000,
+      "assoc_heads": 4,
+      "node_channels": 8,
+      "count_N32": 1.0,
+      "count_N32_n": 2,
+      "count_N128": 1.0,
+      "count_N128_n": 2,
+      "count_N256": 0.8818,
+      "count_N256_n": 2,
+      "mqar4": 0.6406,
+      "mqar4_n": 2,
+      "mqar8": 0.1323,
+      "mqar8_n": 2,
+      "per_seed": {
+        "c32": [
+          1.0,
+          1.0
+        ],
+        "c128": [
+          1.0,
+          1.0
+        ],
+        "c256": [
+          0.7645833333333333,
+          0.9989583333333333
+        ],
+        "mqar4": [
+          0.28125,
+          1.0
+        ],
+        "mqar8": [
+          0.26458333333333334,
+          0.0
+        ]
+      },
+      "checks": {
+        "no_errors": true,
+        "has_runs": true,
+        "metrics_present": true,
+        "params_match": true
+      },
+      "correct": true
+    }
+  ],
+  "baseline_k1": {
+    "arm": "mem_count_unit_h4",
+    "seeds": [
+      0,
+      1
+    ],
+    "count_N32": 1.0,
+    "count_N128": 1.0,
+    "count_N256": 0.9521,
+    "mqar4": 1.0,
+    "mqar8": 0.9948,
+    "per_seed": {
+      "c32": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "c128": [
+        1.0,
+        1.0,
+        0.9958333333333333,
+        0.9979166666666667
+      ],
+      "c256": [
+        1.0,
+        0.9041666666666667,
+        0.975,
+        0.37395833333333334
+      ],
+      "mqar4": [
+        1.0,
+        1.0,
+        1.0,
+        0.9989583333333333
+      ],
+      "mqar8": [
+        0.9895833333333334,
+        1.0,
+        0.990625,
+        0.7541666666666667
+      ]
+    }
+  },
+  "verdict": "K=2 and K=4 preserve capability gates; K=2: cN32/128 1.0, cN256 0.8693 (seed1 0.7385), MQAR4 0.9995, MQAR8 0.9781. K=4: cN32/128 1.0, cN256 0.9896 (best counting; seed0 0.9990 seed1 0.9802), MQAR4 1.0, MQAR8 0.9516. K=8 fails/collapses: cN256 0.8818, MQAR4 0.6406 (seed0 0.281), MQAR8 0.1323 (seed0 0.265, seed1 0.0) \u2014 reject K=8. vs K=1 baseline (cN256 0.9521, MQAR4 1.0, MQAR8 0.9948): K-channel does not improve recall/counting capability gates; its target is the LM 16-256 readout plateau, so the decisive test is d512 LM K=2/4 vs K=1 baseline (v35) via loss-by-position. Note: LM runs include sqrt(K) init-scale compensation for the channel-mean token repr/prefix fold; gates v36 ran before that init fix (architecture unchanged)."
+}

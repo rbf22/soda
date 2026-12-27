@@ -32,6 +32,7 @@ class TreeMixerLayer(nn.Module):
         d = config.d_model
         self.config = config
         self.norm1 = RMSNorm(d, eps=config.norm_eps)
+        self.channel_scale = float(config.node_channels) ** 0.5
         self.leaf = LeafShift(d, config.leaf_mlp_hidden, use_shift=config.use_shift,
                               eps=config.norm_eps, n_channels=config.node_channels)
 
@@ -123,7 +124,9 @@ class TreeMixerLayer(nn.Module):
 
         u_raw = self.leaf(self.norm1(x))
         if self.config.node_channels > 1:
-            u = u_raw.mean(dim=-2)  # [B, T, D] token representation
+            # mean of K independent channel outputs; rescale by sqrt(K) to preserve
+            # the single-channel init variance (token repr + prefix gate scale)
+            u = u_raw.mean(dim=-2) * self.channel_scale  # [B, T, D] token representation
         else:
             u = u_raw
 
@@ -144,7 +147,7 @@ class TreeMixerLayer(nn.Module):
             # K-channel nodes: content-attend over the O(K log N) live block channels;
             # fold the K-channel prefix context to D for the token-output gate.
             P_ch = top_down_prefix(S, self._merge, L)  # [B,T,K,D]
-            P_fold = P_ch.mean(dim=-2)
+            P_fold = P_ch.mean(dim=-2) * self.channel_scale
             B_att = self._channel_block_attention(u, S, L)
             if self.config.block_readout:
                 P = torch.cat([P_fold, B_att], dim=-1)

@@ -140,14 +140,24 @@ target slope + breaks recall/counting); next lever is K channel vectors *inside*
 (node capacity) rather than an attended concat over single-vector blocks.
 
 **K-channel node first cut (implemented Dec 2026, config `node_channels=K`):** each leaf emits
-K channel vectors (`LeafShift` out width K·D; token repr = channel mean). Bottom-up merges and
-the additive prefix fold apply the shared merge independently per channel (so additive
-registers/counting are untouched); readout content-attends over all O(K·log N) live block
-channels (`_channel_block_attention`), and the K-channel prefix fold is averaged to D. Decode
-keeps the Fenwick stack of `[B,K,D]` nodes and mirrors the channel attention
-(`O(K·log N)` state; `tests/test_node_channels.py` verifies bit-for-bit parallel/decode
-equivalence including `block_readout` and expander). Suite arms `mem_count_unit_h4_k{2,4,8}`
-wired through `flm_suite.py`/`train.py`/`run_scaling_kaggle.py`; gates + d512 LM smoke pending.
+K channel vectors (`LeafShift` out width K·D; token repr = channel mean rescaled by √K to
+preserve single-channel init variance). Bottom-up merges and the additive prefix fold apply the
+shared merge independently per channel (so additive registers/counting are untouched); readout
+content-attends over all O(K·log N) live block channels (`_channel_block_attention`), and the
+K-channel prefix fold is averaged to D (×√K). Decode keeps the Fenwick stack of `[B,K,D]` nodes
+and mirrors the channel attention (`O(K·log N)` state; `tests/test_node_channels.py` verifies
+bit-for-bit parallel/decode equivalence including `block_readout` and expander). Suite arms
+`mem_count_unit_h4_k{2,4,8}` wired through `flm_suite.py`/`train.py`/`run_scaling_kaggle.py`.
+
+**K-channel capability gates (v36, Dec 27 2026, `results/kchannel_suite_probe.json`, seeds 0/1,
+5000 steps, baseline K=1 = h4 from `multihead_suite_probe.json`):** K=2 cN256 0.8693 (seed1
+0.7385), MQAR4 0.9995, MQAR8 0.9781; K=4 cN256 **0.9896** (seed0 0.9990, seed1 0.9802), MQAR4
+1.0, MQAR8 0.9516; K=8 **FAIL/collapse** cN256 0.8818, MQAR4 0.6406 (seed0 0.281), MQAR8 0.1323
+(seed0 0.265, seed1 0.0). Baseline K=1: cN256 0.9521, MQAR4 1.0, MQAR8 0.9948. So K=2/4
+preserve the recall/counting spine (K=4 best counting N256) but do not improve the capability
+gates — reject K=8. Decisive test is LM loss-by-position: v37 runs d512/ctx2048 K=2 and K=4 mem
+arms (1400 steps, paired on 2 GPUs) vs v35 K=1 baseline. Gate note: v36 ran before the √K
+init-scale fix; architecture unchanged, initialization scale only.
 
 ## 4. Combination matrix (run order)
 
@@ -161,8 +171,8 @@ wired through `flm_suite.py`/`train.py`/`run_scaling_kaggle.py`; gates + d512 LM
    7.061. v34 seeds 2/3 complete; v35 1400-step d512/ctx2048 validation queued — compare
    per-100 curve to v27 + loss-by-position.)*
 4. Multi-slot K ∈ {2,4,8} block bank on the suite (MQAR8 + counting) + a local LM smoke
-   (d512) to check the 16–256 slope moves. *(first cut implemented (`node_channels`); backlog
-   suite gates K=2,4,8 pending GPU slot after v35.)*
+   (d512) to check the 16–256 slope moves. *(gates v36 done: K=2/4 preserve, K=8 fails; LM
+   K=2/4 vs K=1 d512/ctx2048 1400-step runs v37 in flight; loss-by-position next.)*
 5. Multi-slot + full-width mem + param-reallocation (reduced design) → pilot at ctx4096/8192,
    then a 1B-token cycled-ctx run with evals at 4K/16K/64K/256K.
 

@@ -41,6 +41,9 @@ GATE_FORM = os.environ.get("GATE_FORM", "sum_rmsnorm")
 ASSOC_STATE = os.environ.get("ASSOC_STATE", "16")
 ASSOC_HEADS = int(os.environ.get("ASSOC_HEADS", "1"))
 NODE_CHANNELS = int(os.environ.get("NODE_CHANNELS", "1"))
+# Optional pair mode: run two mem-only arms with node_channels K0,K1 on GPU0/GPU1
+# (for the K-channel LM comparison against the NODE_CHANNELS=1 baseline).
+NODE_CHANNELS_PAIR = os.environ.get("NODE_CHANNELS_PAIR", "")
 ASSOC_COUNT = os.environ.get("ASSOC_COUNT", "0") == "1"
 ASSOC_COUNT_MODE = os.environ.get("ASSOC_COUNT_MODE", "learned_softplus")
 ASSOC_COUNT_READOUT = os.environ.get("ASSOC_COUNT_READOUT", "log1p")
@@ -91,32 +94,42 @@ if ASSOC_INPUT_NORM:
     MEM_EXTRA += ["--associative_mem_input_norm"]
 if ASSOC_HEADS != 1:
     MEM_EXTRA += ["--associative_mem_heads", str(ASSOC_HEADS)]
-if NODE_CHANNELS != 1:
-    MEM_EXTRA += ["--node_channels", str(NODE_CHANNELS)]
+MEM_BASE_EXTRA = list(MEM_EXTRA)
 
-ARMS = {
-    "mem": {
-        "gpu": "0",
-        "args": [
-            "--model", "gt",
-            "--out_dir", os.path.join(OUT_DIR, "mem"),
-            "--d_model", str(D_MODEL), "--n_layers", str(N_LAYERS),
-            "--gate_form", GATE_FORM,
-            "--associative_mem_state", str(ASSOC_STATE), "--associative_mem_mode", "global",
-            "--leaf_mlp_hidden", str(2 * D_MODEL),
-            "--gate_mlp_hidden", str(2 * D_MODEL),
-        ] + MEM_EXTRA,
-    },
-    "transformer": {
-        "gpu": "1",
-        "args": [
-            "--model", "b1",
-            "--out_dir", os.path.join(OUT_DIR, "transformer"),
-            "--d_model", "768", "--n_layers", str(N_LAYERS),
-            "--n_heads", "12",
-        ],
-    },
-}
+
+def mem_args(arm_name, node_channels):
+    extra = list(MEM_BASE_EXTRA)
+    if int(node_channels) != 1:
+        extra += ["--node_channels", str(int(node_channels))]
+    return [
+        "--model", "gt",
+        "--out_dir", os.path.join(OUT_DIR, arm_name),
+        "--d_model", str(D_MODEL), "--n_layers", str(N_LAYERS),
+        "--gate_form", GATE_FORM,
+        "--associative_mem_state", str(ASSOC_STATE), "--associative_mem_mode", "global",
+        "--leaf_mlp_hidden", str(2 * D_MODEL),
+        "--gate_mlp_hidden", str(2 * D_MODEL),
+    ] + extra
+
+
+if NODE_CHANNELS_PAIR:
+    ks = [int(x) for x in NODE_CHANNELS_PAIR.split(",") if x.strip()][:2]
+    if len(ks) != 2:
+        raise SystemExit(f"NODE_CHANNELS_PAIR must be K0,K1; got {NODE_CHANNELS_PAIR!r}")
+    ARMS = {f"k{k}": {"gpu": str(i), "args": mem_args(f"k{k}", k)} for i, k in enumerate(ks)}
+else:
+    ARMS = {
+        "mem": {"gpu": "0", "args": mem_args("mem", NODE_CHANNELS)},
+        "transformer": {
+            "gpu": "1",
+            "args": [
+                "--model", "b1",
+                "--out_dir", os.path.join(OUT_DIR, "transformer"),
+                "--d_model", "768", "--n_layers", str(N_LAYERS),
+                "--n_heads", "12",
+            ],
+        },
+    }
 
 
 def run_arm(name, spec):

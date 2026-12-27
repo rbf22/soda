@@ -67,7 +67,7 @@ class GTCausalDecoder:
         else:
             u_raw = layer.leaf.forward_normalized(None, xn)
         if cfg.node_channels > 1:
-            u = u_raw.mean(dim=-2)  # [B,D]
+            u = u_raw.mean(dim=-2) * layer.channel_scale  # [B,D]
         else:
             u = u_raw
 
@@ -76,7 +76,7 @@ class GTCausalDecoder:
             P_ch = torch.zeros_like(u_raw)  # [B,K,D]
             for lvl, _idx, S in st.stack:
                 P_ch = layer._merge(lvl + 1, P_ch, S)
-            P_fold = P_ch.mean(dim=-2)
+            P_fold = P_ch.mean(dim=-2) * layer.channel_scale
             # content attention over the O(K log T) live block channels
             if st.stack:
                 blocks = torch.stack([S for _lvl, _idx, S in st.stack], dim=1)  # [B,n,K,D]
