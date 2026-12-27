@@ -143,7 +143,7 @@ target slope + breaks recall/counting); next lever is K channel vectors *inside*
    better per param? *(done Dec 2026, `results/multihead_suite_probe.json`, §2: 4×16 `mem_count_unit_h4`
    MQAR8 0.9948 vs 1×64 0.8359, counting N256 0.952 vs 1.0; 2 seeds. LM smoke v33
    d512/ctx256/300: 4×16 6.852 vs 1×64 7.061. Next: full 2000-step d512/ctx2048 +
-   loss-by-position in the Jan 2 window.)*
+   loss-by-position (v35 launched, ~10.8 h); 4-seed gate confirm v34 running.)*
 4. Multi-slot K ∈ {2,4,8} block bank on the suite (MQAR8 + counting) + a local LM smoke
    (d512) to check the 16–256 slope moves.
 5. Multi-slot + full-width mem + param-reallocation (reduced design) → pilot at ctx4096/8192,
