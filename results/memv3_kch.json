@@ -1,0 +1,215 @@
+{
+  "run": "v37 d512/ctx2048 K-channel node LM validation (mem-v3 K=2 vs K=1; h4 state64 pna unit-count, node_channels=2), sodacan v37 Dec 27-28 2026",
+  "note": "mem-only K=2 pair on 2xT4 (k2 GPU0, k4 GPU1), bs1 x grad_accum16 = 16 seq/step (45.9M tokens), max_steps=1400 cosine, seed 0. Same schedule as v35 K=1 control (results/memv3_mh.json), so step-matched comparison is direct. K=4 OOM at first backward (tried +394 MiB; 14.41 GiB in use on T4), no k4 result.",
+  "k2": {
+    "params": 208348416,
+    "best_val_loss": 5.3378,
+    "max_steps": 1400,
+    "tokens_seen": 45875200,
+    "wall_s": 36456.0,
+    "tok_s": 1258.4,
+    "step_wall_s": 26.04
+  },
+  "k1_v35": {
+    "params": 191563008,
+    "best_val_1400": 5.3596,
+    "wall_s": 23558.0,
+    "tok_s": null
+  },
+  "transformer_v35_best_1400": 4.7677,
+  "k2_curve": [
+    [
+      100,
+      6.8723
+    ],
+    [
+      200,
+      6.4011
+    ],
+    [
+      300,
+      6.1251
+    ],
+    [
+      400,
+      6.0469
+    ],
+    [
+      500,
+      5.7783
+    ],
+    [
+      600,
+      5.7598
+    ],
+    [
+      700,
+      5.6749
+    ],
+    [
+      800,
+      5.6795
+    ],
+    [
+      900,
+      5.5551
+    ],
+    [
+      1000,
+      5.4801
+    ],
+    [
+      1100,
+      5.439
+    ],
+    [
+      1200,
+      5.4294
+    ],
+    [
+      1300,
+      5.3989
+    ],
+    [
+      1400,
+      5.3378
+    ]
+  ],
+  "k1_curve": [
+    [
+      100,
+      6.8619
+    ],
+    [
+      200,
+      6.3846
+    ],
+    [
+      300,
+      6.1245
+    ],
+    [
+      400,
+      6.057
+    ],
+    [
+      500,
+      5.7955
+    ],
+    [
+      600,
+      5.7836
+    ],
+    [
+      700,
+      5.6911
+    ],
+    [
+      800,
+      5.6937
+    ],
+    [
+      900,
+      5.5684
+    ],
+    [
+      1000,
+      5.4929
+    ],
+    [
+      1100,
+      5.457
+    ],
+    [
+      1200,
+      5.4493
+    ],
+    [
+      1300,
+      5.4085
+    ],
+    [
+      1400,
+      5.3596
+    ]
+  ],
+  "transformer_curve": [
+    [
+      100,
+      6.8372
+    ],
+    [
+      200,
+      6.3287
+    ],
+    [
+      300,
+      5.9604
+    ],
+    [
+      400,
+      5.8192
+    ],
+    [
+      500,
+      5.4705
+    ],
+    [
+      600,
+      5.4164
+    ],
+    [
+      700,
+      5.2766
+    ],
+    [
+      800,
+      5.2602
+    ],
+    [
+      900,
+      5.1184
+    ],
+    [
+      1000,
+      5.0051
+    ],
+    [
+      1100,
+      4.9135
+    ],
+    [
+      1200,
+      4.8982
+    ],
+    [
+      1300,
+      4.8501
+    ],
+    [
+      1400,
+      4.7677
+    ]
+  ],
+  "k2_minus_k1_by_step": {
+    "100": 0.0104,
+    "200": 0.0165,
+    "300": 0.0006,
+    "400": -0.0101,
+    "500": -0.0172,
+    "600": -0.0238,
+    "700": -0.0162,
+    "800": -0.0142,
+    "900": -0.0133,
+    "1000": -0.0128,
+    "1100": -0.018,
+    "1200": -0.0199,
+    "1300": -0.0096,
+    "1400": -0.0218
+  },
+  "gap_to_transformer_1400": {
+    "k2": 0.5701,
+    "k1": 0.5919
+  },
+  "verdict": "K=2 is marginally better than K=1 after step 400 (-0.01 to -0.024 nats at every eval, -0.0218 at 1400: 5.3378 vs 5.3596) but costs 1.55x wall time/step (26.0s vs 16.8s; 1259 vs ~1947 tok/s) and +8.8% params (208.3M vs 191.6M). K=4 OOM on T4. Not a cost-normalized LM win; consistent with v36 gates (K=2 preserves, K=4 best counting) and with the redesign decision to move to sliding-window + large decayed memory arms on Lambda rather than K-channel scaling on Kaggle."
+}

@@ -157,5 +157,8 @@ PYTHONPATH=src python3 -m pytest -q                                  # full suit
 python3 scripts/run_arm.py --arm all --smoke --out_dir /tmp/soda_arm_smoke
 ```
 
-Kaggle status note: v37 K=2 validation (tagged `e07b195`) was still RUNNING at the time of
-this change; no further Kaggle GPU architecture runs are planned from here on.
+Kaggle status note: v37 K=2 validation (tagged `e07b195`) is complete and archived in
+`results/memv3_kch.json` (+ logs in `results/memv3_kch/k2/`): K=2 reached val 5.3378 vs
+v35 K=1 5.3596 (transformer control 4.7677) at 1.55x wall time/step and +8.8% params —
+marginally better but not a cost-normalized win; K=4 OOMed on T4. No further Kaggle GPU
+architecture runs are planned.
