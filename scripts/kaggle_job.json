@@ -1,22 +1,4 @@
 {
-  "job": "scaling_pilot",
-  "scaling_pilot": {
-    "DATA_DIR": "/kaggle/input/datasets/rfenwick/soda-1b-finewebedu",
-    "OUT_DIR": "/kaggle/working/results/memv3_kch",
-    "MAX_STEPS": "1400",
-    "BATCH_SIZE": "1",
-    "GRAD_ACCUM": "16",
-    "DTYPE": "float32",
-    "RESUME": "0",
-    "GATE_FORM": "pna",
-    "ASSOC_STATE": "64",
-    "ASSOC_HEADS": "4",
-    "ASSOC_QK_NORM": "1",
-    "ASSOC_VALUE_NORM": "1",
-    "ASSOC_COUNT": "1",
-    "ASSOC_COUNT_MODE": "unit",
-    "ASSOC_COUNT_READOUT": "saturating",
-    "MAX_GRAD_NORM_SKIP": "50",
-    "NODE_CHANNELS_PAIR": "2,4"
-  }
+  "job": "command",
+  "command": "mkdir -p /kaggle/working/results/loss_by_position && echo '--- mount check ---' && ls -la /kaggle/input/notebooks/rfenwick/sodacan/results/memv3_mh/mem /kaggle/input/notebooks/rfenwick/sodacan/results/memv3_mh/transformer 2>&1 | head -20 && PYTHONPATH=src python3 scripts/eval_loss_by_position.py --model gt --data_dir /kaggle/input/datasets/rfenwick/soda-1b-finewebedu --ctx 2048 --build_ctx 2048 --batch 2 --iters 20 --d_model 512 --n_layers 16 --gate_form pna --leaf_mlp_hidden 1024 --gate_mlp_hidden 1024 --associative_mem_state 64 --associative_mem_heads 4 --associative_mem_mode global --associative_mem_qk_norm --associative_mem_value_norm --associative_mem_count --associative_mem_count_mode unit --associative_mem_count_readout saturating --checkpoint /kaggle/input/notebooks/rfenwick/sodacan/results/memv3_mh/mem/best.pt --out /kaggle/working/results/loss_by_position/memv3_mh.json && PYTHONPATH=src python3 scripts/eval_loss_by_position.py --model b1 --data_dir /kaggle/input/datasets/rfenwick/soda-1b-finewebedu --ctx 2048 --build_ctx 2048 --batch 2 --iters 20 --d_model 768 --n_layers 16 --n_heads 12 --checkpoint /kaggle/input/notebooks/rfenwick/sodacan/results/memv3_mh/transformer/best.pt --out /kaggle/working/results/loss_by_position/memv3_mh_transformer.json && echo DONE_EVAL && cat /kaggle/working/results/loss_by_position/memv3_mh.json /kaggle/working/results/loss_by_position/memv3_mh_transformer.json"
 }
