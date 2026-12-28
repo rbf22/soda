@@ -1,0 +1,70 @@
+{
+  "device": "mps",
+  "results": [
+    {
+      "rule": "delta",
+      "task": "mqar_easy",
+      "steps": 1000,
+      "curve": [
+        {
+          "step": 400,
+          "loss": 1.6313,
+          "wall_s": 96.3,
+          "acc_L10": 0.342,
+          "acc_L18": 0.269
+        },
+        {
+          "step": 800,
+          "loss": 1.4577,
+          "wall_s": 154.6,
+          "acc_L10": 0.996,
+          "acc_L18": 0.94
+        }
+      ]
+    },
+    {
+      "rule": "delta",
+      "task": "mqar_overwrite",
+      "steps": 1000,
+      "curve": [
+        {
+          "step": 400,
+          "loss": 1.5026,
+          "wall_s": 59.3,
+          "acc_L10": 0.977,
+          "acc_L18": 0.889
+        },
+        {
+          "step": 800,
+          "loss": 1.4586,
+          "wall_s": 115.7,
+          "acc_L10": 0.998,
+          "acc_L18": 0.982
+        }
+      ]
+    },
+    {
+      "rule": "delta",
+      "task": "counting",
+      "steps": 800,
+      "curve": [
+        {
+          "step": 400,
+          "loss": 2.6808,
+          "wall_s": 159.9,
+          "acc_N32": 0.998,
+          "acc_N128": 0.933,
+          "acc_N256": 0.787
+        },
+        {
+          "step": 800,
+          "loss": 2.7957,
+          "wall_s": 345.9,
+          "acc_N32": 0.383,
+          "acc_N128": 0.26,
+          "acc_N256": 0.243
+        }
+      ]
+    }
+  ]
+}

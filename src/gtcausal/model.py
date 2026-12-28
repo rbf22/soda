@@ -6,6 +6,8 @@ SwiGLU MLP, pre-norm residual (spec §4.2–§4.3).
 """
 from __future__ import annotations
 
+import math
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -320,6 +322,18 @@ class GTCausalLM(nn.Module):
                 if getattr(layer, "assoc_mem", None) is not None:
                     ds = layer.assoc_mem.d_state
                     nn.init.normal_(layer.assoc_mem.o_proj.weight, mean=0.0, std=0.02 / (ds ** 0.5))
+        if config.associative_mem_rule == "delta":
+            # Delta-rule keys are L2-normalized (norm 1) instead of RMS-normalized
+            # (norm sqrt(head_dim)), so the raw recall readout is sqrt(head_dim)
+            # smaller than the additive path. Scale only the recall columns of
+            # o_proj in-place to match its signal (the exact count register column
+            # is identical for both rules and must keep its normal scale). Without
+            # this the recall contribution is too weak for MQAR at 0.02 init.
+            for layer in self.layers:
+                am = getattr(layer, "assoc_mem", None)
+                if am is not None:
+                    w = am.o_proj.weight
+                    w.data[:, :am.output_width].mul_(math.sqrt(am.head_dim))
         # special bias parameters (b_exp, b_override) are nn.Parameter, not Linear,
         # so they keep their explicit initializations.
 

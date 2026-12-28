@@ -173,6 +173,22 @@ Risk: the delta rule overwrites repeated keys (counting state saturates where ad
 accumulates), so gate with `scripts/probe_delta_rule.py` (counting N=32/128/256 and
 MQAR8/32, additive vs delta) before any LM scaling run.
 
+**Delta readout init fix (Dec 28 2026).** A local MPS follow-up on easy MQAR exposed a
+real bug: pre-fix delta stayed at chance (0.25) while additive reached 1.0/0.97
+(`results/probe_delta_rule_mqar_pre_fix.json`), because L2-normalized keys (norm 1) make
+the raw recall readout `sqrt(head_dim)` smaller than additive RMS-normalized keys (norm
+`sqrt(head_dim)`): at model init delta memory output norm was ~1.7 vs additive ~7.7 with
+the standard 0.02 `o_proj` init. The chunked delta forward *and backward* match a naive
+RWKV-7 recurrence (grad diffs ~1e-5), so the scan was correct. Fix: `GTCausalLM.__init__`
+scales only the **recall columns** (`[:output_width]`) of the delta `o_proj` weight by
+`sqrt(head_dim)` in-place; the exact count-register column keeps the normal scale (scaling
+it degraded counting). Verified locally: post-fix delta easy MQAR L10 **0.996** / L18
+**0.940** at 800 steps, repeated-key overwrite MQAR L10 **0.998** / L18 **0.982**
+(`results/probe_delta_rule_mqar_fixed.json`), and clipped delta counting N32/N128/N256
+= **1.000 / 0.973 / 0.835** at 800 steps (`results/probe_delta_rule_counting_fixed.json`,
+up from 1.000 / 0.800 / 0.734 pre-fix). Regression test:
+`test_delta_o_proj_init_scaled_by_sqrt_head_dim`.
+
 **B. Weight-tied looping with per-LI heads.**
 Config/CLI switches `--n_loops` (repeat the same `layers` stack; unique layer count can
 be halved), `--loop_li_heads/--no-loop_li_heads` (separate LM head per loop index), and
@@ -199,7 +215,7 @@ stack == chunked, decode/streaming parity, repeated-key saturation, gradients, c
 validation), `tests/test_looping.py` (parameter tying/head counts, per-LI logits, decode
 and streaming parity, gradients), `tests/test_speculative_rollback.py` (bit-identical
 rollback, repeatable branches, no-replay restore, full greedy speculative loop). Full
-suite: **348 passed** locally (`PYTHONPATH=src python3 -m pytest -q`). Smoke
+suite: **352 passed** locally (`PYTHONPATH=src python3 -m pytest -q`). Smoke
 `run_arm.py` checks for `memv3_delta`, `looped_memv3`, `looped_memv3_delta`, and
 `mem_only_large_delta` complete 4 steps on CPU; `probe_delta_rule.py --quick` and
 `probe_looping.py --quick` run end-to-end (quick runs are structural smoke checks only,

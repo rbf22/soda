@@ -24,6 +24,33 @@ def _mem(heads=1, **kw):
                              eps=1e-2, rule="delta", **kw).eval()
 
 
+def test_delta_o_proj_init_scaled_by_sqrt_head_dim():
+    """Delta readout is smaller than additive by sqrt(head_dim); init must compensate."""
+    def build(rule):
+        torch.manual_seed(0)
+        return GTCausalLM(GTCausalConfig(
+            vocab_size=64, d_model=32, n_layers=2, max_train_len=64,
+            gate_form="pna", associative_mem_state=16, associative_mem_heads=2,
+            associative_mem_mode="global", associative_mem_chunk_size=8,
+            associative_mem_count=True, associative_mem_count_mode="unit",
+            associative_mem_rule=rule,
+        ))
+    additive = build("additive")
+    delta = build("delta")
+    for la, ld in zip(additive.layers, delta.layers):
+        aw = la.assoc_mem.o_proj.weight
+        dw = ld.assoc_mem.o_proj.weight
+        ow = ld.assoc_mem.output_width
+        a_std = aw.std().item()
+        d_std = dw[:, :ow].std().item()
+        assert abs(a_std - 0.02) < 0.004
+        expected = 0.02 * math.sqrt(ld.assoc_mem.head_dim)
+        assert abs(d_std / expected - 1.0) < 0.15, (a_std, d_std, expected)
+        # the exact count-register column stays at the normal scale
+        assert abs(dw[:, ow:].std().item() / 0.02 - 1.0) < 0.5
+        assert abs(aw.std().item() - 0.02) < 0.004
+
+
 def test_delta_config_validation():
     with pytest.raises(ValueError):
         GTCausalConfig(associative_mem_rule="nope", associative_mem_state=8)

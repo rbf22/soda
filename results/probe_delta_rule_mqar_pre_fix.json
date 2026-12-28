@@ -1,0 +1,257 @@
+{
+  "device": "mps",
+  "results": [
+    {
+      "rule": "additive",
+      "task": "mqar_easy",
+      "train_L": 10,
+      "eval_Ls": [
+        10,
+        18
+      ],
+      "steps": 3000,
+      "lr": 0.001,
+      "batch": 64,
+      "wall_s": 105.6,
+      "curve": [
+        {
+          "step": 500,
+          "loss": 1.6187,
+          "grad_norm": 0.52,
+          "wall_s": 16.6,
+          "acc_L10": 0.364,
+          "acc_L18": 0.315
+        },
+        {
+          "step": 1000,
+          "loss": 1.4525,
+          "grad_norm": 0.41,
+          "wall_s": 34.2,
+          "acc_L10": 0.993,
+          "acc_L18": 0.904
+        },
+        {
+          "step": 1500,
+          "loss": 1.4556,
+          "grad_norm": 0.59,
+          "wall_s": 51.8,
+          "acc_L10": 1.0,
+          "acc_L18": 0.582
+        },
+        {
+          "step": 2000,
+          "loss": 1.4494,
+          "grad_norm": 0.43,
+          "wall_s": 69.4,
+          "acc_L10": 0.999,
+          "acc_L18": 0.082
+        },
+        {
+          "step": 2500,
+          "loss": 1.4496,
+          "grad_norm": 0.38,
+          "wall_s": 86.8,
+          "acc_L10": 1.0,
+          "acc_L18": 0.995
+        },
+        {
+          "step": 3000,
+          "loss": 1.4476,
+          "grad_norm": 0.33,
+          "wall_s": 104.4,
+          "acc_L10": 1.0,
+          "acc_L18": 0.969
+        }
+      ]
+    },
+    {
+      "rule": "delta",
+      "task": "mqar_easy",
+      "train_L": 10,
+      "eval_Ls": [
+        10,
+        18
+      ],
+      "steps": 3000,
+      "lr": 0.001,
+      "batch": 64,
+      "wall_s": 476.9,
+      "curve": [
+        {
+          "step": 500,
+          "loss": 1.6149,
+          "grad_norm": 0.47,
+          "wall_s": 66.3,
+          "acc_L10": 0.257,
+          "acc_L18": 0.253
+        },
+        {
+          "step": 1000,
+          "loss": 1.6059,
+          "grad_norm": 0.4,
+          "wall_s": 136.3,
+          "acc_L10": 0.24,
+          "acc_L18": 0.237
+        },
+        {
+          "step": 1500,
+          "loss": 1.5877,
+          "grad_norm": 0.63,
+          "wall_s": 206.0,
+          "acc_L10": 0.24,
+          "acc_L18": 0.244
+        },
+        {
+          "step": 2000,
+          "loss": 1.5696,
+          "grad_norm": 0.45,
+          "wall_s": 275.7,
+          "acc_L10": 0.264,
+          "acc_L18": 0.254
+        },
+        {
+          "step": 2500,
+          "loss": 1.5781,
+          "grad_norm": 0.51,
+          "wall_s": 390.7,
+          "acc_L10": 0.264,
+          "acc_L18": 0.254
+        },
+        {
+          "step": 3000,
+          "loss": 1.5405,
+          "grad_norm": 0.44,
+          "wall_s": 471.8,
+          "acc_L10": 0.255,
+          "acc_L18": 0.266
+        }
+      ]
+    },
+    {
+      "rule": "additive",
+      "task": "mqar_overwrite",
+      "train_L": 10,
+      "eval_Ls": [
+        10,
+        18
+      ],
+      "steps": 3000,
+      "lr": 0.001,
+      "batch": 64,
+      "wall_s": 145.7,
+      "curve": [
+        {
+          "step": 500,
+          "loss": 1.5556,
+          "grad_norm": 0.38,
+          "wall_s": 25.0,
+          "acc_L10": 0.765,
+          "acc_L18": 0.18
+        },
+        {
+          "step": 1000,
+          "loss": 1.4675,
+          "grad_norm": 0.4,
+          "wall_s": 53.5,
+          "acc_L10": 0.919,
+          "acc_L18": 0.67
+        },
+        {
+          "step": 1500,
+          "loss": 1.4619,
+          "grad_norm": 0.45,
+          "wall_s": 83.2,
+          "acc_L10": 0.984,
+          "acc_L18": 0.766
+        },
+        {
+          "step": 2000,
+          "loss": 1.4531,
+          "grad_norm": 0.48,
+          "wall_s": 105.3,
+          "acc_L10": 0.988,
+          "acc_L18": 0.821
+        },
+        {
+          "step": 2500,
+          "loss": 1.4446,
+          "grad_norm": 0.26,
+          "wall_s": 122.7,
+          "acc_L10": 0.993,
+          "acc_L18": 0.763
+        },
+        {
+          "step": 3000,
+          "loss": 1.4417,
+          "grad_norm": 0.35,
+          "wall_s": 144.4,
+          "acc_L10": 0.995,
+          "acc_L18": 0.801
+        }
+      ]
+    },
+    {
+      "rule": "delta",
+      "task": "mqar_overwrite",
+      "train_L": 10,
+      "eval_Ls": [
+        10,
+        18
+      ],
+      "steps": 3000,
+      "lr": 0.001,
+      "batch": 64,
+      "wall_s": 418.7,
+      "curve": [
+        {
+          "step": 500,
+          "loss": 1.5819,
+          "grad_norm": 0.51,
+          "wall_s": 66.4,
+          "acc_L10": 0.831,
+          "acc_L18": 0.656
+        },
+        {
+          "step": 1000,
+          "loss": 1.4523,
+          "grad_norm": 0.4,
+          "wall_s": 136.4,
+          "acc_L10": 0.978,
+          "acc_L18": 0.915
+        },
+        {
+          "step": 1500,
+          "loss": 1.4639,
+          "grad_norm": 0.48,
+          "wall_s": 206.2,
+          "acc_L10": 0.996,
+          "acc_L18": 0.957
+        },
+        {
+          "step": 2000,
+          "loss": 1.4414,
+          "grad_norm": 0.37,
+          "wall_s": 275.8,
+          "acc_L10": 0.994,
+          "acc_L18": 0.957
+        },
+        {
+          "step": 2500,
+          "loss": 1.4489,
+          "grad_norm": 0.28,
+          "wall_s": 345.7,
+          "acc_L10": 0.996,
+          "acc_L18": 0.044
+        },
+        {
+          "step": 3000,
+          "loss": 1.4436,
+          "grad_norm": 0.33,
+          "wall_s": 415.3,
+          "acc_L10": 0.998,
+          "acc_L18": 0.0
+        }
+      ]
+    }
+  ]
+}
