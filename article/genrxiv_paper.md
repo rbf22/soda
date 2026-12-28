@@ -17,7 +17,7 @@ This paper starts from a simple question: **can a language model mix context wit
 
 1. **Tree mixing.** A Fenwick-tree token mixer replaces dense attention with `O(log T)` levels of pairwise merging and prefix broadcast. A naive convex merge can route and select but cannot count; an additive gated merge restores summation at the same arithmetic cost.
 2. **Associative recall plus exact counting.** A matrix-valued associative memory gives the tree content-addressable recall, while a separate additive count register remains exact and is never decayed.
-3. **Overwrite instead of accumulation.** A RWKV-7-style delta rule updates memory by subtracting the current key's component before writing the new value, so repeated keys overwrite instead of interfering. A vectorized chunkwise triangular solve makes this practical on modern GPUs, and an initialization correction aligns its readout scale with the additive path.
+3. **Overwrite instead of accumulation.** An RWKV-7-style delta rule updates memory by subtracting the current key's component before writing the new value, so repeated keys overwrite instead of interfering. A vectorized chunkwise triangular solve makes this practical on modern GPUs, and an initialization correction aligns its readout scale with the additive path.
 4. **Local exactness and cheap decoding.** A sliding-window attention branch supplies exact local context; weight-tied looping with per-loop-index (per-LI) heads adds draft predictions for self-speculative decoding; and a persistent decoder session snapshots/restores state by reference with zero model replay.
 
 A central theme of the paper is **synergy**: the components are not independent tricks. Staying query-independent in the tree and query-dependent in the memory separates structure from retrieval; keeping counting additive while making recall overwrite-based separates invariants from associative content; sliding attention covers exact local syntax while the tree/memory cover long range; and constant-size decode state, weight-tied draft heads, and zero-replay rollback together address long-context generation latency.
@@ -115,7 +115,22 @@ Three further ideas make the architecture more practical at inference time and m
 
 **Exact snapshot/rollback.** A persistent decoder session can keep all per-layer state functional and copy only container references into a snapshot. `restore()` rebinds state without replaying any accepted tokens. Speculative decoding therefore has an exact, cheap way to discard rejected drafts across tree stack, chunked/decayed memory, delta state, sliding cache, expander state, and looped per-`(loop, layer)` states.
 
-**Constant-state inference.** For the memory/tree arms, the decoding state does not grow like a Transformer KV cache. For example, in a d512/n16 configuration at context 2048, the delta memory state is about 0.26 MB fp32 and the Fenwick stack about 0.38 MB, for roughly **0.64 MB total per sequence**, compared with about 134 MB for a full-attention transformer KV cache at the same context. A sliding window of 256 adds about 16.7 MB fp32 and remains bounded regardless of context. This makes long-context generation memory-predictable. It does not eliminate weight memory: for very large models on a small GPU, reading weights per token still dominates latency. Separating context-state growth from weight size is a central design consideration.
+**Constant-state inference.** For the memory/tree arms, the decoding state does not grow like a Transformer KV cache. The difference becomes dramatic at long context. The table below compares per-sequence fp32 decode state (unless noted) at 2K and 128K tokens:
+
+| State (per sequence) | 2K context | 128K context | Growth |
+|---|---:|---:|---|
+| SODA `memv3_delta`, d512/n16 (~190M) | 0.66 MB | **0.85 MB** | tree `O(log T)`, memory `O(1)` |
+| same + sliding window 256 | 17.4 MB | 17.6 MB | window-bounded |
+| SODA `memv3_delta`, d1024/n24 (~1B-class) | 1.57 MB | **2.16 MB** | tree `O(log T)`, memory `O(1)` |
+| same + sliding window 256 | 51.7 MB | 52.3 MB | window-bounded |
+| full-attention transformer KV, d512/n16 | 134 MB | **8.59 GB** fp32 (**4.29 GB** bf16) | linear in `T` |
+| full-attention transformer KV, d1024/n24 (~1B-class) | 403 MB | **25.77 GB** fp32 (**12.88 GB** bf16) | linear in `T` |
+
+At 128K, the d512/n16 SODA delta-memory state is about **10,000× smaller** than the matched full-attention KV cache (0.85 MB vs 8.59 GB fp32), and a 1B-class SODA model needs ~2.16 MB of context state versus ~25.8 GB fp32 / 12.9 GB bf16 for a 1B-class full-attention transformer. On a 10 GB inference GPU, the matched d512/n16 transformer's bf16 KV cache alone is 4.29 GB per sequence at 128K (about 43% of the GPU), and a 1B-class transformer's 12.9 GB bf16 KV cache does not fit before any weights or activations; the SODA memory/tree arms fit their context state in a few MB (or ~52 MB with a 256-token sliding window). Per generated token, full attention also reads the whole KV cache at each step, whereas the SODA state read is fixed. This makes long-context generation memory- and bandwidth-predictable.
+
+These are **state-only** numbers (weights, activations, and logits are separate), and the transformer comparison assumes standard multi-head attention; grouped-query attention reduces the KV constant but keeps its linear growth in $T$.
+
+It does not eliminate weight memory: for a large model on a small GPU, reading weights per token still dominates latency, and a 4B model on 10 GB still needs int8/int4 weights. Separating context-state growth from weight size is a central design consideration.
 
 ### 1.6 Why these pieces might compose
 
