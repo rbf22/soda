@@ -29,7 +29,6 @@ CONFIGS = {
     "tree_stack": {},
     "tree_chunked_decay": {"associative_mem_chunk_size": 8,
                            "associative_mem_decay": True},
-    "delta_stack_loops": {"associative_mem_rule": "delta", "n_loops": 2},
     "delta_chunk_loops_sliding": {
         "associative_mem_rule": "delta", "associative_mem_chunk_size": 8,
         "n_loops": 2, "sliding_attn_window": 8, "sliding_attn_heads": 4,

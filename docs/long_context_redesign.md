@@ -158,15 +158,14 @@ Three testable extensions were added without changing any legacy default path:
 
 **A. RWKV-7 delta-rule associative memory (`associative_mem_rule="delta"`).**
 Per-token affine state update `T_t = P_t T_{t-1} + Q_t` with
-`P_t = diag(w_t) - k_t (a_t * k_t)^T`, `Q_t = k_t v_t^T` on the Fenwick stack
-(blocks compose as `(P_R P_L, P_R Q_L + Q_R)` with oldest-first ordering).
-New config/CLI switches: `--associative_mem_rule {additive,delta}`,
+`P_t = diag(w_t) - k_t (a_t * k_t)^T`, `Q_t = k_t v_t^T`, evaluated with the vectorized
+chunkwise solver. New config/CLI switches: `--associative_mem_rule {additive,delta}`,
 `--associative_mem_delta_a_bias_init` (default `-1.0`). Keys are L2-normalized; `w_t =
 exp(-softplus(w_proj + w_bias))` is initialized from the log-spaced half-life range and
 `a_t = sigmoid(a_proj + a_bias)`. The exact additive count register `c` is kept unchanged
-and never decayed. Works in both `chunk_size > 0` (chunked scan, default for LM arms)
-and `chunk_size == 0` (Fenwick-stack parallel forward, small-scale/testing) and matches
-step decode and streaming prefill. `memv3_delta`, `looped_memv3_delta`, and
+and never decayed. Delta requires `chunk_size > 0` (the legacy `chunk_size == 0`
+delta Fenwick-stack path was removed in the Dec 28 cleanup) and matches step decode and
+streaming prefill. `memv3_delta`, `looped_memv3_delta`, and
 `mem_only_large_delta` arms are wired through `run_arm.py`, `train.py`,
 `eval_loss_by_position.py`, `eval_long_context.py`, and `cost_report.py`.
 Risk: the delta rule overwrites repeated keys (counting state saturates where additive
@@ -221,7 +220,7 @@ low-precision bf16/fp16 delta forward/decode and long repeated-key stability, ch
 through 1024 including learned-softplus streaming, extreme-decay adaptive sub-chunking,
 and snapshot isolation when the base
 session advances / multiple live snapshots). Full
-suite: **360 passed** locally (`PYTHONPATH=src python3 -m pytest -q`). Smoke
+suite: **357 passed** locally (`PYTHONPATH=src python3 -m pytest -q`). Smoke
 `run_arm.py` checks for `memv3_delta`, `looped_memv3`, `looped_memv3_delta`, and
 `mem_only_large_delta` complete 4 steps on CPU; `probe_delta_rule.py --quick` and
 `probe_looping.py --quick` run end-to-end (quick runs are structural smoke checks only,
@@ -322,8 +321,12 @@ steps rc=0, `SKIP_ARM_SMOKES=1`; status in `results/kaggle_validation_v39_status
   (10x) / C256 **10 ms** (65x); H8 C64 **37 ms** (8x) / C256 **112 ms** (9x) vs old
   loops. LM A/B wall time for `memv3_delta` dropped 305->75.5 s (seed0) and 299->76.3 s
   (seed1) with essentially identical losses (val 7.3633->7.3637, LBP 7.4848->7.4858);
-  `looped_memv3_delta` dropped 330->124 s. Full suite now **360 passed**; extreme-decay
-  adaptive sub-chunk regression test added.
+  `looped_memv3_delta` dropped 330->124 s. Extreme-decay adaptive sub-chunk regression
+  test added. **Cleanup (Dec 28):** removed the legacy delta Fenwick-stack path
+  (`delta_leaf`/`push_delta`/`_merge_delta`/`_query_delta`/`_forward_delta_fenwick` and
+  its decode branch), moved the delta vectorization safety bounds to module constants,
+  and made `associative_mem_rule="delta"` require `chunk_size > 0` at config/init time.
+  Full suite now **357 passed**.
 
 Kaggle status note: v37 K=2 validation (tagged `e07b195`) is complete and archived in
 `results/memv3_kch.json` (+ logs in `results/memv3_kch/k2/`): K=2 reached val 5.3378 vs

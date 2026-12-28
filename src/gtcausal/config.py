@@ -61,7 +61,7 @@ class GTCausalConfig:
     associative_mem_decay_half_life_max: float = 4096.0
     associative_mem_chunk_size: int = 0          # 0 = legacy full prefix-sum; >0 = chunkwise form (required for decay;
                                                  # memory O(T*C) instead of O(T*s^2), so large states fit)
-    associative_mem_rule: str = "additive"       # "additive" | "delta" (RWKV-7 A_t != I affine Fenwick blocks)
+    associative_mem_rule: str = "additive"       # "additive" | "delta" (RWKV-7 A_t != I, chunkwise)
     associative_mem_delta_a_bias_init: float = -1.0  # init bias for the in-context update gate a_t (delta rule)
 
     # --- weight-tied looping (LoopSpec-style) ---
@@ -95,6 +95,8 @@ class GTCausalConfig:
             raise ValueError(f"unknown associative_mem_rule: {self.associative_mem_rule}")
         if self.associative_mem_rule == "delta" and self.associative_mem_state <= 0:
             raise ValueError("associative_mem_rule='delta' requires associative_mem_state > 0")
+        if self.associative_mem_rule == "delta" and self.associative_mem_chunk_size <= 0:
+            raise ValueError("associative_mem_rule='delta' requires associative_mem_chunk_size > 0")
         if self.associative_mem_rule == "delta" and self.associative_mem_decay:
             raise ValueError("associative_mem_decay is the additive-rule decay; the delta rule learns w_t per token")
         if self.n_loops < 1:

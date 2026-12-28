@@ -231,25 +231,20 @@ class GTCausalDecoder:
                     c = torch.ones(uu.shape[0], 1, device=uu.device, dtype=uu.dtype)
                 else:
                     c = F.softplus(am.c_proj(uu) + am.count_bias)
-                if am.chunk_size > 0:
-                    B = u.shape[0]
-                    if st.assoc_state is None:
-                        st.assoc_state = am.init_state(B, u.device, u.dtype)
-                    cc = None
-                    if am.use_count:
-                        if am.count_mode == "unit":
-                            cc = torch.full((B, 1), float(st.assoc_count),
-                                            device=u.device, dtype=u.dtype)
-                        else:
-                            cc = (st.assoc_count_value if st.assoc_count_value is not None
-                                  else torch.zeros_like(c))
-                            st.assoc_count_value = cc + c
-                    tree_out = tree_out + am.readout_state(q, st.assoc_state, cc)
-                    st.assoc_state = am.push_state_delta(st.assoc_state, k, v, w, a)
-                else:
-                    tree_out = tree_out + am.query(q, st.assoc_stack)
-                    P_leaf, Q_leaf = am.delta_leaf(k, v, w, a)
-                    am.push_delta(st.assoc_stack, P_leaf, Q_leaf, c)
+                B = u.shape[0]
+                if st.assoc_state is None:
+                    st.assoc_state = am.init_state(B, u.device, u.dtype)
+                cc = None
+                if am.use_count:
+                    if am.count_mode == "unit":
+                        cc = torch.full((B, 1), float(st.assoc_count),
+                                        device=u.device, dtype=u.dtype)
+                    else:
+                        cc = (st.assoc_count_value if st.assoc_count_value is not None
+                              else torch.zeros_like(c))
+                        st.assoc_count_value = cc + c
+                tree_out = tree_out + am.readout_state(q, st.assoc_state, cc)
+                st.assoc_state = am.push_state_delta(st.assoc_state, k, v, w, a)
                 st.assoc_count += 1
             else:
                 q, k, key, v = am._project(uu)

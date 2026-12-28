@@ -1,10 +1,9 @@
-"""RWKV-7 delta-rule associative memory (A_t != I) on the Fenwick stack / chunked form.
+"""RWKV-7 delta-rule associative memory (A_t != I), vectorized chunked form.
 
 Checks: (1) the chunked forward matches a naive sequential delta-rule recurrence,
-(2) the Fenwick-stack (chunk_size=0) parallel forward matches the chunked form,
-(3) step-by-step decode matches the parallel forward in both modes,
-(4) streaming prefill matches parallel, (5) repeated-key counting saturates under the
-delta rule (unlike the exact additive count register), and (6) config validation.
+(2) step-by-step decode matches the parallel forward,
+(3) streaming prefill matches parallel, (4) repeated-key updates saturate under the
+delta rule (unlike the exact additive count register), and (5) config validation.
 """
 import math
 
@@ -20,6 +19,7 @@ def _mem(heads=1, **kw):
     torch.manual_seed(0)
     kw.setdefault("qk_norm", True)
     kw.setdefault("value_norm", True)
+    kw.setdefault("chunk_size", 8)
     return AssociativeMemory(d_model=16, d_state=8, mode="global", heads=heads,
                              eps=1e-2, rule="delta", **kw).eval()
 
@@ -55,12 +55,18 @@ def test_delta_config_validation():
     with pytest.raises(ValueError):
         GTCausalConfig(associative_mem_rule="nope", associative_mem_state=8)
     with pytest.raises(ValueError):
-        GTCausalConfig(associative_mem_rule="delta", associative_mem_state=0)
+        GTCausalConfig(associative_mem_rule="delta", associative_mem_state=0,
+                       associative_mem_chunk_size=8)
+    with pytest.raises(ValueError):
+        GTCausalConfig(associative_mem_rule="delta", associative_mem_state=8,
+                       associative_mem_chunk_size=0)
     with pytest.raises(ValueError):
         GTCausalConfig(associative_mem_rule="delta", associative_mem_state=8,
                        associative_mem_decay=True, associative_mem_chunk_size=8)
     with pytest.raises(ValueError):
         AssociativeMemory(8, 8, rule="delta", decay=True, chunk_size=4)
+    with pytest.raises(ValueError):
+        AssociativeMemory(8, 8, rule="delta", chunk_size=0)
 
 
 @pytest.mark.parametrize("heads", [1, 2])
@@ -97,19 +103,6 @@ def test_delta_chunked_equals_naive_rwkv7_recurrence(heads, collect_z):
     assert torch.allclose(final, S.transpose(-1, -2), atol=1e-4, rtol=1e-4)
 
 
-def test_delta_fenwick_stack_parallel_equals_chunked():
-    chunked = _mem(2, chunk_size=8, use_count=True, count_mode="unit",
-                   count_readout="saturating", normalize=True)
-    stack = _mem(2, chunk_size=0, use_count=True, count_mode="unit",
-                 count_readout="saturating", normalize=True)
-    stack.load_state_dict(chunked.state_dict())
-    u = torch.randn(2, 37, 16)
-    with torch.no_grad():
-        a = chunked(u)
-        b = stack(u)
-    assert torch.allclose(a, b, atol=2e-3, rtol=2e-3), (a - b).abs().max().item()
-
-
 def test_delta_key_norm_decay_and_gate_ranges():
     m = _mem(2)
     u = torch.randn(2, 11, 16)
@@ -123,14 +116,15 @@ def test_delta_key_norm_decay_and_gate_ranges():
 
 def test_delta_repeated_key_saturates_unlike_additive_count():
     """The delta rule overwrites (state saturates) where additive memory accumulates."""
-    mem = AssociativeMemory(4, 4, rule="delta")
     key = torch.zeros(1, 1, 4)
     key[..., 0] = 1.0                      # unit-norm key e0
     val = torch.zeros(1, 1, 4)
     val[..., 1] = 1.0                      # value e1
     w = torch.ones(1, 1, 4)
     a = torch.full((1, 1, 4), 0.5)
-    P, Q = mem.delta_leaf(key, val, w, a)
+    ak = a * key
+    P = torch.diag_embed(w) - key.unsqueeze(-1) * ak.unsqueeze(-2)
+    Q = key.unsqueeze(-1) * val.unsqueeze(-2)
     T = torch.zeros(1, 1, 4, 4)
     for _ in range(50):
         T = torch.einsum("bhde,bhew->bhdw", P, T) + Q
@@ -141,9 +135,8 @@ def test_delta_repeated_key_saturates_unlike_additive_count():
 
 
 @pytest.mark.parametrize("heads,chunk_size,extra", [
-    (1, 0, {}),
     (1, 8, {}),
-    (2, 0, {"associative_mem_normalize": True}),
+    (2, 8, {"associative_mem_normalize": True}),
     (2, 8, {"associative_mem_normalize": True, "associative_mem_count": True,
             "associative_mem_count_mode": "unit", "associative_mem_count_readout": "saturating"}),
     (2, 8, {"tree_context": False, "associative_mem_count": True,
@@ -298,7 +291,6 @@ def test_delta_extreme_decay_adaptive_subchunk_matches_naive():
 
 def test_delta_low_precision_long_repeated_key_no_overflow():
     """Repeated-key delta updates stay bounded/finite in fp16 over long sequences."""
-    mem = AssociativeMemory(4, 4, rule="delta").to(torch.float16).eval()
     T = 512
     k = torch.zeros(1, T, 1, 4, dtype=torch.float16)
     k[..., 0] = 1.0
@@ -306,11 +298,12 @@ def test_delta_low_precision_long_repeated_key_no_overflow():
     v[..., 1] = 1.0
     w = torch.ones(1, T, 1, 4, dtype=torch.float16)
     a = torch.full((1, T, 1, 4), 0.5, dtype=torch.float16)
-    with torch.no_grad():
-        P, Q = mem.delta_leaf(k, v, w, a)
-        state = torch.zeros(1, 1, 4, 4, dtype=torch.float16)
-        for t in range(T):
-            state = torch.einsum("bhde,bhew->bhdw", P[:, t], state) + Q[:, t]
+    ak = a * k
+    P = torch.diag_embed(w) - k.unsqueeze(-1) * ak.unsqueeze(-2)
+    Q = k.unsqueeze(-1) * v.unsqueeze(-2)
+    state = torch.zeros(1, 1, 4, 4, dtype=torch.float16)
+    for t in range(T):
+        state = torch.einsum("bhde,bhew->bhdw", P[:, t], state) + Q[:, t]
     assert torch.isfinite(state).all()
     assert state[0, 0, 0, 1].float().item() < 3.0
 
