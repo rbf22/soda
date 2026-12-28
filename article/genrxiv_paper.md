@@ -5,75 +5,88 @@
 Code and run logs: <https://github.com/rbf22/soda>
 
 *GenRxiv preprint draft — 28 December 2026*  
-*Status: opening technical report of the SODA project — a tutorial-style introduction to the ideas, the checks completed before scale-up, and a pre-registered Stage-1 protocol. The two 1B-parameter runs are the first large-scale runs planned for this project and have not yet been launched.*
+*Status: opening technical report of the SODA project — a tutorial-style introduction to the ideas, their synergies, and the Stage-1 evaluation plan. The two 1B-parameter runs are the first large-scale runs planned for this project and have not yet been launched.*
 
 ---
 
 ## Abstract
 
-A language model that reads a long document faces two cost walls. Training self-attention scales quadratically with context length, and inference must keep a key-value (KV) cache that grows linearly with every token already seen. Both costs push larger context toward more hardware and slower token generation.
+A long-context language model faces two cost walls. Training self-attention scales quadratically with context length, and inference must keep a key-value (KV) cache that grows linearly with every token already seen. Both push long context toward more hardware and slower token generation.
 
-This paper starts from a simple question: **can a language model mix context with a tree and a fixed-size associative memory, instead of comparing every token with every other token?** We introduce **SODA**, a causal architecture built from a small set of ideas. First, a Fenwick-tree token mixer replaces dense attention with `O(log T)` levels of pairwise merging and prefix broadcast. A naive convex merge can route and select but cannot count; an additive gated merge restores exact summation at the same arithmetic cost. Second, a matrix-valued associative memory gives the tree content-addressable recall, with an exact additive count register that is never decayed. Third, a gated delta-rule update to the memory turns additive accumulation into overwrite semantics, which replaces old values instead of accumulating interference; a vectorized chunkwise triangular solve makes it practical on modern GPUs, and an initialization correction aligns its readout scale with the additive path. Fourth, a sliding-window attention branch supplies exact local context, and weight-tied looping with per-loop-index (per-LI) heads adds cheap draft predictions for self-speculative decoding. A persistent decoder session snapshots and restores state by reference, giving exact rollback with zero model replay.
+This paper starts from a simple question: **can a language model mix context with a tree and a fixed-size associative memory, instead of comparing every token with every other token?** We introduce **SODA**, a causal architecture assembled from a small set of ideas that are designed to reinforce one another:
 
-These choices are motivated by inference as well as training. In the tree/memory arms, the decode state is constant or slowly growing in context length — for a d512/n16 model at context 2048 the entire state is about 0.64 MB fp32, compared with about 134 MB for a full-attention KV cache at the same context. That makes long-context generation memory-predictable, though at very large parameter counts per-token weight reading still dominates latency.
+1. **Tree mixing.** A Fenwick-tree token mixer replaces dense attention with `O(log T)` levels of pairwise merging and prefix broadcast. A naive convex merge can route and select but cannot count; an additive gated merge restores summation at the same arithmetic cost.
+2. **Associative recall plus exact counting.** A matrix-valued associative memory gives the tree content-addressable recall, while a separate additive count register remains exact and is never decayed.
+3. **Overwrite instead of accumulation.** A RWKV-7-style delta rule updates memory by subtracting the current key's component before writing the new value, so repeated keys overwrite instead of interfering. A vectorized chunkwise triangular solve makes this practical on modern GPUs, and an initialization correction aligns its readout scale with the additive path.
+4. **Local exactness and cheap decoding.** A sliding-window attention branch supplies exact local context; weight-tied looping with per-loop-index (per-LI) heads adds draft predictions for self-speculative decoding; and a persistent decoder session snapshots/restores state by reference with zero model replay.
 
-This is a tutorial-and-article report: the introduction develops the ideas and the reasoning that led to them, the method section explains each building block from first principles, and the results section reports initial prototype checks — capability probes, small language-model ablations, correctness tests, and T4 CUDA validations — without overstating what is already established. We finish with a pre-registered **Stage-1 evaluation protocol on Lambda** at roughly 190M parameters to choose the context pathway, followed by **two 1B-parameter training runs**: the Stage-1-selected SODA model and a parameter-matched dense Transformer++ control, each trained on a 20B-token budget.
+A central theme of the paper is **synergy**: the components are not independent tricks. Staying query-independent in the tree and query-dependent in the memory separates structure from retrieval; keeping counting additive while making recall overwrite-based separates invariants from associative content; sliding attention covers exact local syntax while the tree/memory cover long range; and constant-size decode state, weight-tied draft heads, and zero-replay rollback together address long-context generation latency.
+
+This is a tutorial-and-article report. The introduction develops the ideas and the reasoning behind them; the method section explains each building block from first principles; a dedicated section analyses the synergies and the tensions between them; and the final section states a pre-registered **Stage-1 evaluation plan on Lambda** at roughly 190M parameters to test whether combinations of these approaches can eclipse a parameter-matched Transformer++ baseline. If a combination succeeds, it becomes Model A for the first 1B-parameter run, alongside a matched dense Transformer++ control as Model B, each trained on a 20B-token budget.
 
 ---
 
-## 1. Introduction: why this architecture, and how we got here
+## 1. Introduction: the ideas and the thinking behind them
 
 ### 1.1 The context problem in plain terms
 
-A language model predicts the next token from the tokens before it. The standard mechanism for using that context is **self-attention**: each token creates a query, a key, and a value, and compares its query with the keys of all earlier tokens. If the sequence has length $T$, forming all those comparisons costs $O(T^2)$ operations and needs a cache of $O(T)$ stored key-value vectors per layer during generation. That gives two separate pains:
+A language model predicts the next token from the tokens before it. The standard mechanism for using that context is **self-attention**: each token projects a query, a key, and a value, then compares its query with the keys of all earlier tokens. For a sequence of length $T$, this costs $O(T^2)$ work and requires a cache of $O(T)$ key-value vectors per layer during generation.
+
+That creates two distinct pressures:
 
 - **Training cost** grows quadratically with sequence length.
-- **Inference cost** grows with the KV cache: every new token must read and attend over vectors for all previous tokens, and the cache itself grows with context and batch size.
+- **Inference memory and latency** grow with the KV cache: every new token must read accessible key-value state, and the cache grows with context and batch size.
 
-There are many alternatives — sliding windows, linear attention, state-space models, and gated recurrent memories. This project explores a less common corner of that design space: **hierarchical binary trees plus a small associative memory**.
+Many alternatives exist — sliding windows, linear attention, state-space models, and gated recurrent memories. This project explores another corner of the design space: **hierarchical binary trees plus a compact associative memory**.
 
-We can state the central design tension more sharply:
+The central design tension can be stated simply:
 
-> If a model stores context in a growing cache (like attention), it can look things up precisely but pays more memory and compute as context grows. If it compresses context into a fixed-size state (like a recurrent network), memory stays constant, but it risks losing exact information. Can we get exact counting and content-addressable recall from a compact state, and spend the rest of the model's capacity on local token modelling and useful context routing?
+> If a model stores context in a growing cache, it can retrieve precise details but pays more memory and per-token work as context grows. If it compresses context into a fixed-size state, memory stays constant, but it risks losing exact counts or specific associations. Can we keep exact counting and content-addressable recall in a compact state, and use the saved capacity for local token modelling and useful context routing?
 
-The ideas below are steps toward answering that question.
+The ideas in this paper are a sequence of answers to that question.
 
 ### 1.2 Step one: can a tree replace attention?
 
-Imagine arranging the tokens so far as the leaves of a balanced binary tree. Pair adjacent leaves, merge each pair into a parent, pair parents, and continue until a root summarises the whole prefix. That takes only $\log_2 T$ levels. A second pass from the root down can hand each token a summary of everything before it. If each merge is cheap, the whole context mixer costs $O(T \log T)$ instead of $O(T^2)$.
+Arrange the tokens so far as the leaves of a balanced binary tree. Pair adjacent leaves, merge each pair into a parent, pair parents, and continue until a root summarises the prefix. That takes only $\log_2 T$ levels. A second pass from the root down can give every token a summary of everything before it.
 
-The GTFormer/LimeTree line explores this kind of tree-mixer. The natural merge rule is a **convex combination**:
+The natural merge rule is a **convex combination**:
 
 $$
   \text{parent} = a \cdot \text{left} + (1-a)\cdot \text{right}, \qquad a \in [0,1].
 $$
 
-A small learned network chooses $a$ per pair and channel. This has an appealing guarantee: the parent stays inside the range of its children, so values cannot blow up with depth. But that same guarantee hides a limitation. By induction, the root is always a weighted **average** of the leaves with weights summing to one. An average can encode *what fraction* of the leaves had a property, but it cannot encode *how many* had it. If the model is always trained with the same sequence length, it can cheat: multiply the learned proportion by the known length. Change the length and the shortcut breaks.
+A small learned network chooses $a$ per pair and channel. The appeal is stability: the parent always lies between its children, so values cannot explode up the tree. But the same property creates a limitation. By induction, the root is an average of the leaves with weights summing to one. An average can encode *what fraction* of the leaves had some property, but it cannot encode *how many* had it. If the model is always trained at the same sequence length, it can compensate by multiplying the learned proportion by the known length; change the length and the shortcut fails.
 
-Our first idea is therefore small and direct: **make the merge additive instead of convex**,
+So the first design change is small: **make the merge additive**,
 
 $$
   \text{parent} = \text{left} + g \cdot \text{right}, \qquad g \in [0,1].
 $$
 
-This uses the same parameter count and same arithmetic shape, but the root can now carry a sum. Counting stops depending on memorised sequence length. It is a good illustration of a general theme in this work: a safety property can also be an information bottleneck, and removing it can be free.
+This has the same parameter count and arithmetic shape as the convex merge, but the root can carry a sum, so counting no longer depends on a fixed length. It illustrates a recurring theme: a boundedness guarantee can also be an information bottleneck, and removing it can be free in FLOPs.
 
 ### 1.3 Step two: a tree needs a memory that can recall and count
 
-A tree summary is query-independent: each node is a compressed representation of its span, and the prefix summary is a weighted fold of block summaries. That is useful for routing and aggregate statistics, but it is not a lookup table. If the model needs to recall a specific earlier fact — *the value associated with this key* — a single compressed prefix vector is a poor place to put it.
+A tree summary is query-independent: a node is a compressed summary of a span, and the prefix is a weighted fold of block summaries. That is useful for routing and aggregate statistics, but it is not a lookup table. If a token needs *the value associated with this key*, a single compressed prefix vector is a poor place to store it.
 
-So we attach a **matrix-valued associative memory**. A token writes a key into a matrix by an outer product, $M \mathrel{+}= k_t v_t^\top$, and a query reads out $M^\top q_t$. We also keep a normaliser $z \mathrel{+}= k_t$ and, importantly, an **exact additive count register** $c \mathrel{+}= c_t$. The count register is never normalised or decayed: in its simplest mode it is just the number of real tokens seen so far, a scalar that remains exact no matter how the recall readout behaves.
+So we attach a **matrix-valued associative memory**. A token writes a key-value outer product into a matrix,
 
-The memory can be organised on a Fenwick tree — the same binary-block structure used for prefix sums in data structures — so that appending a token updates at most $O(\log T)$ blocks and decoding keeps only $O(\log T)$ blocks live per layer. The global-sum layout computes the same sums faster at training time; both are supported.
+$$
+  M_t = \sum_{j<t} k_j v_j^\top,
+$$
 
-Two problems quickly become visible, and they lead directly to the next ideas:
+and a query reads out $q_t^\top M_t$. We also keep a normaliser $z_t = \sum_{j<t} k_j$ and an **exact additive count register** $c_t = \sum_{j<t} c_j$. The count register is never normalized or decayed; in unit mode it is simply the number of real previous tokens, exact regardless of how the recall readout behaves.
 
-1. **The count register does not solve recall.** Reading a count helps counting, but recalling a key requires the matrix memory itself to separate keys.
-2. **Additive memory accumulates interference.** If the same key is written several times with different values, additive memory stores the sum of the values rather than the most recent one.
+The memory can live on a Fenwick tree — the same binary-block structure used for prefix sums in data structures — so appending a token updates at most $O(\log T)$ blocks and decoding keeps only $O(\log T)$ blocks live per layer. A global-sum layout computes the same sums faster at training time; both are supported.
+
+This immediately exposes two limitations of the simple design:
+
+1. **The count register does not solve recall.** Counting tokens is easy with a scalar; recalling the value attached to a particular key requires the matrix memory to separate and preserve associations.
+2. **Additive memory accumulates interference.** Writing the same key several times stores the sum of the values rather than the latest one.
 
 ### 1.4 Step three: a delta rule that overwrites instead of accumulating
 
-Suppose a key $k$ is written once with value $v_1$, and later written again with $v_2$. Additive memory holds $k(v_1+v_2)$ and a query on $k$ retrieves a mixture. Many recurrent “fast weight” memories fix this with the **delta rule**: on seeing a key, estimate what the memory currently returns for that key and write only the correction. In matrix form, one version of the update is
+Suppose a key $k$ is written with value $v_1$, then later with value $v_2$. Additive memory holds $k(v_1+v_2)^\top$, and a query on $k$ retrieves a mixture. A **delta rule** fixes this by computing what the memory currently predicts for a key and writing only the correction. In matrix form, one gated version (RWKV-7 style) is
 
 $$
   T_t = \operatorname{diag}(w_t)\,T_{t-1}
@@ -81,34 +94,46 @@ $$
         + k_t v_t^\top .
 $$
 
-The first term decays old memory per channel by $w_t \in (0,1)$. The second subtracts the component of the current state along the writing key, scaled by an in-context update gate $a_t \in [0,1]$. The third adds the new value. When keys are unit-norm and $a_t \approx 1$, a repeated write replaces the old value rather than adding to it. This is the RWKV-7-style affine delta update.
+- The first term decays old memory per channel by $w_t \in (0,1)$.
+- The second subtracts the component of the current state along the writing key, scaled by an in-context update gate $a_t \in [0,1]$.
+- The third adds the new value.
 
-This is a compelling match for the tree project: the tree provides the compressed prefix pathway, and the delta memory provides a content-addressable workspace that can forget and overwrite. We keep the exact additive count register alongside it because the delta rule's overwrite semantics are ideal for recall but not for counting.
+With unit-norm keys and $a_t \approx 1$, a repeated key replaces its old value instead of adding to it. With $a_t < 1$, repeated writes saturate geometrically rather than growing linearly. This is exactly the kind of overwrite semantics associative recall wants. Meanwhile, the exact additive count register stays separate because counting wants accumulation, not overwriting.
 
-There are two immediate engineering questions:
+Two engineering questions follow:
 
-- **How do we compute the delta recurrence fast enough to train a real language model?** A naive loop over tokens is slow on GPUs. We solve this by rewriting a chunk of tokens as a unit-lower-triangular system and computing all chunk summaries in parallel. Only the short sequential carry between chunks and the readout combination remain sequential. We also discovered through capability probes that L2-normalised delta keys make the recall readout $\sqrt{\text{head\_dim}}$ smaller than the additive path at initialization, which caused the full model to ignore the memory path; scaling only the recall columns of the output projection fixes it.
-- **Does delta help on the tasks we care about?** On conflict-free recall, additive and delta memory can both work. The delta advantage should appear when keys repeat and the answer must reflect the most recent value. Our probes reflect exactly that distinction, and we report both the positive and inconclusive cases.
+- **How do we compute the delta recurrence fast enough to train a real language model?** A naive per-token loop is slow. Within a chunk, the recurrence can be rewritten as a unit-lower-triangular linear system whose solve and per-chunk summaries are computed in parallel; only the short carry between chunks and the readout combination remain sequential. To keep pairwise decay factors numerically stable, the implementation uses cumulative log decays, fp64 factors on CPU/CUDA with fixed internal chunks, and an fp32 adaptive fallback on MPS.
+- **Does the readout scale match the additive path?** L2-normalized delta keys have norm 1, whereas additive RMS-normalized keys have norm $\sqrt{\text{head\_dim}}$. That makes the delta recall readout smaller by $\sqrt{\text{head\_dim}}$ at initialization. Scaling only the recall columns of the delta output projection by $\sqrt{\text{head\_dim}}$ compensates; the count-register column is left untouched.
 
-### 1.5 Step four: exact local context, cheap decoding, and predictable memory
+### 1.5 Step four: local attention, looping, rollback, and constant-state inference
 
-Three further ideas make the architecture more practical, especially at inference time.
+Three further ideas make the architecture more practical at inference time and more flexible as a family of models.
 
-**Sliding-window attention.** Trees and compact memory are good at long-range routing and recall, but exact local syntax benefits from direct access to nearby tokens. A causal sliding window over the last $W$ tokens gives exact local attention with a fixed $W$-token cache and $O(TW)$ work. It can be combined with the tree and memory, or used as an ablation branch.
+**Sliding-window attention.** Trees and compact memory are well suited to long-range routing and recall, but exact local syntax benefits from direct access to nearby tokens. A causal sliding window over the last $W$ tokens gives exact local attention with a fixed $W$-token cache and $O(TW)$ work. It can complement the tree and memory, or stand alone as an ablation.
 
-**Weight-tied looping with per-LI heads.** Instead of making every depth unique, the same layer stack can be applied more than once. Intermediate loop indices can have their own LM heads (LI heads) trained with a small auxiliary loss. An earlier head can propose several tokens cheaply; the final head verifies them. This is the self-speculative decoding idea: if the early loop agrees with the final head often enough, verification accepts several tokens per target forward pass. A persistent decoder session turns this into a practical loop: `snapshot()` records the state by reference, draft tokens advance the state, and `restore()` rewinds without replaying any accepted token.
+**Weight-tied looping and per-LI heads.** Instead of making every layer unique, the same layer stack can be applied more than once. Each loop index can have its own LM head trained with a small auxiliary loss. An early intermediate head can propose several tokens cheaply, while the final head verifies them. This is self-speculative decoding: if an early loop agrees with the final head often enough, the verifier accepts multiple tokens per target pass. Weight tying reduces unique parameters; per-LI heads are small and can act as free draft models alongside the shared stack.
 
-**Constant-state inference.** For the memory/tree arms, the decoding state does not grow like a Transformer KV cache. At d512/n16/context 2048 the delta memory state is about 0.26 MB fp32 and the Fenwick stack about 0.38 MB, for roughly **0.64 MB total per sequence**, versus ~134 MB for a full-attention transformer at the same context. A sliding window of 256 adds ~16.7 MB fp32; it does not grow with context beyond the window. This matters when context grows to thousands or hundreds of thousands of tokens. It does **not** make weight memory disappear: at inference on a small GPU, large model weights still dominate per-token bandwidth, which is why later sections carefully separate weight size from context-state size.
+**Exact snapshot/rollback.** A persistent decoder session can keep all per-layer state functional and copy only container references into a snapshot. `restore()` rebinds state without replaying any accepted tokens. Speculative decoding therefore has an exact, cheap way to discard rejected drafts across tree stack, chunked/decayed memory, delta state, sliding cache, expander state, and looped per-`(loop, layer)` states.
 
-### 1.6 The plan: tutorial, prototype checks, and the first 1B-scale test
+**Constant-state inference.** For the memory/tree arms, the decoding state does not grow like a Transformer KV cache. For example, in a d512/n16 configuration at context 2048, the delta memory state is about 0.26 MB fp32 and the Fenwick stack about 0.38 MB, for roughly **0.64 MB total per sequence**, compared with about 134 MB for a full-attention transformer KV cache at the same context. A sliding window of 256 adds about 16.7 MB fp32 and remains bounded regardless of context. This makes long-context generation memory-predictable. It does not eliminate weight memory: for very large models on a small GPU, reading weights per token still dominates latency. Separating context-state growth from weight size is a central design consideration.
 
-This paper is written as a combination of a tutorial and a research article. The introduction is intended to make the reasoning visible: each design choice follows from a concrete failure mode of the previous one. The rest of the paper:
+### 1.6 Why these pieces might compose
 
-1. Explains the building blocks in more detail (§2–§3).
-2. Reports the checks we ran on the prototype before committing to large-scale compute (§4): exactness tests, capability probes, small language-model ablations, vectorization measurements, and T4 smoke validations.
-3. States the first large-scale research plan (§5): a Stage-1 decomposition on Lambda at roughly 190M parameters, followed by **two 1B-parameter training runs** — the selected SODA architecture and a parameter-matched dense Transformer++ control — each on a 20B-token budget.
+The components are not independent add-ons; their strengths complement each other's weaknesses:
 
-The 1B runs are the start of the project’s scale-up, not a retrospective claim. The prototype results are presented as diagnostics that shape the protocol; they are not yet evidence of a 1B-scale win.
+- **Counting vs overwrite.** Additive memory can count but interferes on repeated keys; delta memory overwrites but forgets counts. Keeping an exact additive count register beside a delta memory gives both exact cardinality and clean recall.
+- **Query-independent vs query-dependent context.** Tree summaries provide a shared, content-independent structured prefix; memory readout is query-dependent and can retrieve a specific association. Using both separates routing/aggregation from lookup.
+- **Local exactness vs long-range state.** Sliding-window attention handles exact short-range patterns; the tree/memory state handles long-range context without a growing cache.
+- **Constant state + draft heads + rollback.** Long contexts become memory-predictable; weight-tied per-LI heads supply cheap drafts; exact rollback makes verifying drafts safe and replay-free.
+- **Parameter sharing + selective capacity.** Weight tying reuses the layer stack; per-LI heads add draft capability with little parameter overhead; memory projections are compact compared with token-wise MLPs.
+
+Section 4 develops these synergies in detail, as well as the tensions that Stage 1 must test rather than assume.
+
+### 1.7 The plan: tutorial, synergies, and the Stage-1 race against the transformer
+
+This paper is a combination of a tutorial and a research article. The introduction makes the design reasoning visible; the method section explains the building blocks; the synergy section discusses how they reinforce each other; and the final section defines the first large-scale experiment.
+
+**Stage 1 on Lambda tests combinations of these approaches directly against a matched Transformer++ baseline.** The question is not merely whether each component helps in isolation, but whether one or more of the combined architectures can **eclipse the transformer** at matched parameter count, token budget, compute, and evaluation protocol. Stage 1 runs at roughly 190M parameters on 1B tokens; if a SODA combination succeeds, it becomes Model A for a first 1B-parameter run, with a matched dense Transformer++ control as Model B, each trained on 20B tokens.
 
 ---
 
@@ -116,20 +141,19 @@ The 1B runs are the start of the project’s scale-up, not a retrospective claim
 
 ### 2.1 Tokens, loss, and what “better” means
 
-A language model assigns a probability to each next token given the previous tokens. Training minimises cross-entropy loss, the average negative log probability of the true next token; lower is better. Perplexity is $\exp(\text{loss})$. For comparing architectures we use:
-- **validation NLL** on held-out text at a matched token budget;
-- **loss by position** — average loss in buckets such as 16–64, 64–256, 256–2048 tokens — to see whether context is actually being used;
-- **long-document streaming NLL** on documents much longer than the training context, where a constant-state model has a chance to differ from a full-attention model.
+A language model assigns probabilities to the next token given previous tokens. Training minimizes cross-entropy loss, the average negative log-probability of the true next token; lower is better. Perplexity is $\exp(\text{loss})$. We compare architectures with:
+
+- **validation NLL** on held-out text at matched tokens;
+- **loss by position** in buckets such as 16–64, 64–256, and 256–2048, to see whether context is actually being used;
+- **long-document streaming NLL** on documents much longer than the training context, where constant-state inference has a chance to diverge from full attention.
 
 ### 2.2 Why attention has a cache, and why trees differ
 
-In full attention, each layer stores keys and values for every previous token. Generating token $T$ requires reading that cache and computing attention over $T$ positions. The cache size per layer is $2 \cdot T \cdot d_{\text{model}}$ values, and with $L$ layers and batch $B$ it grows as $B \cdot L \cdot 2 T d_{\text{model}}$. Double the context and the KV cache doubles; generation also reads more each step.
-
-A recurrent state model replaces the growing cache with a fixed matrix state per layer. A tree prefix structure replaces it with $O(\log T)$ block summaries. Both reduce the context-memory growth, at the cost of needing to show that the compressed state retains the information the language model requires. That is the central evaluation question for this project.
+In full attention, each layer stores keys and values for every previous token. Generating token $T$ reads that cache and attends over $T$ positions. Cache size per layer is $2Td_{\text{model}}$ values; with $L$ layers and batch $B$ it is $2BLTd_{\text{model}}$ and grows linearly with context. A recurrent state model replaces the growing cache with a fixed per-layer state. A tree prefix structure replaces it with $O(\log T)$ block summaries. Both reduce context-memory growth, at the cost of needing to retain what the language model needs.
 
 ### 2.3 Fenwick trees in one paragraph
 
-A Fenwick tree supports prefix sums with $O(\log N)$ updates and queries. If tokens are leaves, the binary-counter update keeps blocks of sizes $1,2,4,\dots$; after $T$ appends, at most $\log_2 T$ live blocks represent the whole prefix. This is the structure behind the tree-mixer's decode stack and its associative memory. It is the reason the tree/memory decode state grows only logarithmically with context rather than linearly.
+A Fenwick tree maintains prefix sums with $O(\log N)$ update/query. With tokens as leaves, a binary-counter update keeps blocks of sizes $1,2,4,\dots$; after $T$ appends, at most $\log_2 T$ live blocks represent the prefix. This structure underlies the tree-mixer's decode stack and the Fenwick form of the associative memory. It is why tree/memory decode state grows only logarithmically (or not at all for the memory matrix) with context instead of linearly.
 
 ---
 
@@ -139,13 +163,13 @@ A Fenwick tree supports prefix sums with $O(\log N)$ updates and queries. If tok
 
 Each `TreeMixerLayer` performs:
 
-1. **Leaf shift.** A causal left-neighbour update produces a token representation $u_t$.
-2. **Bottom-up merge.** Pair adjacent nodes level by level up to a root.
-3. **Top-down prefix.** Broadcast prefix summaries back to each position.
-4. **Token update.** A gated MLP combines token $u_t$ and prefix context $P_t$.
-5. **Token MLP.** A SwiGLU token-wise MLP follows the mixer.
+1. **Leaf shift.** A causal left-neighbour update produces token representation $u_t$.
+2. **Bottom-up merge.** Pair adjacent nodes level by level to a root.
+3. **Top-down prefix.** Broadcast prefix summaries back to every position.
+4. **Token update.** A gated MLP combines token $u_t$ with prefix context $P_t$.
+5. **Token MLP.** A SwiGLU token-wise MLP follows.
 
-With a convex merge, the prefix summary lies in the convex hull of its leaves and cannot carry a total. With an additive gated merge (`parent = left + g * right`), the prefix can carry sums/counts. The two merges have the same arithmetic shape; the difference is information-preserving versus bounded.
+A convex merge bounds values to the convex hull of leaves but cannot sum. An additive gated merge (`parent = left + g * right`) can carry sums/counts at the same arithmetic shape. All merge forms are switchable; the model can also run with the tree context disabled to measure what the tree contributes.
 
 ### 3.2 Associative memory and exact counting
 
@@ -157,13 +181,13 @@ $$
   c_t = \sum_{j<t} c_j .
 $$
 
-The raw readout is $q_t^\top M_t$; a normalised variant divides by $q_t^\top z_t + \epsilon$, and a hybrid emits both. The count register $c$ is exact and never decayed; in unit mode $c_t$ is simply the number of real previous tokens. The count feature enters the output projection alongside the recall features. The key/value vectors can be RMS-normalized, and optional chunkwise per-head recency decay multiplies old contributions by $\lambda_h^{t-1-j}$ without ever decaying $c$.
+The raw readout is $q_t^\top M_t$. A normalised variant divides by $q_t^\top z_t + \epsilon$, and a hybrid emits both. The count register $c$ is exact and never decayed; in unit mode it is the number of real previous tokens. The count feature enters the output projection alongside the recall features. Keys/values can be RMS-normalized, and optional per-head chunkwise decay multiplies old contributions by $\lambda_h^{t-1-j}$ without decaying $c$.
 
-Why keep raw readout? Our earlier probes showed that normalising the readout can hurt counting and recall; the raw sum plus a saturating count feature is a deliberately simple, interpretable readout. The cost is that raw sums can grow; normalisation, value norm, and initialization are the controls we study.
+We keep the raw sum readout and make normalization optional: for counting, magnitude matters, and a normalised readout can remove the very scale signal that distinguishes 1 from 100. Value norm and initialization provide the stability controls instead.
 
 ### 3.3 RWKV-7 delta-rule memory
 
-For the delta rule, the state update is
+For `associative_mem_rule="delta"`, the state update is
 
 $$
   T_t = P_t T_{t-1} + Q_t,\qquad
@@ -171,134 +195,114 @@ $$
   Q_t = k_t v_t^\top .
 $$
 
-Here $k_t$ is L2-normalised, $w_t = \exp(-\operatorname{softplus}(w_{\text{proj}} u_t + w_{\text{bias}}))$ is a per-channel decay, and $a_t = \sigma(a_{\text{proj}} u_t + a_{\text{bias}})$ is a per-channel update gate. The update is an affine map on the state: writing a key rotates/subtracts the current memory component along that key and adds the new value. The block composition rule $(P_L,Q_L)$ then $(P_R,Q_R)$ gives $(P_R P_L, P_R Q_L + Q_R)$ — associative and therefore usable in a scan.
+Here $k_t$ is L2-normalized, $w_t = \exp(-\operatorname{softplus}(w_{\text{proj}} u_t + w_{\text{bias}}))$ is a per-channel decay, and $a_t = \sigma(a_{\text{proj}} u_t + a_{\text{bias}})$ is a per-channel update gate. The update is an affine map on the state: writing a key subtracts the current memory component along that key and adds the new value. The affine composition rule $(P_L,Q_L)$ then $(P_R,Q_R)$ gives $(P_R P_L, P_R Q_L+Q_R)$, which is associative and usable in a chunkwise scan.
 
-**Worked example: repeated keys.** Suppose $k$ is a unit key, $w=1$, and $a=1$. Writing $v_1$ then $v_2$ gives $T_2 = (I - kk^\top)(kv_1^\top) + kv_2^\top = kv_2^\top$: the new value overwrites the old. For $a=0.5$, repeated writes converge geometrically to $kv_2^\top/(1-0.5)$, a bounded saturation rather than unbounded growth. An additive memory would instead store $k(v_1+v_2)^\top$ and grow linearly with the number of writes.
+**Worked example: repeated keys.** Suppose $k$ is a unit key, $w=1$, and $a=1$. Writing $v_1$ then $v_2$ gives $T_2=(I-kk^\top)(kv_1^\top)+kv_2^\top=kv_2^\top$: the new value overwrites the old. For $a=0.5$, repeated writes converge geometrically to $kv_2^\top/(1-0.5)$, a bounded saturation rather than unbounded growth. An additive memory would store $k(v_1+v_2)^\top$ and grow linearly with the number of writes.
 
-**Why an init correction was needed.** The delta update normalises keys to norm 1, while the additive path RMS-normalises keys to norm $\sqrt{\text{head\_dim}}$. At initialization the delta recall readout is therefore $\sqrt{\text{head\_dim}}$ smaller. In our small full-model MQAR probe this made the memory contribution weak enough that the model ignored it. Scaling only the recall columns of the delta output projection by $\sqrt{\text{head\_dim}}$ (leaving the count column untouched) restored learning. This is an example of why capability probes are part of method development, not decoration.
+**Readout-scale compensation.** Because delta keys have norm 1 while additive RMS-normalized keys have norm $\sqrt{\text{head\_dim}}$, the raw delta recall readout is smaller by $\sqrt{\text{head\_dim}}$ at initialization. Scaling only the recall columns of the delta output projection by $\sqrt{\text{head\_dim}}$ matches the additive readout scale; the exact count-register column keeps its normal scale.
 
-**Making the chunkwise scan fast.** A direct token loop is slow on GPUs and was the main training bottleneck in the first prototype. Within a chunk, let $W_t$ be the delta-corrected value written by token $t$. The recurrence is equivalent to the unit-lower-triangular linear system
+**Chunkwise solver.** A per-token loop is slow on GPUs. Within a chunk, let $W_t$ be the delta-corrected value written by token $t$. The recurrence is equivalent to the unit-lower-triangular system
 
 $$
   (I + L) W = V - A_{\text{state}} T_{\text{in}},\qquad
   L_{i,j} = a'_i \cdot k'_j \quad (j<i),
 $$
 
-and each chunk's affine summary $T_{\text{out}} = P_{\text{chunk}} T_{\text{in}} + Q_{\text{chunk}}$ can be built in parallel. Only the state carry across chunks and the readout combination loop over chunks. To avoid overflow in pairwise decay factors we work with cumulative log decays:
-
-- On CPU/CUDA, factors are computed in fp64 with fixed internal chunks (cap 64) and log decays centered at half the chunk's total decay; the factor products are cast back to fp32. A numerical floor protects extreme decays. This removes a per-layer `.item()` host sync and makes CUDA use practical.
-- MPS has no float64, so it uses an fp32 adaptive-subchunk fallback (cap 256) with cumulative-log factors.
-
-The target is always the same: mathematically exact delta recurrence, step-decode equivalence, and streaming equivalence, independent of the implementation chunk size.
+and all chunk affine summaries $T_{\text{out}} = P_{\text{chunk}} T_{\text{in}} + Q_{\text{chunk}}$ can be computed in parallel. Only the short sequential carry between chunks and the readout combination loop over chunks. Pairwise decays are computed from cumulative log decays to stay bounded; CPU/CUDA uses fixed internal chunks (cap 64) with fp64 decay factors and casts products back to fp32, while MPS uses the fp32 adaptive-subchunk fallback (cap 256). The solver is exact and invariant to the requested chunk size; decode uses the same recurrence via a running state.
 
 ### 3.4 Sliding-window attention
 
-`SlidingWindowAttention` maintains exact causal attention over the last $W$ tokens using RoPE positions and a chunked overlap of query blocks with one look-back block. It costs $O(TW)$ attention work and keeps only $W-1$ key/value pairs per layer during decoding. It is a local-precision complement to the global tree/memory pathways and a useful ablation (tree off, memory off, sliding only).
+`SlidingWindowAttention` maintains exact causal attention over the last $W$ tokens with RoPE absolute positions. Forward uses overlapping query blocks of size $W$ with one look-back block, giving $O(TW)$ work; decoding keeps only the last $W-1$ key/value pairs per layer. It supplies local precision alongside the global tree/memory pathways and is also a standalone ablation branch.
 
-### 3.5 Weight-tied looping, per-LI heads, and speculative decoding
+### 3.5 Weight-tied looping and per-LI heads
 
-Weight-tied looping applies the same layers $n_{\text{loops}}$ times. With per-LI heads, each loop index $l$ has its own linear head; training can add an auxiliary cross-entropy at each intermediate index. The final token probabilities come from the final head.
+With $n_{\text{loops}}>1$, the same layers are applied repeatedly. With per-LI heads, each loop index has its own output head; training can add an auxiliary cross-entropy at intermediate loop indices, while final probabilities use the final head.
 
-The intuition for decoding is simple. If an early intermediate head predicts the same next token as the final head most of the time, the early head can propose several tokens, and the final model can verify the block in one pass. Verification accepts the longest matching prefix; at the first mismatch the decoder discards the rejected draft. Our prototype evaluates **teacher-forced greedy acceptance rates**: for each draft length $k$, what fraction of positions have the first $k$ draft tokens all match the final greedy token, and how many tokens per block are accepted on average. These numbers estimate the potential benefit; actual wall-clock speculative speedup needs an early-exit decoder path, which is future deployment work.
+The decoding intuition: if an early intermediate head agrees with the final head often, it can propose a block of tokens and the final model can verify them. Verification accepts the longest matching prefix; on the first mismatch, state is restored to the pre-draft snapshot. Stage 1 measures teacher-forced greedy acceptance (the fraction of positions whose first $k$ draft tokens match the final greedy token, and mean accepted tokens per block) to estimate the potential speedup; actual wall-clock speedup requires an early-exit draft path and is left as deployment work.
 
-### 3.6 Exact snapshot/rollback
+### 3.6 Exact snapshot and rollback
 
-Speculative decoding requires undoing state after a rejected draft. Rather than replaying accepted tokens or serialising checkpoints, our `GTCausalDecoder` keeps all per-layer state in functional tensors and copied containers. `snapshot()` records references; `restore()` rebinds them. This gives bit-identical continuation across tree stack, chunked/decayed memory, delta state, sliding cache, expander state, and per-`(loop, layer)` states, with no model forward during restore. We treat this exactness as a correctness baseline for any future performance-oriented decoder.
+`GTCausalDecoder` keeps all per-layer state in functional tensors and copied Python containers. `snapshot()` references that state; `restore()` rebinds it. Snapshots are therefore reference copies, and restore performs no model forward. This is exact across the tree stack, chunked/decayed memory, delta running state, sliding cache, expander state, and per-`(loop, layer)` state, making speculative verification safe by construction.
 
 ### 3.7 Numerical precision and training implementation
 
-Training supports mixed precision with **fp32 master weights, fp32 gradients, and fp32 AdamW moments** (`--amp` / `--amp_dtype bfloat16`): autocast accelerates forward/backward while the optimizer retains full precision. The delta scan disables autocast internally because its triangular solve and exponential decays need stable arithmetic. Losses over gradient accumulation are accumulated as tensors with one host sync per optimizer step. These choices are part of the method because they determine whether the architecture can be trained at 1B scale within a realistic budget.
+Training supports mixed precision with **fp32 master weights, fp32 gradients, and fp32 AdamW moments** (`--amp`, `--amp_dtype bfloat16`): autocast accelerates forward/backward while parameters and optimizer stay fp32. Delta internal math disables autocast so its stable fp32/fp64 arithmetic is preserved. Losses over gradient accumulation are accumulated as detached tensors with a single host sync per optimizer step. Streaming chunk prefill carries state across arbitrary chunks for tree-off GT arms, sliding attention, GLA, and transformer baselines, with exact parallel-vs-streaming parity tests.
+
+Correctness is enforced by tests covering causality, decode/streaming parity across switches, chunk-size invariance, low-precision delta behaviour, extreme-decay handling, rollback edge cases, looping parity, and gradients.
 
 ---
 
-## 4. First prototype checks: what we learn before scaling
+## 4. Synergies between the approaches
 
-This section reports checks completed on the prototype. They are early evidence about individual building blocks and training behaviour, not a claim that SODA beats transformers at scale.
+The architecture is more interesting than the sum of its ablations because several pairs of mechanisms solve different halves of the same problem.
 
-### 4.1 Counting and the convex merge
+### 4.1 Additive counting vs overwrite recall
 
-In a small sequence-classifier probe, a convex merge reaches 1.00 accuracy at the sequence length it trained on but collapses at longer lengths; an additive gated merge reaches 1.00 across lengths when width and length curriculum are appropriate, with identical arithmetic shape and parameter count. This is the first concrete design lesson: boundedness through convexity is not compatible with exact cardinality.
+Counting and associative recall place opposite requirements on a memory update:
 
-### 4.2 Recall/counting memory probes
+- Counting wants every occurrence retained as an additive total, invariant to ordering and decay.
+- Recall with repeated keys wants later writes to replace earlier ones instead of mixing.
 
-In a 4-seed T4 suite, memory-augmented tree arms solve MQAR-8 and counting N=256 where a same-size transformer does not. The tree-only and no-memory ablations confirm that the memory is doing the recall work.
+The additive `c` register is exact and never decayed, so the model can always recover the number of tokens seen. The delta-rule matrix state supplies overwrite semantics for recall. Separating the invariants lets each mechanism do what it is good at; a single additive memory would have interference, while a single delta memory would saturate counts. This is the clearest structural synergy in SODA.
 
-For the delta-rule memory, on a T4 probe at d64/n2/state32 (800 steps, gradient clipping 1.0):
-- counting N=32/128/256: additive `1.000 / 0.254 / 0.252`, delta **`1.000 / 0.885 / 0.772`**;
-- repeated-key overwrite MQAR (4/8 pairs): additive `0.912 / 0.625`, delta **`0.997 / 0.978`**;
-- unique-key easy MQAR: additive `.983/.817`, delta `.386/.317` under clip 1.0 (an earlier local unclipped run reached `.996/.940`). Easy unique-key MQAR is clipping/lr sensitive; the repeated-key overwrite result is the robust delta advantage.
+### 4.2 Query-independent tree routing and query-dependent recall
 
-These results support the intended division of labour: the exact count register preserves counting, while the delta rule gives overwrite recall. They also show why capability probes must report training sensitivity rather than a single lucky setting.
+The tree prefix summary is query-independent: every token receives a structured summary of its prefix folded over Fenwick blocks. This is a good substrate for aggregation, routing, and local feature construction, but it cannot select a specific earlier value on demand. The associative memory readout is query-dependent: the current token's query decides which stored associations surface. Together, the tree provides structured context and the memory provides content-addressable lookup; the model does not have to force one mechanism to do both.
 
-### 4.3 Looping, draft heads, and acceptance
+### 4.3 Local exactness plus global compactness
 
-A small looped-model probe (d64/n2, state16, 300 steps, 2 seeds; plus a 1000-step seed-0 run) gives:
+Long-context language has both local syntax and long-range dependencies. Sliding-window attention is exact for the last $W$ tokens, with fixed $O(W)$ state. The tree/Fenwick summary covers earlier positions with $O(\log T)$ blocks, and the memory state covers them in a fixed matrix. Combining them gives exact local detail without giving up long-range context, and the sliding window can be switched off independently to measure whether the tree/memory pathways are enough on their own.
 
-| Config | Params | Final loss (300 steps) | Final loss (1000) | Acceptance observation |
-|---|---:|---:|---:|---|
-| looped n2, per-LI heads, aux 0.1 | 556k | 3.577 | 2.342 | LI2 mean **2.05 accepted / 4-token block** (2.74 at 1000 steps) |
-| looped n2, per-LI heads, aux 0 | 556k | 3.635 | — | LI heads random (2.3% agreement) |
-| looped n2, shared heads, aux 0.1 | 548k | 3.632 | — | LI2 = final head |
-| unlooped n2 additive | 548k | 3.313 | 2.319 | |
-| unlooped n4 additive | 1.09M | 3.398 | 2.243 | same effective depth as looped n2 |
-| looped n2 delta | 560k | 3.516 | — | delta helps looped |
-| unlooped n2 delta | 552k | 3.204 | — | delta helps unlooped |
+### 4.4 Constant-state context, weight-tied drafting, and zero-replay rollback
 
-Two lessons emerge. First, per-LI auxiliary loss is necessary for useful draft heads: without it intermediate heads stay random and acceptance is near zero. Second, in this synthetic task, looping is not yet a cost-normalized win over simply using unlooped depth; the gap is larger at 300 steps and narrows by 1000 steps. The Stage-1 LM protocol therefore includes a looped arm against unlooped controls rather than assuming looping helps.
+For long-context generation, three inference costs matter: how much state grows with context, how many target-model passes are needed per token, and how expensive it is to reject a draft. SODA addresses them with a common design:
 
-### 4.4 Small LM A/B: delta memory and vectorized speed
+- Memory/tree/sliding state is fixed or $O(\log T)$, so context growth does not inflate per-token state.
+- Weight-tied looping reuses the same stack; per-LI heads provide inexpensive early-loop drafts, and auxiliary loss encourages those drafts to agree with the final head.
+- Functional state plus reference snapshots make rollback zero-replay and exact, so speculative verification can reject without corrupting or recomputing state.
 
-At d128/n4/context 256, batch 4, 300 steps on `data/smoke` (MPS, fp32; 2 seeds for the core pair; one seed for looped arms):
+These pieces compound: a constant-state long-context model is a natural candidate for speculative decoding because verification stays cheap, and exact rollback makes speculative decoding practical without duplicating the model.
 
-| Arm | Params | Best val loss | 20-batch loss-by-position | Wall time |
-|---|---:|---:|---:|---:|
-| additive small memory (control) | 9.13M | 7.477 | 7.514 | 71.4 s |
-| delta small memory (`memv3_delta`) | 9.20M | **7.375** | **7.500** | **75.9 s** |
-| looped additive (seed 0) | 20.66M* | 7.492 | 7.508 | 172.9 s |
-| looped delta (seed 0) | 20.70M* | 7.372 | 7.439 | 123.8 s |
+### 4.5 Parameter and compute sharing
 
-\*Looped parameters include per-LI heads at vocab 50304. Delta improves train/val loss by ~0.10 on both seeds, while the 20-batch position-bucket difference is small (~0.014). Vectorizing the delta scan reduced microbenchmark forward/backward time by roughly 8–65× and cut the 300-step delta arm wall time from 305 s to 76 s with essentially unchanged losses. This is why vectorized delta is part of the method: without it, the delta memory would be too slow to consider at scale.
+The tree mixer's merge operations are a small fraction of model parameters and FLOPs; most capacity is in token-wise MLPs. Memory projections (even with 64–1024 state width) add relatively few parameters compared with those MLPs, and delta arbitration is cheap once vectorized into a chunkwise triangular solve. Weight-tied looping recovers depth from reused layers, while per-LI heads add only a small extra linear projection per loop. This suggests a parameter allocation where context machinery is compact and capacity is reinvested in depth/width rather than duplicated unproductive weights. Stage 1 tests whether this allocation actually pays off.
 
-An earlier 200M-parameter pilot of the *earlier* tree/memory recipe (additive memory, 1400 steps, ~46M tokens) trailed a transformer control by ~0.59 nats. That negative result is useful: it says small-scale capability probes do not guarantee language-model parity at scale, and it shapes the Stage-1 protocol below by insisting on matched dense controls and long-context evaluations before the 1B runs.
+### 4.6 Tensions the design must respect
 
-### 4.5 Decode state and inference memory
+Synergy is a hypothesis, not a guarantee. Some tensions are real:
 
-At d512/n16/context 2048, `cost_report.py` gives:
+- **Multiple context pathways add compute and parameters.** Tree + memory + sliding attention each contribute; Stage 1 must test whether combining them beats the best single pathway at matched cost.
+- **Delta rule sensitivity.** Overwrite semantics help repeated keys but can be sensitive to learning rate, gradient clipping, and initialization; the exact count register protects counting but not recall.
+- **Looping is not automatically cheaper.** Reusing layers reduces unique parameters but can make optimization harder; per-LI draft acceptance must be measured, not assumed.
+- **Constant state does not make weight reads free.** At large parameter counts on a small inference GPU, per-token bandwidth is dominated by model weights, not context state. The constant-state advantage grows in importance with context length and with fixed-size state models; it is not a claim that context is free.
 
-| Model / component | Params | Decode state per sequence (fp32) |
-|---|---:|---:|
-| `memv3_delta` (delta memory + Fenwick stack) | 192.6M | **~0.64 MB** total |
-| `memv3_delta` + sliding window 256 | ~193M | + ~16.7 MB |
-| GLA baseline (d512/n16) | — | ~2.1 MB |
-| full transformer baseline (d512/n16, ctx 2048) | 92.9M | ~134 MB (grows with context) |
-
-This table illustrates the design’s main inference claim: for the memory/tree arms, context state is tiny and does not grow linearly with context. It also clarifies what constant state does and does not solve. On a 10 GB inference GPU, a 4B-parameter model still needs 8 GB in bf16 (4 GB int8, 2 GB int4) for weights alone, and each generated token must read those weights; constant context state saves the KV component but weight bandwidth dominates large-model token generation. The architecture is therefore particularly interesting for **long-context generation with moderate model size**, and the 1B-scale plan is our target.
-
-### 4.6 Correctness, precision, and hardware checks
-
-- **Local test suite:** 357 tests pass, covering causality, decode/streaming parity across all switches, chunk-size invariance through 1024, low-precision delta forward/decode, extreme-decay subchunking, rollback edge cases, looping parity, and gradients.
-- **Precision:** delta forward/decode in bf16/fp16 stays finite and close to fp32; the sync-free fp64-factor path on CPU/CUDA and the fp32 adaptive path on MPS pass the same recurrence/streaming tests.
-- **Kaggle T4 validation v39:** 340 passed / 4 skipped; counting/MQAR/looping probes and vectorized delta validation complete. T4 arm smokes fit for `memv3_delta` and `looped_memv3_delta`; `mem_only_large_delta` OOMs at d512/ctx2048 with 8 heads × 64 state on a 14.6 GB T4 — a memory-capacity limit, not a correctness failure.
-- **Kaggle T4 validation v40:** 337 passed / 4 skipped; CUDA AMP fp32-master smoke runs for `memv3_delta` (val 10.750, ~2006 tok/s) and `looped_memv3_delta` (val 10.688, ~1801 tok/s) pass with `FAILED_STEPS=0`.
+Stage 1 is designed to put these synergies and tensions to an empirical test against a parameter-matched Transformer++.
 
 ---
 
-## 5. Stage-1 plan on Lambda and the two 1B runs
+## 5. Stage-1 evaluation plan on Lambda and the two 1B models
 
-### 5.1 The resource agreement
+### 5.1 Resource agreement
 
 The scale-up plan for this work is **two 1B-parameter training runs**:
 
 - **Model A — SODA candidate (~1B):** the configuration selected by Stage 1, expected around `d_model=1024`, `n_layers=24`, leaf/gate hidden 2048, vocab 50304, plus the chosen context pathway. With small delta memory (state 64, 1 head) this is about 0.99B parameters; Stage 1 locks any larger memory/looping choices.
-- **Model B — parameter-matched dense Transformer++ control (~1B):** a full-attention transformer with dimensions tuned to match parameter count/compute (approximately `d_model≈1536`, `n_layers=24`, same vocab/tokenizer/data).
+- **Model B — parameter-matched dense Transformer++ control (~1B):** a full-attention transformer with dimensions tuned to match parameter count/compute (approximately `d_model≈1536`, `n_layers≈24`, same vocab/tokenizer/data).
 
-Both runs use the same pre-tokenized corpus, same context length 2048 for the primary comparison, a target budget of **20B tokens each**, the same seed policy, and the same evaluation harness. We are not attempting a 4B model in this phase.
+Both runs use the same pre-tokenized corpus, same context length 2048 for the primary comparison, target budget of **20B tokens each**, same seed policy, and same evaluation harness. We are not attempting a 4B model in this phase.
 
-### 5.2 Stage-1 objective
+### 5.2 What Stage 1 is testing: can the combinations eclipse the transformer?
 
-Stage 1 is a roughly **190M-parameter decomposition and selection study** at d512/n16/context 2048, using 1B tokens per arm (2 seeds for primary arms, 1 for exploratory ablations). It answers:
+Stage 1 is a roughly **190M-parameter experiment at d512/n16/context 2048**, using 1B tokens per arm (2 seeds for primary arms, 1 for exploratory ablations). Its central question is:
 
-> Which context pathway earns its parameters and compute at matched scale, and is a SODA variant competitive with matched dense Transformer++ and linear-attention peers on language-model loss, long-context generalization, recall/counting, and efficiency — before spending the two 1B runs?
+> At matched parameter count, tokens, compute, and context, do one or more combinations of tree mixing, additive counting, delta-rule memory, sliding attention, and weight-tied looping **eclipse a parameter-matched dense Transformer++** on language-model loss, long-context generalization, recall/counting, and decode efficiency?
+
+The stage therefore serves two purposes:
+
+1. **Direct race:** test full SODA combinations against a matched Transformer++ control and a linear-attention/SSM peer (GLA), not only against each other.
+2. **Decomposition:** use component ablations (tree off, memory off, sliding off, looping off) to see which combinations produce any advantage and why.
+
+A combination is not carried forward merely because its components are individually sensible; the combined system must win against the transformer on the pre-registered criteria.
 
 ### 5.3 Stage-1 arms
 
@@ -315,7 +319,7 @@ Stage 1 is a roughly **190M-parameter decomposition and selection study** at d51
 | `transformer_768` | — | — | off | parameter-matched dense control (~190M) | 2 |
 | `sliding_transformer` | — | — | window 256 | sliding-window dense control | 1 |
 
-If the probes justify large delta memory, delta versions of the tree/sliding-large hybrids will be added before the final Stage-1 comparison. The legacy additive `memv3` arm has been removed from the launcher; its archived results remain available as historical context, not as a Stage-1 arm.
+If the capability probes justify large delta memory, delta versions of the tree/sliding-large hybrids will be added before the final Stage-1 comparison. The transformer control is the primary yardstick: Stage 1 seeks combinations that can eclipse it, not just beat a weaker ablation.
 
 ### 5.4 Stage-1 test battery
 
@@ -331,8 +335,8 @@ Every Stage-1 run is evaluated on:
 
 Stage 1 selects **Model A** only if a SODA candidate satisfies all of:
 
-- **Quality:** validation NLL within ~0.02 nats of the best matched dense Transformer++/GLA control at 1B tokens, or a clearly better cost-normalized tradeoff (NLL per FLOP and per decode byte) at matched tokens.
-- **Long-context value:** better long-document streaming NLL and/or longer-position buckets than the matched dense control, without short-context regression.
+- **Quality:** validation NLL within ~0.02 nats of the parameter-matched dense Transformer++ at 1B tokens, or a clearly better cost-normalized tradeoff (NLL per training FLOP and per decode byte) at matched tokens. Ideally, it eclipses the transformer on the primary quality/long-context metrics.
+- **Long-context value:** better long-document streaming NLL and/or longer-position buckets than the transformer control, without short-context regression.
 - **Capabilities:** counting/MQAR/overwrite probes remain at least as good as the matched control where applicable.
 - **Efficiency:** training wall time within an acceptable factor of the dense control (e.g. ≤1.3× at matched tokens), and decode state/latency compatible with the constant-state design.
 - **Stability:** no divergence/NaN, reproducible seeds, and checkpoint resume verified.
@@ -360,20 +364,20 @@ For every Stage-1 and 1B run we archive: config, seed, git SHA, `train_log.jsonl
 
 ## 6. Limitations and open questions
 
-- **No 1B results yet.** The architecture is motivated by clear mechanism-level findings, but a previous 200M pilot of an earlier tree/memory recipe trailed a transformer; the redesign is not yet proven at scale.
-- **Looping is not yet a win.** In the small probe, 300-step looped models underperform unlooped models; the gap narrows at 1000 steps, but no cost-normalized advantage is established. Per-LI draft acceptance is promising, but actual speculative tokens/s needs an early-exit decoder.
-- **Delta easy-unique-key MQAR is clipping/lr sensitive**; repeated-key overwrite and counting are the robust wins. Stage 1 reports both.
-- **Delta speed is implementation-sensitive.** Vectorization removed the major Python-loop bottleneck, but end-to-end training speed must be measured on the actual Lambda GPU; the budget assumes 30% MFU.
-- **Constant state helps long-context memory, not weight-read cost.** At 4B inference parameters on a 10 GB GPU, weight bytes dominate decode bandwidth; our architecture’s advantage is avoiding KV growth, not avoiding weight bandwidth.
-- **Data preparation** for a 20B-token shard (~40 GB) must be scheduled before the 1B runs.
+- **The synergies are hypotheses to test.** The components have clear complementary roles, but whether their combination eclipses a matched Transformer++ at 190M and 1B parameters is the central open question.
+- **Looping and speculative decoding need empirical validation.** Weight tying reduces parameters, but optimization and draft-head acceptance must be measured; actual speculative tokens/s requires an early-exit decoder path.
+- **Delta-rule sensitivity.** Overwrite semantics help repeated keys, but training can be sensitive to clipping, learning rate, and initialization; the count register protects exact counting but not recall.
+- **Delta speed depends on implementation.** Vectorization removes per-token Python loops, but end-to-end training speed must be measured on the target Lambda GPU; the 1B budget assumes ~30% MFU.
+- **Constant state helps long-context memory, not weight-read cost.** At very large parameter counts on a small inference GPU, weight bytes dominate per-token decode bandwidth; the architecture’s advantage is avoiding KV growth, not avoiding weight reads.
+- **Data preparation.** The 20B-token shard (~40 GB) must be prepared and stored before the 1B runs.
 
 ---
 
-## 7. Conclusion and the road ahead
+## 7. Conclusion
 
-SODA starts from a simple question about long-context language models: can a tree and a small associative memory carry context without quadratic attention or a growing KV cache? The answer so far is a design with explicit mechanisms: an additive tree merge that can count, an exact count-register memory with content-addressable recall, a gated delta-rule memory that overwrites old associations and trains efficiently with a chunkwise triangular solve, exact local attention, weight-tied looping with draft heads, and exact rollback for speculative decoding. The prototype checks validate the algebra, decode equivalence, low-precision behaviour, vectorized speed, and CUDA AMP training, while also exposing where more work is needed (looping, easier recall tasks, and scale-up).
+SODA asks whether a tree, a compact delta-rule memory, exact additive counting, local sliding attention, and weight-tied draft heads can compose into a long-context language model that is cheaper and more memory-predictable than attention. The introduction traced the design as a sequence of responses to failure modes: convex merging cannot count, a tree needs content-addressable recall, additive memory interferes on repeated keys, a token loop makes delta training slow, and a growing KV cache makes long-context generation expensive. The method section turns those responses into concrete mechanisms, and the synergy section explains why they may reinforce one another — while keeping the tensions visible.
 
-The next step is the pre-registered Stage-1 decomposition on Lambda at ~190M parameters. If a SODA candidate survives that stage, it becomes Model A for the first 1B-parameter training run, alongside a parameter-matched dense Transformer++ control as Model B, each at a 20B-token budget. Whether the result is positive or negative, the protocol is designed to tell us which context pathway deserves the parameters and whether the constant-state design survives contact with billion-parameter language modeling.
+The next step is not another round of speculation but a direct test. **Stage 1 on Lambda will evaluate combinations of these approaches against a parameter-matched Transformer++** at roughly 190M parameters and 1B tokens, with matched evaluations for language-model loss, long-context streaming NLL, capability probes, and decoding efficiency. If a combination eclipses the transformer and survives the decision rules, it becomes Model A for the first 1B-parameter run, alongside a matched dense Transformer++ control as Model B, each trained on 20B tokens. If no combination passes, the stage stops and diagnoses rather than spending the scale-up budget.
 
 ---
 
@@ -381,6 +385,5 @@ The next step is the pre-registered Stage-1 decomposition on Lambda at ~190M par
 
 - GTFormer (arXiv:2610.37524) and LimeTree (arXiv:2611.30934); clean-room specification and analysis in `gtformer_causal_implementation_spec.md` and `docs/fenwick_language_model.md`.
 - Public repository: <https://github.com/rbf22/soda>
-- Architecture/ablation notes: `docs/long_context_redesign.md`.
-- Prototype result files: `results/flm_suite_final.json`, `results/probe_delta_rule.json`, `results/probe_delta_rule_mqar.json`, `results/probe_looping.json`, `results/looping_ablations/`, `results/lm_ab/`, `results/kaggle_amp_smoke/`, `results/memv3_mh.json`.
-- Tests: `tests/` (357 local tests; Kaggle T4 v39/v40 status in `results/kaggle_validation_v*_status.txt`).
+- Architecture notes: `docs/long_context_redesign.md`.
+- Correctness tests: `tests/` (causality, decode/streaming parity, chunking, low precision, rollback, looping).
