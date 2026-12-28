@@ -15,6 +15,7 @@ differ only in the context pathway switches:
   sliding_tree_mem_large  tree + sliding window + large memory
   sliding_mem_small       no tree + sliding window + small memory
   sliding_transformer     sliding-window transformer control (baseline b2)
+  gla_512                 gated linear attention control at d512 (baseline b3, 8 heads)
   transformer_512         full transformer control at d512 (baseline b1)
   transformer_768         full transformer control at d768 (baseline b1, prior scaling control)
 
@@ -69,6 +70,7 @@ ARMS = [
     "sliding_tree_mem_large",
     "sliding_mem_small",
     "sliding_transformer",
+    "gla_512",
     "transformer_512",
     "transformer_768",
 ]
@@ -143,6 +145,18 @@ def build_arm_args(arm: str, a) -> list[str]:
                 "--d_model", str(d), "--n_layers", str(a.n_layers),
                 "--n_heads", str(heads), "--ctx", str(a.ctx),
                 "--window", str(a.sliding_window),
+            ]
+            + _common_train_args(a)
+        )
+    if arm == "gla_512":
+        d = a.d_model if a.smoke else 512
+        heads = max(1, d // (32 if a.smoke else 64))
+        return (
+            [
+                "--model", "b3", "--out_dir", out_dir,
+                "--d_model", str(d), "--n_layers", str(a.n_layers),
+                "--n_heads", str(heads), "--ctx", str(a.ctx),
+                "--linear_attn_chunk_size", str(a.chunk_size),
             ]
             + _common_train_args(a)
         )

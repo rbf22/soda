@@ -5,6 +5,7 @@ Usage examples:
     python scripts/train.py --model gt  --out_dir results/smoke_gt  --max_steps 2000
     python scripts/train.py --model b1  --out_dir results/smoke_b1  --max_steps 2000
     python scripts/train.py --model b2  --out_dir results/smoke_b2  --max_steps 2000 --window 128
+    python scripts/train.py --model b3  --out_dir results/smoke_b3  --max_steps 2000
 """
 import argparse
 import json
@@ -21,7 +22,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from gtcausal import GTCausalConfig, GTCausalLM  # noqa: E402
 from gtcausal.checkpoint import load_checkpoint, save_checkpoint  # noqa: E402
-from baselines import SlidingWindowLM, TransformerLM  # noqa: E402
+from baselines import LinearAttentionLM, SlidingWindowLM, TransformerLM  # noqa: E402
 
 VOCAB = 50304
 
@@ -75,6 +76,9 @@ def build_model(args):
         return TransformerLM(VOCAB, args.d_model, args.n_layers, args.n_heads, args.ctx)
     if args.model == "b2":
         return SlidingWindowLM(VOCAB, args.d_model, args.n_layers, args.n_heads, args.ctx, args.window)
+    if args.model == "b3":
+        return LinearAttentionLM(VOCAB, args.d_model, args.n_layers, args.n_heads, args.ctx,
+                                 chunk_size=args.linear_attn_chunk_size)
     raise ValueError(args.model)
 
 
@@ -120,7 +124,7 @@ def generate(model, tok, prompt, max_new, ctx, device, temperature=0.9):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", required=True, choices=["gt", "b1", "b2"])
+    ap.add_argument("--model", required=True, choices=["gt", "b1", "b2", "b3"])
     ap.add_argument("--out_dir", required=True)
     ap.add_argument("--data_dir", default="data/smoke")
     ap.add_argument("--d_model", type=int, default=96)
@@ -170,6 +174,7 @@ def main():
     ap.add_argument("--tree_context", action=argparse.BooleanOptionalAction, default=True)  # --no-tree_context removes the tree pathway
     ap.add_argument("--sliding_attn_window", type=int, default=0)           # 0 = off; e.g. 256 causal sliding-window attention
     ap.add_argument("--sliding_attn_heads", type=int, default=8)
+    ap.add_argument("--linear_attn_chunk_size", type=int, default=64)     # b3 GLA chunk size
     ap.add_argument("--max_grad_norm_skip", type=float, default=0.0)  # >0: skip optimizer step when pre-clip grad norm exceeds this
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default=None)

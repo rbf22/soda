@@ -1,7 +1,8 @@
 # Long-context architecture redesign (Dec 2026)
 
 **Status:** architecture switches implemented + tested; comparison arms defined and smoke-checked;
-Stage 0 long-context harness and Stage 1 runs still to do (planned on Lambda, not Kaggle).
+Stage 0 long-context harness complete (streaming chunked prefill, long-doc corpus/eval,
+GLA baseline, cost accounting); Stage 1 decomposition runs planned on Lambda, not Kaggle.
 **Goal reframed:** the scoreboard is **cost-normalised long-context quality** against
 linear-attention / SSM peers (benchmark quality per FLOP and per byte of decode state),
 not 2K validation loss against a softmax transformer.
@@ -90,6 +91,7 @@ decay on, chunk size 256.
 | `sliding_tree_mem_large` | on | large+decay | window 256 | sliding + tree + large memory |
 | `sliding_mem_small` | off | small | window 256 | sliding + small memory |
 | `sliding_transformer` | — | — | window 256 | sliding-window transformer (baseline b2, d512 n16 h8) |
+| `gla_512` | — | — | — | gated linear attention control (baseline b3, d512 n16 h8, head dim 64, chunk 256) |
 | `transformer_512` | — | — | — | full transformer control (b1, d512 n16 h8) |
 | `transformer_768` | — | — | — | full transformer control (b1, d768 n16 h12, prior scaling control) |
 
@@ -126,8 +128,18 @@ any arm can be evaluated (pass the same flags used at training).
     length. E.g. at d512/n16: memv3 191.6M params / 9.9% context mixing / ~3.3 MB fp32 decode
     state; sliding+large-memory 223.0M / 22.6% context mixing / ~18.8 MB; full transformer
     d512 92.9M / 18.1% / ~134 MB at ctx 2048 (sliding window 256: ~16.7 MB).
-  - *Remaining:* assemble the real long-doc eval corpus (books/code, beyond local docs) and
-    add a larger linear-attention baseline alongside the sliding-window transformer.
+  - *Done:* `src/baselines/linear_attention.py` — GLA baseline (model `b3`, arm `gla_512`):
+    data-dependent per-head decay `g_t = softplus(gate_proj(x_t) + b_h)` with log-spaced
+    half-life init (16..4096), chunked exclusive readout, RMSNorm + SwiGLU, tied embeddings.
+    Exact chunk-size invariance, token-recurrence equivalence and streaming parity beyond ctx
+    are tested in `tests/test_linear_attention.py`; wired into `train.py`, `run_arm.py`,
+    `eval_long_context.py`, and `cost_report.py` (2.1 MB fp32 decode state at d512/n16 vs
+    16.7 MB sliding transformer and 134 MB full transformer).
+  - *Done:* `scripts/build_long_docs.py` — builds `data/long_docs/` (git-ignored): 8 curated
+    Project Gutenberg public-domain books (11k–849k GPT-2 tokens each) and 5 concatenated
+    repo code/markdown docs (25k–63k tokens each), with manifest. `eval_long_context.py
+    --docs 'data/long_docs/books/*.txt'` evaluates streamed NLL by position bucket up to
+    any doc length (verified on a 4K-token book with 512-token chunks).
 - **Stage 1 — decomposition runs.** The arm matrix above at 2K to identify which context
   pathway earns its parameters/compute. Decision: keep a component only if it improves
   cost-normalised quality on the long-doc eval set.
@@ -139,8 +151,9 @@ any arm can be evaluated (pass the same flags used at training).
 Local verification commands:
 
 ```bash
-PYTHONPATH=src python3 -m pytest tests/test_context_pathways.py -q   # 33 new tests
-PYTHONPATH=src python3 -m pytest -q                                  # 283 tests pass
+PYTHONPATH=src python3 -m pytest tests/test_context_pathways.py -q   # 49 pathway tests
+PYTHONPATH=src python3 -m pytest tests/test_linear_attention.py -q   # 5 GLA tests
+PYTHONPATH=src python3 -m pytest -q                                  # full suite
 python3 scripts/run_arm.py --arm all --smoke --out_dir /tmp/soda_arm_smoke
 ```
 

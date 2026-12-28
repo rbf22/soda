@@ -20,6 +20,8 @@ analytic and intentionally approximate:
 
 For TransformerLM baselines (b1/b2) the same accounting is applied to attention
 (full: 4*T*d_model per layer; sliding: 4*W*d_model per layer) + MLP params.
+For the GLA baseline (b3): per-token state ops 4*d_model*head_dim per layer, plus
+intra-chunk attention 4*C*d_model per layer, + linear projection + MLP params.
 """
 from __future__ import annotations
 
@@ -34,7 +36,7 @@ sys.path.insert(0, os.path.join(REPO, "scripts"))
 
 import run_arm  # noqa: E402
 from gtcausal import GTCausalConfig, GTCausalLM  # noqa: E402
-from baselines import TransformerLM, SlidingWindowLM  # noqa: E402
+from baselines import LinearAttentionLM, TransformerLM, SlidingWindowLM  # noqa: E402
 
 VOCAB = 50304
 
@@ -42,7 +44,7 @@ VOCAB = 50304
 def _parse_arm_args(argv):
     """Parse the argv emitted by run_arm.build_arm_args into a simple namespace."""
     ap = argparse.ArgumentParser(add_help=False)
-    ap.add_argument("--model", choices=["gt", "b1", "b2"], required=True)
+    ap.add_argument("--model", choices=["gt", "b1", "b2", "b3"], required=True)
     for name in ("out_dir", "data_dir", "gate_form", "dtype", "device"):
         ap.add_argument(f"--{name}", default=None)
     for name in ("d_model", "n_layers", "n_heads", "ctx", "window", "leaf_mlp_hidden",
@@ -50,7 +52,8 @@ def _parse_arm_args(argv):
                  "eval_iters", "lr", "wd", "seed", "associative_mem_state",
                  "associative_mem_heads", "associative_mem_chunk_size",
                  "associative_mem_decay_half_life_min", "associative_mem_decay_half_life_max",
-                 "sliding_attn_window", "sliding_attn_heads", "node_channels"):
+                 "sliding_attn_window", "sliding_attn_heads", "node_channels",
+                 "linear_attn_chunk_size"):
         ap.add_argument(f"--{name}", type=int if name not in
                         ("lr", "wd", "associative_mem_decay_half_life_min",
                          "associative_mem_decay_half_life_max") else float)
@@ -71,6 +74,7 @@ def _parse_arm_args(argv):
     known.sliding_attn_window = known.sliding_attn_window or 0
     known.sliding_attn_heads = known.sliding_attn_heads or 8
     known.node_channels = known.node_channels or 1
+    known.linear_attn_chunk_size = known.linear_attn_chunk_size or 64
     return known
 
 
@@ -125,7 +129,10 @@ def build_model(args):
         return GTCausalLM(cfg)
     if args.model == "b1":
         return TransformerLM(VOCAB, args.d_model, args.n_layers, args.n_heads, args.ctx)
-    return SlidingWindowLM(VOCAB, args.d_model, args.n_layers, args.n_heads, args.ctx, args.window)
+    if args.model == "b2":
+        return SlidingWindowLM(VOCAB, args.d_model, args.n_layers, args.n_heads, args.ctx, args.window)
+    return LinearAttentionLM(VOCAB, args.d_model, args.n_layers, args.n_heads, args.ctx,
+                             chunk_size=args.linear_attn_chunk_size)
 
 
 def _classify(name: str, kind: str) -> str:
@@ -159,6 +166,11 @@ def param_breakdown(model) -> dict:
 def decode_state_elements(model, context_len: int) -> dict:
     """Per-token decode state (batch=1) in elements, grouped by component."""
     out = {"context_memory": 0, "sliding_kv": 0, "tree_stack": 0, "full_kv": 0}
+    if isinstance(model, LinearAttentionLM):
+        for block in model.blocks:
+            attn = block.attn
+            out["context_memory"] += attn.n_heads * attn.head_dim * attn.head_dim
+        return out
     if isinstance(model, TransformerLM):
         for block in model.blocks:
             attn = block.attn
@@ -193,7 +205,18 @@ def decode_state_elements(model, context_len: int) -> dict:
 def flops_per_token(model, context_len: int) -> dict:
     """Approximate forward FLOPs/token by component."""
     out = {"embedding_head": 0.0, "token_pathway": 0.0, "context_mixing": 0.0, "attention_quadratic": 0.0}
-    if isinstance(model, TransformerLM):
+    if isinstance(model, LinearAttentionLM):
+        d = model.emb.embedding_dim
+        out["embedding_head"] = 2.0 * d * VOCAB
+        for block in model.blocks:
+            attn = block.attn
+            attn_lin = 2.0 * sum(p.numel() for p in block.attn.parameters() if p.dim() == 2)
+            attn_lin += 2.0 * sum(p.numel() for p in block.attn.gate.parameters() if p.dim() == 2)
+            mlp_lin = 2.0 * sum(p.numel() for p in block.mlp.parameters() if p.dim() == 2)
+            out["context_mixing"] += attn_lin + 4.0 * d * attn.head_dim
+            out["token_pathway"] += mlp_lin
+            out["attention_quadratic"] += 4.0 * attn.chunk_size * d
+    elif isinstance(model, TransformerLM):
         d = model.emb.embedding_dim
         out["embedding_head"] = 2.0 * d * VOCAB  # LM head (tied)
         for block in model.blocks:
@@ -203,42 +226,41 @@ def flops_per_token(model, context_len: int) -> dict:
             out["token_pathway"] += mlp_lin
             span = block.attn.window if block.attn.window is not None else context_len
             out["attention_quadratic"] += 4.0 * span * d
-        return out
-    cfg = model.config
-    d = cfg.d_model
-    out["embedding_head"] = 2.0 * d * VOCAB
-    for layer in model.layers:
-        leaf = layer.leaf
-        tok = layer.tok_out
-        out["token_pathway"] += 2.0 * (d * cfg.leaf_mlp_hidden * 2 + d * cfg.gate_mlp_hidden * 2)
-        if layer.swiglu is not None:
-            out["token_pathway"] += 2.0 * sum(p.numel() for p in layer.swiglu.parameters() if p.dim() == 2)
-        # norms negligible
-        am = layer.assoc_mem
-        if am is not None:
-            out["context_mixing"] += 2.0 * sum(p.numel() for p in am.parameters() if p.dim() >= 2)
-            state_w = am.head_dim + (1 if am.collect_z else 0)
-            # readout q^T S and update k v^T: 2 * H*s*state_w each
-            out["context_mixing"] += 4.0 * am.n_heads * am.head_dim * state_w
-            if am.chunk_size > 0:
-                out["attention_quadratic"] += 4.0 * am.chunk_size * am.n_heads * am.head_dim
-        if layer.sliding_attn is not None:
-            out["context_mixing"] += 2.0 * sum(p.numel() for p in layer.sliding_attn.parameters() if p.dim() == 2)
-            out["attention_quadratic"] += 4.0 * cfg.sliding_attn_window * d
-        if cfg.local_attn_block > 0 and layer.local_attn is not None:
-            out["context_mixing"] += 2.0 * sum(p.numel() for p in layer.local_attn.parameters() if p.dim() == 2)
-            out["attention_quadratic"] += 4.0 * cfg.local_attn_block * d
-        if cfg.tree_context:
-            merge_params = sum(p.numel() for p in layer.merge.parameters() if p.dim() == 2) \
-                if hasattr(layer.merge, "parameters") else 0
-            out["context_mixing"] += 3.0 * 2.0 * merge_params
+    else:
+        cfg = model.config
+        d = cfg.d_model
+        out["embedding_head"] = 2.0 * d * VOCAB
+        for layer in model.layers:
+            leaf = layer.leaf
+            tok = layer.tok_out
+            out["token_pathway"] += 2.0 * (d * cfg.leaf_mlp_hidden * 2 + d * cfg.gate_mlp_hidden * 2)
+            if layer.swiglu is not None:
+                out["token_pathway"] += 2.0 * sum(p.numel() for p in layer.swiglu.parameters() if p.dim() == 2)
+            # norms negligible
+            am = layer.assoc_mem
+            if am is not None:
+                out["context_mixing"] += 2.0 * sum(p.numel() for p in am.parameters() if p.dim() >= 2)
+                state_w = am.head_dim + (1 if am.collect_z else 0)
+                # readout q^T S and update k v^T: 2 * H*s*state_w each
+                out["context_mixing"] += 4.0 * am.n_heads * am.head_dim * state_w
+                if am.chunk_size > 0:
+                    out["attention_quadratic"] += 4.0 * am.chunk_size * am.n_heads * am.head_dim
+            if layer.sliding_attn is not None:
+                out["context_mixing"] += 2.0 * sum(p.numel() for p in layer.sliding_attn.parameters() if p.dim() == 2)
+                out["attention_quadratic"] += 4.0 * cfg.sliding_attn_window * d
+            if cfg.local_attn_block > 0 and layer.local_attn is not None:
+                out["context_mixing"] += 2.0 * sum(p.numel() for p in layer.local_attn.parameters() if p.dim() == 2)
+                out["attention_quadratic"] += 4.0 * cfg.local_attn_block * d
+            if cfg.tree_context:
+                merge_params = sum(p.numel() for p in layer.merge.parameters() if p.dim() == 2) \
+                    if hasattr(layer.merge, "parameters") else 0
+                out["context_mixing"] += 3.0 * 2.0 * merge_params
     out["total"] = sum(out.values())
     out["training_approx"] = 3.0 * out["total"]
     return out
 
-
 def report(model, context_len: int = 2048, dtype_bytes: int = 4) -> dict:
-    model._kind = "b1" if isinstance(model, TransformerLM) else "gt"
+    model._kind = "b1" if isinstance(model, (TransformerLM, LinearAttentionLM)) else "gt"
     pb = param_breakdown(model)
     st = decode_state_elements(model, context_len)
     fl = flops_per_token(model, context_len)

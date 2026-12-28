@@ -12,6 +12,7 @@ Supported (streaming) models:
   --model gt --no-tree_context --sliding_attn_window ...            (sliding-only arm)
   --model b1 ...                                                     (full transformer, cache grows)
   --model b2 --window ...                                            (sliding-window transformer)
+  --model b3 --linear_attn_chunk_size 64                             (GLA linear-attention baseline)
 
 Documents come either from ``--docs`` (text/code files; GPT-2 tokenizer) or from
 ``--data_dir/val.bin`` (uint16 token stream sliced into ``--doc_len`` windows).
@@ -42,7 +43,7 @@ import torch.nn.functional as F
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from gtcausal import GTCausalConfig, GTCausalLM  # noqa: E402
-from baselines import SlidingWindowLM, TransformerLM  # noqa: E402
+from baselines import LinearAttentionLM, SlidingWindowLM, TransformerLM  # noqa: E402
 
 VOCAB = 50304
 DEFAULT_BUCKETS = [0, 64, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072]
@@ -78,7 +79,10 @@ def build(kind, a):
         ))
     if kind == "b1":
         return TransformerLM(VOCAB, a.d_model, a.n_layers, a.n_heads, build_ctx)
-    return SlidingWindowLM(VOCAB, a.d_model, a.n_layers, a.n_heads, build_ctx, a.window)
+    if kind == "b2":
+        return SlidingWindowLM(VOCAB, a.d_model, a.n_layers, a.n_heads, build_ctx, a.window)
+    return LinearAttentionLM(VOCAB, a.d_model, a.n_layers, a.n_heads, build_ctx,
+                             chunk_size=a.linear_attn_chunk_size)
 
 
 def load_docs(a):
@@ -93,6 +97,7 @@ def load_docs(a):
             raise SystemExit(f"no documents matched: {a.docs}")
         from transformers import GPT2TokenizerFast
         tok = GPT2TokenizerFast.from_pretrained("gpt2", local_files_only=True)
+        tok.model_max_length = 10 ** 9
         seen = set()
         for path in paths:
             if path in seen or not os.path.isfile(path):
@@ -145,7 +150,7 @@ def eval_doc(model, ids: np.ndarray, chunk: int, buckets, device):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--model", required=True, choices=["gt", "b1", "b2"])
+    ap.add_argument("--model", required=True, choices=["gt", "b1", "b2", "b3"])
     ap.add_argument("--checkpoint", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--docs", nargs="*", default=None,
@@ -161,6 +166,7 @@ def main():
     ap.add_argument("--n_layers", type=int, default=2)
     ap.add_argument("--n_heads", type=int, default=6)
     ap.add_argument("--window", type=int, default=256)
+    ap.add_argument("--linear_attn_chunk_size", type=int, default=64)
     ap.add_argument("--gate_form", default="A")
     ap.add_argument("--leaf_mlp_hidden", type=int, default=0)
     ap.add_argument("--gate_mlp_hidden", type=int, default=0)
@@ -228,6 +234,7 @@ def main():
         "checkpoint": a.checkpoint,
         "config": {k: getattr(a, k) for k in (
             "d_model", "n_layers", "n_heads", "gate_form", "window", "tree_context",
+            "linear_attn_chunk_size",
             "associative_mem_state", "associative_mem_heads", "associative_mem_decay",
             "associative_mem_decay_half_life_min", "associative_mem_decay_half_life_max",
             "associative_mem_chunk_size", "sliding_attn_window", "sliding_attn_heads")},
