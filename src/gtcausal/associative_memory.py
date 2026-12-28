@@ -96,6 +96,10 @@ class AssociativeMemory(nn.Module):
         value_norm: bool = False,
         input_norm: bool = False,
         heads: int = 1,
+        decay: bool = False,
+        decay_half_life_min: float = 64.0,
+        decay_half_life_max: float = 4096.0,
+        chunk_size: int = 0,
     ):
         super().__init__()
         if mode not in ("fenwick", "global"):
@@ -108,6 +112,8 @@ class AssociativeMemory(nn.Module):
             raise ValueError(key_feature)
         if count_mode not in ("learned_softplus", "unit"):
             raise ValueError(count_mode)
+        if decay and chunk_size <= 0:
+            raise ValueError("decay needs the chunkwise form (chunk_size > 0)")
         self.d_model = d_model
         self.d_state = d_state
         self.n_heads = heads
@@ -124,6 +130,8 @@ class AssociativeMemory(nn.Module):
         self.qk_norm = qk_norm
         self.value_norm = value_norm
         self.input_norm = input_norm
+        self.chunk_size = chunk_size
+        self.decay = decay
         self.input_norm_layer = RMSNorm(d_model) if input_norm else None
         # Heads split the d_state dim into independent blocks of head_dim. Per-head QK/value
         # normalization matches the single-head unit-RMS semantics when heads > 1.
@@ -131,6 +139,17 @@ class AssociativeMemory(nn.Module):
         self.q_norm = RMSNorm(norm_dim) if qk_norm else None
         self.k_norm = RMSNorm(norm_dim) if qk_norm else None
         self.v_norm = RMSNorm(norm_dim) if value_norm else None
+        if decay:
+            # Per-head fixed recency decay lam_h = exp(-softplus(a_h)) on (M, z):
+            #   S_t = lam * S_{t-1} + key_t v_t^T     (still an associative scan over segments)
+            # c is NOT decayed: it stays the exact count. Initialize the half-lives
+            # ln2 / (-ln lam_h) log-spaced across heads so the layer sees several time scales.
+            hl = torch.logspace(math.log10(decay_half_life_min), math.log10(decay_half_life_max), heads) \
+                if heads > 1 else torch.tensor([decay_half_life_max])
+            rate = math.log(2.0) / hl                       # -ln(lam)
+            self.decay_rate = nn.Parameter(torch.log(torch.expm1(rate)))  # softplus^-1(rate)
+        else:
+            self.decay_rate = None
         self.k_proj = nn.Linear(d_model, d_state, bias=False)
         self.v_proj = nn.Linear(d_model, d_state, bias=False)
         self.q_proj = nn.Linear(d_model, d_state, bias=False)
@@ -231,8 +250,141 @@ class AssociativeMemory(nn.Module):
         out = self.o_proj(torch.cat(features, dim=-1))
         return out.reshape(B, T, self.d_model) if parallel else out
 
+    # ------------------------------------------------------------------
+    # Chunkwise form (associative_mem_chunk_size > 0) with optional per-head decay
+    # ------------------------------------------------------------------
+    def decay_lambda(self) -> torch.Tensor:
+        """Per-head decay factors ``lam_h = exp(-softplus(a_h))`` in (0, 1)."""
+        return torch.exp(-F.softplus(self.decay_rate))
+
+    def _state_width(self) -> int:
+        # an extra value column of ones carries the key mass z = sum lam^(..) key
+        return self.head_dim + (1 if self.collect_z else 0)
+
+    def _chunked_prefix(self, q: torch.Tensor, key: torch.Tensor, v: torch.Tensor, lam: torch.Tensor):
+        """Exclusive decayed prefix readout, computed chunk by chunk.
+
+        ``q``, ``key``: [B, T, H, s]; ``v``: [B, T, H, w]; ``lam``: [H] in (0, 1].
+        Returns ``raw[b, t, h] = sum_{j<t} lam_h^(t-1-j) (q_t . key_j) v_j`` as [B, T, H, w]
+        and the inclusive final state ``S_T = sum_{j<T} lam^(T-1-j) key_j v_j^T`` as [B, H, s, w].
+        No inverse powers of ``lam`` are formed, so any decay rate is numerically safe.
+        """
+        B, T, H, s = q.shape
+        C = self.chunk_size
+        device, dtype = q.device, q.dtype
+        loglam = torch.log(lam.float())                                   # [H]
+
+        def block(qb, kb, vb):
+            """Equal-length chunks. qb/kb: [B, n, H, L, s]; vb: [B, n, H, L, w]."""
+            n, L = qb.shape[1], qb.shape[3]
+            idx = torch.arange(L, device=device)
+            expo = (idx[:, None] - 1 - idx[None, :]).clamp(min=0)          # lam^(i-1-j), zero where j >= i
+            valid = (idx[:, None] - 1 - idx[None, :]) >= 0
+            dec = torch.where(valid, torch.exp(loglam[:, None, None] * expo[None]), torch.zeros(1, device=device))
+            dec = dec.to(dtype)                                            # [H, L, L]
+            scores = torch.einsum("bnhid,bnhjd->bhnij", qb, kb) * dec[None, :, None]   # [B, H, n, L, L]
+            intra = torch.einsum("bhnij,bnhjw->bnhiw", scores, vb)                      # [B, n, H, L, w]
+            # chunk state  sum_j lam^(L-1-j) key_j v_j^T
+            w_end = torch.exp(loglam[:, None] * (L - 1 - idx)[None]).to(dtype)          # [H, L]
+            state = torch.einsum("bnhid,bnhiw->bnhdw", kb * w_end[None, None, :, :, None], vb)  # [B, n, H, s, w]
+            # inter-chunk part uses (lam^i q_t)^T S_in
+            powi = torch.exp(loglam[:, None] * idx[None]).to(dtype)                     # [H, L]
+            lamL = torch.exp(loglam * L)                                               # [H]
+            return intra, state, qb * powi[None, None, :, :, None], lamL
+
+        out = []
+        S_in = q.new_zeros((B, H, s, v.shape[-1]))
+        start = 0
+        while start < T:
+            L = min(C, T - start)
+            n = (T - start) // L
+            end = start + n * L
+            sl = slice(start, end)
+            shape = (B, n, L, H, -1)
+            qb = q[:, sl].reshape(shape).permute(0, 1, 3, 2, 4)
+            kb = key[:, sl].reshape(shape).permute(0, 1, 3, 2, 4)
+            vb = v[:, sl].reshape(shape).permute(0, 1, 3, 2, 4)
+            intra, state, qs, lamL = block(qb, kb, vb)
+            ins = []
+            acc = S_in
+            for i in range(n):                                  # state entering each chunk (exclusive)
+                ins.append(acc)
+                acc = acc * lamL[None, :, None, None] + state[:, i]
+            S_in_all = torch.stack(ins, dim=1)                                  # [B, n, H, s, w]
+            inter = torch.einsum("bnhid,bnhdw->bnhiw", qs, S_in_all)            # [B, n, H, L, w]
+            out.append((intra + inter).permute(0, 1, 3, 2, 4).reshape(B, n * L, H, v.shape[-1]))
+            S_in = acc
+            start = end
+        return torch.cat(out, dim=1), S_in
+
+    def _combine(self, raw: torch.Tensor, zraw: Optional[torch.Tensor], c: Optional[torch.Tensor]) -> torch.Tensor:
+        """Assemble memory features from per-head readouts. raw: [B, T, H, s]; zraw: [B, T, H, 1] or None."""
+        B, T, H, s = raw.shape
+        if self.readout_scale:
+            raw = raw / math.sqrt(s)
+        feats = []
+        if not self.normalize or self.hybrid:
+            feats.append(raw.reshape(B, T, H * s))
+        if self.normalize or self.hybrid:
+            assert zraw is not None
+            feats.append((raw / zraw.clamp(min=self.eps)).reshape(B, T, H * s))
+        if self.use_count:
+            assert c is not None
+            feats.append(_count_feature(c, self.count_readout))
+        return self.o_proj(torch.cat(feats, dim=-1))
+
+    def _forward_chunked(self, u: torch.Tensor) -> torch.Tensor:
+        B, T, _ = u.shape
+        if self.input_norm:
+            u = self.input_norm_layer(u)
+        q, k, key, v = self._project(u)
+        H, s = self.n_heads, self.head_dim
+        q = q.reshape(B, T, H, s)
+        key = key.reshape(B, T, H, s)
+        v = v.reshape(B, T, H, s)
+        if not self.use_count:
+            c = None
+        elif self.count_mode == "unit":
+            # exact token count of the real prefix (padding is excluded by construction: no padding here)
+            c = torch.arange(T, device=u.device, dtype=u.dtype).view(1, T, 1).expand(B, T, 1)
+        else:
+            leaves = F.softplus(self.c_proj(u) + self.count_bias)
+            c = torch.cumsum(leaves, dim=1) - leaves
+        if self.collect_z:
+            v = torch.cat([v, torch.ones_like(v[..., :1])], dim=-1)
+        lam = self.decay_lambda().to(u.dtype) if self.decay else torch.ones(H, device=u.device, dtype=u.dtype)
+        raw, _ = self._chunked_prefix(q, key, v, lam)
+        zraw = raw[..., -1:] if self.collect_z else None
+        if self.collect_z:
+            raw = raw[..., :-1]
+        return self._combine(raw, zraw, c)
+
+    # -- step-by-step state for the decoder (O(1) state per head) --
+    def init_state(self, batch: int, device, dtype) -> torch.Tensor:
+        """Running inclusive state [B, H, s, w]; read out BEFORE pushing the current token."""
+        return torch.zeros((batch, self.n_heads, self.head_dim, self._state_width()), device=device, dtype=dtype)
+
+    def readout_state(self, q: torch.Tensor, state: torch.Tensor, c: Optional[torch.Tensor]) -> torch.Tensor:
+        """q: [B, H, s]; state: [B, H, s, w]; c: [B, 1] or None."""
+        raw = torch.einsum("bhd,bhdw->bhw", q, state).unsqueeze(1)          # [B, 1, H, w]
+        zraw = raw[..., -1:] if self.collect_z else None
+        if self.collect_z:
+            raw = raw[..., :-1]
+        return self._combine(raw, zraw, c.unsqueeze(1) if c is not None else None).squeeze(1)
+
+    def push_state(self, state: torch.Tensor, key: torch.Tensor, v: torch.Tensor) -> torch.Tensor:
+        """key, v: [B, H, s]. state <- lam * state + key v^T (componentwise per head)."""
+        if self.collect_z:
+            v = torch.cat([v, torch.ones_like(v[..., :1])], dim=-1)
+        if self.decay:
+            lam = self.decay_lambda().to(state.dtype)
+            state = state * lam[None, :, None, None]
+        return state + torch.einsum("bhd,bhw->bhdw", key, v)
+
     def forward(self, u: torch.Tensor) -> torch.Tensor:
         """Parallel prefix readout. u: [B,T,D]; returns [B,T,D]."""
+        if self.chunk_size > 0:
+            return self._forward_chunked(u)
         B, T, _ = u.shape
         Tp = next_power_of_two(T)
         if self.input_norm:

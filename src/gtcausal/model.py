@@ -12,7 +12,7 @@ import torch.nn.functional as F
 
 from .config import GTCausalConfig
 from .associative_memory import AssociativeMemory
-from .local_attention import LocalAttention
+from .local_attention import LocalAttention, SlidingWindowAttention
 from .tree import (
     Expander,
     LeafShift,
@@ -84,10 +84,24 @@ class TreeMixerLayer(nn.Module):
                 value_norm=config.associative_mem_value_norm,
                 input_norm=config.associative_mem_input_norm,
                 heads=config.associative_mem_heads,
+                decay=config.associative_mem_decay,
+                decay_half_life_min=config.associative_mem_decay_half_life_min,
+                decay_half_life_max=config.associative_mem_decay_half_life_max,
+                chunk_size=config.associative_mem_chunk_size,
             )
             if config.associative_mem_state > 0
             else None
         )
+        # optional sliding-window attention branch (own residual path, like the tree branch)
+        self.norm_sliding = RMSNorm(d, eps=config.norm_eps) if config.sliding_attn_window > 0 else None
+        self.sliding_attn = (
+            SlidingWindowAttention(d, config.sliding_attn_heads, config.sliding_attn_window,
+                                   config.max_train_len)
+            if config.sliding_attn_window > 0
+            else None
+        )
+        # tree pathway removed: the token output sees a zero prefix context instead
+        self.tree_context = config.tree_context
 
     def _merge_scalar(self, level: int, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
         if self.config.share_across_levels:
@@ -130,42 +144,50 @@ class TreeMixerLayer(nn.Module):
         else:
             u = u_raw
 
-        # bottom-up summaries (with optional expander at each level)
-        S = [u_raw]
-        for l in range(1, L + 1):
-            h = S[l - 1]
-            if self.config.use_expander:
-                n = h.shape[1]
-                bp = self._backpointer(l - 1, n).to(h.device)
-                valid = bp >= 0
-                src = h[:, bp.clamp(min=0)]
-                mask = valid.view(1, -1, *([1] * (h.dim() - 2)))
-                h = torch.where(mask, self._expander(l - 1, h, src), h)
-            S.append(self._merge(l, h[:, 0::2], h[:, 1::2]))
-
-        if self.config.node_channels > 1:
-            # K-channel nodes: content-attend over the O(K log N) live block channels;
-            # fold the K-channel prefix context to D for the token-output gate.
-            P_ch = top_down_prefix(S, self._merge, L)  # [B,T,K,D]
-            P_fold = P_ch.mean(dim=-2) * self.channel_scale
-            B_att = self._channel_block_attention(u, S, L)
-            if self.config.block_readout:
-                P = torch.cat([P_fold, B_att], dim=-1)
-            else:
-                P = P_fold + B_att
+        if not self.tree_context:
+            # ablation: no tree. The token-output MLP still runs on u (with zero context
+            # features), so parameter shapes match the full model exactly.
+            P = torch.zeros((u.shape[0], u.shape[1], self.tok_out.context_dim),
+                            device=u.device, dtype=u.dtype)
         else:
-            P = top_down_prefix(S, self._merge, L)
-            if self.config.block_readout:
-                # widen the readout: additive fold (counting/aggregate) + content-attended block summary (retrieval)
-                B = self._prefix_attention(u, S, L)
-                P = torch.cat([P, B], dim=-1)
-            elif self.prefix_q is not None:
-                P = P + self._prefix_attention(u, S, L)
+            # bottom-up summaries (with optional expander at each level)
+            S = [u_raw]
+            for l in range(1, L + 1):
+                h = S[l - 1]
+                if self.config.use_expander:
+                    n = h.shape[1]
+                    bp = self._backpointer(l - 1, n).to(h.device)
+                    valid = bp >= 0
+                    src = h[:, bp.clamp(min=0)]
+                    mask = valid.view(1, -1, *([1] * (h.dim() - 2)))
+                    h = torch.where(mask, self._expander(l - 1, h, src), h)
+                S.append(self._merge(l, h[:, 0::2], h[:, 1::2]))
+
+            if self.config.node_channels > 1:
+                # K-channel nodes: content-attend over the O(K log N) live block channels;
+                # fold the K-channel prefix context to D for the token-output gate.
+                P_ch = top_down_prefix(S, self._merge, L)  # [B,T,K,D]
+                P_fold = P_ch.mean(dim=-2) * self.channel_scale
+                B_att = self._channel_block_attention(u, S, L)
+                if self.config.block_readout:
+                    P = torch.cat([P_fold, B_att], dim=-1)
+                else:
+                    P = P_fold + B_att
+            else:
+                P = top_down_prefix(S, self._merge, L)
+                if self.config.block_readout:
+                    # widen the readout: additive fold (counting/aggregate) + content-attended block summary (retrieval)
+                    B = self._prefix_attention(u, S, L)
+                    P = torch.cat([P, B], dim=-1)
+                elif self.prefix_q is not None:
+                    P = P + self._prefix_attention(u, S, L)
         tree_out = self.tok_out(u, P)
         if self.assoc_mem is not None:
             tree_out = tree_out + self.assoc_mem(u)
         x = x + tree_out
 
+        if self.sliding_attn is not None:
+            x = x + self.sliding_attn(self.norm_sliding(x))
         if self.local_attn is not None:
             x = x + self.local_attn(self.norm_local(x))
         if self.swiglu is not None:

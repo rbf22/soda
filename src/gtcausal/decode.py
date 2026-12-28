@@ -22,7 +22,8 @@ from .tree import next_power_of_two
 
 
 class _LayerState:
-    __slots__ = ("stack", "nodes", "prev_x", "use_expander", "assoc_stack")
+    __slots__ = ("stack", "nodes", "prev_x", "use_expander", "assoc_stack",
+                 "assoc_state", "assoc_count", "sliding_cache")
 
     def __init__(self, use_expander: bool):
         self.stack: List[Tuple[int, Optional[int], torch.Tensor]] = []  # (level, idx, S) oldest first
@@ -30,6 +31,11 @@ class _LayerState:
         self.prev_x: Optional[torch.Tensor] = None
         self.use_expander = use_expander
         self.assoc_stack: List[Tuple[int, torch.Tensor, Optional[torch.Tensor], Optional[torch.Tensor]]] = []
+        # chunkwise/decayed memory: running inclusive state (read before push) + exact token count
+        self.assoc_state: Optional[torch.Tensor] = None
+        self.assoc_count: int = 0
+        # sliding-window attention: last (window - 1) rotated (k, v) pairs
+        self.sliding_cache: List[Tuple[torch.Tensor, torch.Tensor]] = []
 
 
 class GTCausalDecoder:
@@ -55,7 +61,7 @@ class GTCausalDecoder:
         src = st.nodes[lvl][bp]
         return layer._expander(lvl, h, src)
 
-    def _step_layer(self, layer, st: _LayerState, x: torch.Tensor, bp_tables) -> torch.Tensor:
+    def _step_layer(self, layer, st: _LayerState, x: torch.Tensor, bp_tables, t: int) -> torch.Tensor:
         cfg = self.config
         x_in = x
 
@@ -92,6 +98,9 @@ class GTCausalDecoder:
                 P = torch.cat([P_fold, B_att], dim=-1)
             else:
                 P = P_fold + B_att
+        elif not cfg.tree_context:
+            # tree pathway removed: zero prefix context (mirrors model.forward)
+            P = torch.zeros((u.shape[0], layer.tok_out.context_dim), device=u.device, dtype=u.dtype)
         else:
             # prefix context: left fold over the Fenwick stack, oldest/largest first
             P = torch.zeros_like(u)
@@ -125,15 +134,37 @@ class GTCausalDecoder:
                 c = torch.ones(uu.shape[0], 1, device=uu.device, dtype=uu.dtype)
             else:
                 c = F.softplus(am.c_proj(uu) + am.count_bias)
-            tree_out = tree_out + am.query(q, st.assoc_stack)
-            am.push(st.assoc_stack, leaf_matrix, z, c)
+            if am.chunk_size > 0:
+                # chunkwise/decayed memory: O(1) running state per head (mirrors _forward_chunked)
+                B = u.shape[0]
+                H, s = am.n_heads, am.head_dim
+                q = q.reshape(B, H, s)
+                key = key.reshape(B, H, s)
+                v = v.reshape(B, H, s)
+                if st.assoc_state is None:
+                    st.assoc_state = am.init_state(B, u.device, u.dtype)
+                cc = None
+                if am.use_count:
+                    if am.count_mode == "unit":
+                        cc = torch.full((B, 1), float(st.assoc_count), device=u.device, dtype=u.dtype)
+                    else:
+                        cc = F.softplus(am.c_proj(uu) + am.count_bias)
+                tree_out = tree_out + am.readout_state(q, st.assoc_state, cc)
+                st.assoc_state = am.push_state(st.assoc_state, key, v)
+            else:
+                tree_out = tree_out + am.query(q, st.assoc_stack)
+                am.push(st.assoc_stack, leaf_matrix, z, c)
+            st.assoc_count += 1
         x = x_in + tree_out
+        if layer.sliding_attn is not None:
+            x = x + layer.sliding_attn.step(layer.norm_sliding(x), st.sliding_cache, t)
         if layer.swiglu is not None:
             x = x + layer.swiglu(layer.norm2(x))
 
         # update state: save (normalized) layer input, push leaf node, carry
         st.prev_x = xn
-        self._push(layer, st, u_raw, bp_tables)
+        if cfg.tree_context:
+            self._push(layer, st, u_raw, bp_tables)
         return x
 
     def _push(self, layer, st: _LayerState, u: torch.Tensor, bp_tables) -> None:
@@ -171,7 +202,7 @@ class GTCausalDecoder:
         for t in range(T):
             x = model.emb(input_ids[:, t])
             for li, layer in enumerate(model.layers):
-                x = self._step_layer(layer, states[li], x, bp_tables)
+                x = self._step_layer(layer, states[li], x, bp_tables, t)
             logits.append(model.lm_head(model.norm(x)))
         return torch.stack(logits, dim=1)
 

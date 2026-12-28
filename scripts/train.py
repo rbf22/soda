@@ -62,6 +62,13 @@ def build_model(args):
             associative_mem_qk_norm=args.associative_mem_qk_norm,
             associative_mem_value_norm=args.associative_mem_value_norm,
             associative_mem_input_norm=args.associative_mem_input_norm,
+            associative_mem_decay=args.associative_mem_decay,
+            associative_mem_decay_half_life_min=args.associative_mem_decay_half_life_min,
+            associative_mem_decay_half_life_max=args.associative_mem_decay_half_life_max,
+            associative_mem_chunk_size=args.associative_mem_chunk_size,
+            tree_context=args.tree_context,
+            sliding_attn_window=args.sliding_attn_window,
+            sliding_attn_heads=args.sliding_attn_heads,
         )
         return GTCausalLM(cfg)
     if args.model == "b1":
@@ -156,6 +163,13 @@ def main():
     ap.add_argument("--associative_mem_qk_norm", action="store_true")       # RMSNorm queries & keys (unit-norm QK)
     ap.add_argument("--associative_mem_value_norm", action="store_true")    # RMSNorm values (bounds M)
     ap.add_argument("--associative_mem_input_norm", action="store_true")    # RMSNorm memory input u
+    ap.add_argument("--associative_mem_decay", action="store_true")         # per-head fixed recency decay (needs chunk_size>0)
+    ap.add_argument("--associative_mem_decay_half_life_min", type=float, default=64.0)
+    ap.add_argument("--associative_mem_decay_half_life_max", type=float, default=4096.0)
+    ap.add_argument("--associative_mem_chunk_size", type=int, default=0)    # >0 = chunkwise memory (linear memory at long ctx)
+    ap.add_argument("--tree_context", action=argparse.BooleanOptionalAction, default=True)  # --no-tree_context removes the tree pathway
+    ap.add_argument("--sliding_attn_window", type=int, default=0)           # 0 = off; e.g. 256 causal sliding-window attention
+    ap.add_argument("--sliding_attn_heads", type=int, default=8)
     ap.add_argument("--max_grad_norm_skip", type=float, default=0.0)  # >0: skip optimizer step when pre-clip grad norm exceeds this
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default=None)
@@ -185,9 +199,20 @@ def main():
     log_path = os.path.join(args.out_dir, "train_log.jsonl")
     summary_path = os.path.join(args.out_dir, "summary.json")
 
-    # optimizer (only dense params with grad)
-    params = [p for p in model.parameters() if p.requires_grad]
-    opt = torch.optim.AdamW(params, lr=args.lr, weight_decay=args.wd, betas=(0.9, 0.95))
+    # optimizer (only dense params with grad); per-head decay rates are log-rates, not
+    # weights, so they are excluded from AdamW weight decay.
+    named = [(n, p) for n, p in model.named_parameters() if p.requires_grad]
+    decay_params = [p for n, p in named if "decay_rate" not in n]
+    no_decay_params = [p for n, p in named if "decay_rate" in n]
+    clip_params = decay_params + no_decay_params
+    if no_decay_params:
+        groups = [
+            {"params": decay_params, "weight_decay": args.wd},
+            {"params": no_decay_params, "weight_decay": 0.0},
+        ]
+    else:
+        groups = decay_params
+    opt = torch.optim.AdamW(groups, lr=args.lr, weight_decay=args.wd, betas=(0.9, 0.95))
 
     start_step = 0
     best_val = float("inf")
@@ -248,7 +273,7 @@ def main():
             loss_accum += loss.item()
             (loss / args.grad_accum).backward()
             tokens_seen += x.numel()
-        grad_norm = torch.nn.utils.clip_grad_norm_(params, args.clip).item()
+        grad_norm = torch.nn.utils.clip_grad_norm_(clip_params, args.clip).item()
         if args.max_grad_norm_skip > 0 and grad_norm > args.max_grad_norm_skip:
             skipped_steps += 1
             print(f"step {step}: GRAD SKIP norm={grad_norm:.1f} > {args.max_grad_norm_skip}; skipping update", flush=True)

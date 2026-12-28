@@ -56,6 +56,18 @@ class GTCausalConfig:
     associative_mem_qk_norm: bool = False        # RMSNorm queries & keys (unit-norm QK; stabilizes recall under unbounded merges)
     associative_mem_value_norm: bool = False     # RMSNorm values (bounds M=sum k v^T under unbounded merges)
     associative_mem_input_norm: bool = False     # RMSNorm the memory input u before projections
+    associative_mem_decay: bool = False          # per-head fixed recency decay on the memory state (M, z); c stays exact
+    associative_mem_decay_half_life_min: float = 64.0    # decay init: per-head half-lives log-spaced in [min, max] tokens
+    associative_mem_decay_half_life_max: float = 4096.0
+    associative_mem_chunk_size: int = 0          # 0 = legacy full prefix-sum; >0 = chunkwise form (required for decay;
+                                                 # memory O(T*C) instead of O(T*s^2), so large states fit)
+
+    # --- context-pathway switches (default = legacy model) ---
+    tree_context: bool = True             # False = tree pathway removed: the prefix context handed to the token
+                                          # output is zero (tree-only parameters stay in the state dict)
+    sliding_attn_window: int = 0          # 0 = off; >0 = causal sliding-window attention over the last N tokens
+                                          # (overlapping, RoPE, own residual branch)
+    sliding_attn_heads: int = 8
 
     # --- norm ---
     norm_eps: float = 1e-5
@@ -79,6 +91,16 @@ class GTCausalConfig:
             raise ValueError("associative_mem_heads must be >= 1")
         if self.associative_mem_state > 0 and self.associative_mem_state % self.associative_mem_heads != 0:
             raise ValueError("associative_mem_state must be divisible by associative_mem_heads")
+        if self.associative_mem_decay and self.associative_mem_state <= 0:
+            raise ValueError("associative_mem_decay requires associative_mem_state > 0")
+        if self.associative_mem_decay and self.associative_mem_chunk_size <= 0:
+            raise ValueError("associative_mem_decay requires associative_mem_chunk_size > 0")
+        if self.associative_mem_chunk_size < 0:
+            raise ValueError("associative_mem_chunk_size must be >= 0")
+        if self.sliding_attn_window < 0:
+            raise ValueError("sliding_attn_window must be >= 0")
+        if self.sliding_attn_window > 0 and self.d_model % self.sliding_attn_heads != 0:
+            raise ValueError("d_model must be divisible by sliding_attn_heads")
         if self.leaf_mlp_hidden == 0:
             self.leaf_mlp_hidden = 4 * self.d_model
         if self.gate_mlp_hidden == 0:
