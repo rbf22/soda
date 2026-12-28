@@ -22,7 +22,7 @@ This paper starts from a simple question: **can a language model mix context wit
 
 A central theme of the paper is **synergy**: the components are not independent tricks. Staying query-independent in the tree and query-dependent in the memory separates structure from retrieval; keeping counting additive while making recall overwrite-based separates invariants from associative content; sliding attention covers exact local syntax while the tree/memory cover long range; and constant-size decode state, weight-tied draft heads, and zero-replay rollback together address long-context generation latency.
 
-This is a tutorial-and-article report. The introduction develops the ideas and the reasoning behind them; the method section explains each building block from first principles; a dedicated section analyses the synergies and the tensions between them; and the final section states a pre-registered **Stage-1 evaluation plan on Lambda** at roughly 190M parameters to test whether combinations of these approaches can eclipse a parameter-matched Transformer++ baseline. If a combination succeeds, it becomes Model A for the first 1B-parameter run, alongside a matched dense Transformer++ control as Model B, each trained on a 20B-token budget.
+This is a tutorial-and-article report. The introduction develops the ideas and the reasoning behind them; the method section explains each building block from first principles; a dedicated section analyses the synergies and the tensions between them; and the final section states a pre-registered **Stage-1 evaluation plan on Lambda** at roughly 190M parameters to test whether combinations of these approaches can eclipse a parameter-matched Transformer++ baseline, including a state-budget sweep that targets roughly 100× compression at 128K context. If a combination succeeds, it becomes Model A for the first 1B-parameter run, alongside a matched dense Transformer++ control as Model B, each trained on a 20B-token budget.
 
 ---
 
@@ -129,6 +129,15 @@ Three further ideas make the architecture more practical at inference time and m
 At 128K, the d512/n16 SODA delta-memory state is about **10,000× smaller** than the matched full-attention KV cache (0.85 MB vs 8.59 GB fp32), and a 1B-class SODA model needs ~2.16 MB of context state versus ~25.8 GB fp32 / 12.9 GB bf16 for a 1B-class full-attention transformer. On a 10 GB inference GPU, the matched d512/n16 transformer's bf16 KV cache alone is 4.29 GB per sequence at 128K (about 43% of the GPU), and a 1B-class transformer's 12.9 GB bf16 KV cache does not fit before any weights or activations; the SODA memory/tree arms fit their context state in a few MB (or ~52 MB with a 256-token sliding window). Per generated token, full attention also reads the whole KV cache at each step, whereas the SODA state read is fixed. This makes long-context generation memory- and bandwidth-predictable.
 
 These are **state-only** numbers (weights, activations, and logits are separate), and the transformer comparison assumes standard multi-head attention; grouped-query attention reduces the KV constant but keeps its linear growth in $T$.
+
+**A state-budget target, not maximum compression.** The sub-MB figures above reflect the small `state=64` configuration; they are not a design requirement. The useful target is **enough state capacity while still retaining ~100× compression** at long context. At 128K, a matched full-attention transformer needs 4.29 GB bf16 KV for d512/n16 (~190M) and 12.88 GB bf16 for d1024/n24 (~1B-class). A ~100× reduction therefore permits roughly **20–40 MB** of state for the 190M model and **60–130 MB** for the 1B-class model. Concrete mixes inside that budget:
+
+| Model (128K context) | Delta memory | Sliding window | Tree state | Total | vs matched Transformer KV (bf16) |
+|---|---:|---:|---:|---:|---:|
+| d512/n16 (~190M) | state 1024, 16×64: 4.2 MB fp32 | W=512 bf16: 16.7 MB (W=1024: 33.5 MB) | 0.6–1.5 MB | **22–39 MB** | ~110–190× smaller (4.29 GB) |
+| d1024/n24 (~1B) | state 1024, 16×64: 6.3 MB fp32 (state 2048, 16×128: 25 MB) | W=512 bf16: 50 MB (W=1024: 100 MB) | 1.8–3 MB | **60–130 MB** | ~100–200× smaller (12.88 GB) |
+
+This is a much better use of the constant-state advantage than minimizing bytes: delta state stays fp32 for stability, sliding KV can match the model's bf16 dtype, and the Fenwick stack remains a few MB. The extra state bandwidth is small relative to weight reads: for a 1B bf16 model, reading ~2 GB of weights per generated token dwarfs a ~50–130 MB state read per token. Batch inference scales state with batch (`batch × per-sequence state`), but even batch 8 stays well within a 10 GB budget for the 1B-class mix. The state budget is therefore an explicit design and evaluation axis in Stage 1.
 
 It does not eliminate weight memory: for a large model on a small GPU, reading weights per token still dominates latency, and a 4B model on 10 GB still needs int8/int4 weights. Separating context-state growth from weight size is a central design consideration.
 
@@ -312,29 +321,36 @@ Stage 1 is a roughly **190M-parameter experiment at d512/n16/context 2048**, usi
 
 > At matched parameter count, tokens, compute, and context, do one or more combinations of tree mixing, additive counting, delta-rule memory, sliding attention, and weight-tied looping **eclipse a parameter-matched dense Transformer++** on language-model loss, long-context generalization, recall/counting, and decode efficiency?
 
-The stage therefore serves two purposes:
+A combination is not carried forward merely because its components are individually sensible; the combined system must win against the transformer on the pre-registered criteria. Because constant-state arms can afford ~100× compression, Stage 1 also treats **state budget** as an axis: we test larger delta memory and longer sliding windows rather than assuming the smallest state is best.
+
+The stage therefore serves three purposes:
 
 1. **Direct race:** test full SODA combinations against a matched Transformer++ control and a linear-attention/SSM peer (GLA), not only against each other.
 2. **Decomposition:** use component ablations (tree off, memory off, sliding off, looping off) to see which combinations produce any advantage and why.
-
-A combination is not carried forward merely because its components are individually sensible; the combined system must win against the transformer on the pre-registered criteria.
+3. **State-budget Pareto:** find the knee of quality versus 128K decode state (targeting roughly 100× smaller than the matched transformer KV) rather than maximising compression.
 
 ### 5.3 Stage-1 arms
 
 | Arm | Tree | Memory | Sliding | Role | Seeds |
 |---|---|---|---|---|---|
 | `memv3_delta` | on | small delta (state 64, 1 head) | off | primary SODA candidate (~192.6M) | 2 |
+| `memv3_delta_s512`† | on | delta state 512 (8×64) | off | state-budget sweep | 2 |
+| `memv3_delta_s1024`† | on | delta state 1024 (16×64) | off | state-budget sweep | 2 |
+| `memv3_delta_s1024_w512`† | on | delta state 1024 | window 512 | state+sliding mix | 2 |
+| `memv3_delta_s1024_w1024`† | on | delta state 1024 | window 1024 | state+sliding mix | 2 |
 | `looped_memv3_delta` | on | small delta, 2 loops, per-LI heads, aux 0.1 | off | weight-tying / draft-head candidate | 2 |
 | `tree_only` | on | none | off | tree contribution without memory | 2 |
 | `mem_only_large_delta` | off | large delta (state=d, 8 heads) | off | tree-off large-memory test | 1 |
+| `tree_mem_large_delta`† | on | large delta (state=d, 8 heads) | off | tree + large delta | 1 |
 | `tree_mem_large` | on | large decayed additive | off | large-memory reference | 1 |
 | `sliding_mem_large` | off | large decayed additive | window 256 | sliding/memory without tree | 1 |
 | `sliding_tree_mem_large` | on | large decayed additive | window 256 | full hybrid reference | 1 |
+| `sliding_tree_mem_large_delta`† | on | large delta | window 512/1024 | full delta hybrid | 1 |
 | `gla_512` | — | GLA state | — | linear-attention/SSM peer | 2 |
 | `transformer_768` | — | — | off | parameter-matched dense control (~190M) | 2 |
 | `sliding_transformer` | — | — | window 256 | sliding-window dense control | 1 |
 
-If the capability probes justify large delta memory, delta versions of the tree/sliding-large hybrids will be added before the final Stage-1 comparison. The transformer control is the primary yardstick: Stage 1 seeks combinations that can eclipse it, not just beat a weaker ablation.
+†Arms marked with a dagger are planned launcher/config variants to add before the final Stage-1 matrix; the existing launcher already covers the unmarked arms. The state-budget sweep crosses delta state size {64, 512, 1024} with sliding window {0, 512, 1024} around the tree+delta base, targeting the 22–39 MB state mix at 128K for the ~190M scale. Delta versions of the tree/sliding-large hybrids are included for the same reason. The transformer control is the primary yardstick: Stage 1 seeks combinations that can eclipse it, not just beat a weaker ablation.
 
 ### 5.4 Stage-1 test battery
 
@@ -343,7 +359,7 @@ Every Stage-1 run is evaluated on:
 1. **Language-model validation NLL** at 1B tokens and **loss by position** in buckets (0–1, 1–4, 4–16, 16–64, 64–256, 256–512, 512–2048).
 2. **Long-document streaming NLL** on Project Gutenberg books (11k–849k tokens) and code/markdown docs (25k–63k tokens), using chunked prefill and position-relative buckets, including contexts beyond `max_train_len` where feasible.
 3. **Capability probes:** counting N=32/128/256, MQAR easy/hard, repeated-key overwrite, passkey/needle recall, and probe clipping sensitivity.
-4. **Cost and efficiency:** training tok/s, step time, peak VRAM, parameter count, decode-state bytes, and batch-1/batch-8 decode latency and tokens/s at context 2K/8K/32K using the persistent decoder; for looped arms, per-LI greedy acceptance and snapshot/restore latency.
+4. **Cost and efficiency:** training tok/s, step time, peak VRAM, parameter count, decode-state bytes at 2K/8K/128K (with compression ratio versus matched Transformer++ KV), and batch-1/batch-8 decode latency and tokens/s at context 2K/8K/32K using the persistent decoder; for looped arms, per-LI greedy acceptance and snapshot/restore latency.
 5. **Stability and precision:** gradient norms, no non-finite losses, AMP fp32-master vs fp32 short checks, extreme-decay/repeated-key tests, and checkpoint/resume validation.
 
 ### 5.5 Decision rules
@@ -353,7 +369,7 @@ Stage 1 selects **Model A** only if a SODA candidate satisfies all of:
 - **Quality:** validation NLL within ~0.02 nats of the parameter-matched dense Transformer++ at 1B tokens, or a clearly better cost-normalized tradeoff (NLL per training FLOP and per decode byte) at matched tokens. Ideally, it eclipses the transformer on the primary quality/long-context metrics.
 - **Long-context value:** better long-document streaming NLL and/or longer-position buckets than the transformer control, without short-context regression.
 - **Capabilities:** counting/MQAR/overwrite probes remain at least as good as the matched control where applicable.
-- **Efficiency:** training wall time within an acceptable factor of the dense control (e.g. ≤1.3× at matched tokens), and decode state/latency compatible with the constant-state design.
+- **Efficiency:** training wall time within an acceptable factor of the dense control (e.g. ≤1.3× at matched tokens), and decode state/latency compatible with the constant-state design. The selected state mix should remain roughly 100× smaller in 128K state than the matched transformer KV (or justify a heavier state budget with a clear quality gain) and sit near the knee of the quality-vs-state curve.
 - **Stability:** no divergence/NaN, reproducible seeds, and checkpoint resume verified.
 
 If no candidate passes, we stop before the two 1B runs and diagnose at 190M rather than spending the 1B budget. The second 1B slot is reserved for the matched dense Transformer++ control; if two SODA variants are competitive after Stage 1, the second slot may instead serve as a seed replication of the selected SODA model.
