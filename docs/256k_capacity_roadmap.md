@@ -69,9 +69,17 @@ bs1×ga16, 1400-step cosine, 45.9M tokens. mem **5.3596** @1400 vs transformer c
 (relative gap 0.592); v27 state-16 baseline at the same step was 5.1866 vs tr 4.58 (gap 0.607),
 with its transformer control also 0.188 better at @1400 — v35's shorter cosine (1400 vs 2000)
 confounds absolute comparison, but relative gap is essentially unchanged: modestly ahead through
-step 500, then no clear LM win from 4×16 over state 16. Loss-by-position eval pending (CPU v7)
-to see whether the 16–256 retrieval plateau moves. **v37 K-channel LM pair:** K=4 **OOM at first
-backward** on T4 (14.41 GiB used) — does not fit d512/ctx2048; K=2 running (~1257 tok/s, ETA ~04:00).
+step 500, then no clear LM win from 4×16 over state 16. **Loss-by-position
+(`results/loss_by_position/memv3_mh_summary.json`, local MPS on data/smoke):** mem 5.448 vs
+transformer 4.840 (gap 0.608) vs v27 5.143 vs 4.476 (gap 0.667). Relative bucket gaps (mem−tr):
+16–64 +0.52 (v27 +0.51), 64–256 +0.55 (v27 +0.62), 256–1024 +0.60 (v27 +0.65), 1024–2048 +0.63
+(v27 +0.71), with 1–4/4–16 worse than v27. So 4×16 slightly narrows the long-context relative
+gap but leaves the 16–256 plateau gap ~0.52–0.55 and is absolutely worse at 1400 steps (schedule
+confound: transformer control also ~0.36 worse locally). Not a clear LM win. (CPU sibling v7/v8
+failed to mount v35 output because v36 had a higher version number — see AGENTS pitfalls;
+evaluated locally on MPS instead.) **v37 K-channel LM pair:** K=4 **OOM at first backward** on T4
+(14.41 GiB used) — does not fit d512/ctx2048; K=2 running (~1257 tok/s, step 500 val 5.7783
+@20:47, ETA ~04:00).
 
 **Redirect:** measure capacity via **loss-by-position on real LM checkpoints** (the 16–256
 retrieval gap is directly visible there), and attack the **single-vector readout** (Lever 1,
@@ -176,7 +184,8 @@ init-scale fix; architecture unchanged, initialization scale only.
    4×16 `mem_count_unit_h4` MQAR8 mean 0.9336 vs 1×64 0.5487, counting N32/N128 ~1.0 both,
    N256 0.813 vs 0.929 (seed-sensitive); LM smoke v33 d512/ctx256/300: 4×16 6.852 vs 1×64
    7.061. v34 seeds 2/3 complete; v35 1400-step d512/ctx2048 validation complete: mem 5.3596
-   vs transformer 4.7677 @1400 — relative gap unchanged vs v27; loss-by-position pending.)*
+   vs transformer 4.7677 @1400 — relative gap unchanged vs v27; loss-by-position: 16–256
+   relative gap ~0.52–0.55, no clear gain over state-16; not promoted.)*
 4. Multi-slot K ∈ {2,4,8} block bank on the suite (MQAR8 + counting) + a local LM smoke
    (d512) to check the 16–256 slope moves. *(gates v36 done: K=2/4 preserve, K=8 fails; LM
    K=2/4 vs K=1 d512/ctx2048 1400-step runs v37: K=4 OOM on T4, K=2 in flight; loss-by-position next.)*
