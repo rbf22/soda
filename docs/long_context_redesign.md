@@ -82,8 +82,7 @@ decay on, chunk size 256.
 
 | Arm | Tree | Memory | Sliding | Notes |
 |---|---|---|---|---|
-| `memv3` | on | small | off | current baseline (full/current mem-v3) |
-| `memv3_delta` | on | small (delta rule, chunked) | off | memv3 with RWKV-7 `A_t != I` memory |
+| `memv3_delta` | on | small (delta rule, chunked) | off | current small-memory baseline (RWKV-7 `A_t != I`; old `memv3` arm dropped) |
 | `looped_memv3` | on | small | off | half the unique layers looped twice, per-LI heads, aux loss 0.1 |
 | `looped_memv3_delta` | on | small (delta rule, chunked) | off | looped_memv3 + delta-rule memory |
 | `tree_only` | on | none | off | tree-only decomposition |
@@ -102,7 +101,7 @@ decay on, chunk size 256.
 Usage:
 
 ```bash
-python scripts/run_arm.py --arm memv3 --data_dir /path/to/data --out_dir results/arms --seed 0
+python scripts/run_arm.py --arm memv3_delta --data_dir /path/to/data --out_dir results/arms --seed 0
 python scripts/run_arm.py --arm sliding_mem_large --dry_run
 python scripts/run_arm.py --arm all --smoke --out_dir /tmp/soda_arm_smoke   # tiny local check
 ```
@@ -314,19 +313,26 @@ steps rc=0, `SKIP_ARM_SMOKES=1`; status in `results/kaggle_validation_v39_status
   the per-chunk delta recurrence via cumulative log-decay factors + unit-lower-triangular
   solves (`solve_triangular`) and computes all chunk affine summaries (`P_chunk`,
   `Q_chunk`) in parallel; only the sequential state carry and readout combination loop
-  over chunks (no per-token Python loop). Cumulative logs keep pairwise decays stable,
-  internal sub-chunks adapt if decay per chunk would overflow float32 exponentials (and
-  internal compute uses float32 for bf16/fp16 safety), and request chunk sizes are capped
-  internally at 256. MPS forward+backward microbench (B1/T512/s64): H1 C64 **16 ms**
-  (10x) / C256 **10 ms** (65x); H8 C64 **37 ms** (8x) / C256 **112 ms** (9x) vs old
-  loops. LM A/B wall time for `memv3_delta` dropped 305->75.5 s (seed0) and 299->76.3 s
-  (seed1) with essentially identical losses (val 7.3633->7.3637, LBP 7.4848->7.4858);
-  `looped_memv3_delta` dropped 330->124 s. Extreme-decay adaptive sub-chunk regression
-  test added. **Cleanup (Dec 28):** removed the legacy delta Fenwick-stack path
-  (`delta_leaf`/`push_delta`/`_merge_delta`/`_query_delta`/`_forward_delta_fenwick` and
-  its decode branch), moved the delta vectorization safety bounds to module constants,
-  and made `associative_mem_rule="delta"` require `chunk_size > 0` at config/init time.
-  Full suite now **357 passed**.
+  over chunks (no per-token Python loop). Cumulative logs keep pairwise decays stable.
+  The CPU/CUDA path now uses fixed internal chunks (cap 64) with fp64 decay factors
+  centered at half the chunk log-decay (`_DELTA_DOUBLE_MAX_LOG_RANGE=500`, numerically
+  floored below that), eliminating the per-layer `.item()` host sync; MPS lacks float64
+  and keeps the fp32 adaptive-subchunk fallback (cap 256, `_DELTA_MAX_LOG_RANGE=60`).
+  Internal delta compute disables autocast and casts output back to input dtype. MPS
+  forward+backward microbench (B1/T512/s64): H1 C64 **16 ms** (10x) / C256 **10 ms**
+  (65x); H8 C64 **37 ms** (8x) / C256 **112 ms** (9x) vs old loops. LM A/B wall time for
+  `memv3_delta` dropped 305->75.5 s (seed0) and 299->76.3 s (seed1) with essentially
+  identical losses (val 7.3633->7.3637, LBP 7.4848->7.4858); `looped_memv3_delta`
+  dropped 330->124 s. **Cleanup/training optimizations (Dec 28):** removed the legacy
+  delta Fenwick-stack path (`delta_leaf`/`push_delta`/`_merge_delta`/`_query_delta`/
+  `_forward_delta_fenwick` and its decode branch), moved vectorization bounds to module
+  constants, made `associative_mem_rule="delta"` require `chunk_size > 0`, and dropped
+  the old `memv3` arm from `run_arm.py`/`cost_report.py` (historical results retained).
+  `train.py` gains `--amp` / `--amp_dtype` (mixed precision autocast with fp32 master
+  weights and fp32 AdamW states; `run_arm.py` defaults to fp32 + `--amp` on CUDA; use
+  `--no-amp` or explicit `--dtype` for pure-cast runs), and accumulates losses without
+  per-microstep `.item()`/`isfinite` host syncs (one sync per optimizer step). Full
+  suite now **357 passed**.
 
 Kaggle status note: v37 K=2 validation (tagged `e07b195`) is complete and archived in
 `results/memv3_kch.json` (+ logs in `results/memv3_kch/k2/`): K=2 reached val 5.3378 vs

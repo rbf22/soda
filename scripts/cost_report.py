@@ -2,7 +2,7 @@
 """Cost accounting for context-pathway arms: params, forward FLOPs/token, decode state.
 
 Usage:
-    python scripts/cost_report.py --arm memv3 --d_model 512 --n_layers 16
+    python scripts/cost_report.py --arm memv3_delta --d_model 512 --n_layers 16
     python scripts/cost_report.py --arm sliding_mem_large --json out.json
 
 Wraps ``scripts/run_arm.py`` so the model built matches the training arm exactly
@@ -299,7 +299,7 @@ def report(model, context_len: int = 2048, dtype_bytes: int = 4) -> dict:
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--arm", default="memv3", help=f"one of: {', '.join(run_arm.ARMS)}")
+    ap.add_argument("--arm", default="memv3_delta", help=f"one of: {', '.join(run_arm.ARMS)}")
     ap.add_argument("--smoke", action="store_true")
     ap.add_argument("--d_model", type=int, default=None)
     ap.add_argument("--n_layers", type=int, default=None)

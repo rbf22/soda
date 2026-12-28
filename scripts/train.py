@@ -13,6 +13,7 @@ import math
 import os
 import sys
 import time
+from contextlib import nullcontext
 
 import numpy as np
 import torch
@@ -94,20 +95,23 @@ def get_batch(data, ctx, batch_size, generator=None):
 
 
 @torch.no_grad()
-def estimate_loss(model, data, ctx, batch_size, eval_iters, device, generator=None):
+def estimate_loss(model, data, ctx, batch_size, eval_iters, device, generator=None,
+                  amp_ctx_factory=nullcontext):
     model.eval()
     losses = []
     for _ in range(eval_iters):
         x, y = get_batch(data, ctx, batch_size, generator=generator)
         x, y = x.to(device), y.to(device)
-        logits = model(x)
+        with amp_ctx_factory():
+            logits = model(x)
         losses.append(F.cross_entropy(logits.reshape(-1, VOCAB), y.reshape(-1)).item())
     model.train()
     return float(np.mean(losses))
 
 
 @torch.no_grad()
-def generate(model, tok, prompt, max_new, ctx, device, temperature=0.9):
+def generate(model, tok, prompt, max_new, ctx, device, temperature=0.9,
+             amp_ctx_factory=nullcontext):
     model.eval()
     ids = tok.encode(prompt, add_special_tokens=False)
     if not ids:
@@ -116,7 +120,8 @@ def generate(model, tok, prompt, max_new, ctx, device, temperature=0.9):
         if len(ids) >= ctx:
             ids = ids[-ctx + 1 :]
         x = torch.tensor([ids], dtype=torch.long, device=device)
-        logits = model(x)[0, -1]
+        with amp_ctx_factory():
+            logits = model(x)[0, -1]
         probs = F.softmax(logits / temperature, dim=-1)
         nxt = torch.multinomial(probs, 1).item()
         ids.append(nxt)
@@ -188,6 +193,9 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default=None)
     ap.add_argument("--dtype", default="float32")  # FLM default; float32 avoids Kaggle fp16 NaN; bf16 needs CUDA-Ampere
+    ap.add_argument("--amp", action="store_true",
+                    help="mixed precision autocast with fp32 master weights/optimizer")
+    ap.add_argument("--amp_dtype", default="bfloat16", choices=["bfloat16", "float16"])
     ap.add_argument("--resume", default=None, help="checkpoint to resume (model+optimizer+step+RNG)")
     ap.add_argument("--samples", type=int, default=2)
     ap.add_argument("--sample_len", type=int, default=80)
@@ -198,8 +206,20 @@ def main():
     np.random.seed(args.seed)
 
     device = args.device or ("cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu"))  # Kaggle/CUDA first; NOT silent-CPU
+    device_type = device.type if isinstance(device, torch.device) else device.split(":")[0]
     dtype = getattr(torch, args.dtype)
-    print(f"device={device} dtype={args.dtype} model={args.model}", flush=True)
+    amp_dtype = getattr(torch, args.amp_dtype)
+    amp_enabled = bool(args.amp)
+    if amp_enabled and device_type not in ("cuda", "cpu"):
+        print(f"warning: --amp supports cuda/cpu, disabling on {device_type}", flush=True)
+        amp_enabled = False
+    if amp_enabled and dtype != torch.float32:
+        print(f"warning: --amp expects fp32 master weights (--dtype float32), got {args.dtype}", flush=True)
+    amp_ctx_factory = (
+        (lambda: torch.autocast(device_type=device_type, dtype=amp_dtype))
+        if amp_enabled else nullcontext
+    )
+    print(f"device={device} dtype={args.dtype} amp={'on:'+args.amp_dtype if amp_enabled else 'off'} model={args.model}", flush=True)
 
     model = build_model(args).to(device).to(dtype)
     n_params = count_params(model)
@@ -273,28 +293,30 @@ def main():
             g["lr"] = lr
 
         opt.zero_grad(set_to_none=True)
-        loss_accum = 0.0
+        loss_accum = torch.zeros((), device=device, dtype=torch.float32)
         for _micro in range(args.grad_accum):
             x, y = get_batch(train_data, args.ctx, args.batch_size, generator=train_gen)
             x, y = x.to(device), y.to(device)
-            if args.n_loops > 1 and args.loop_aux_weight > 0:
-                logits, li_logits = model.forward_aux(x)
-                loss = F.cross_entropy(logits.reshape(-1, VOCAB), y.reshape(-1))
-                if li_logits:
-                    aux = sum(F.cross_entropy(lp.reshape(-1, VOCAB), y.reshape(-1))
-                              for lp in li_logits) / len(li_logits)
-                    loss = loss + args.loop_aux_weight * aux
-            else:
-                logits = model(x)
-                loss = F.cross_entropy(logits.reshape(-1, VOCAB), y.reshape(-1))
-            if not torch.isfinite(loss):
-                print(f"step {step}: NON-FINITE LOSS {loss.item()}; aborting", flush=True)
-                with open(log_path, "a") as f:
-                    f.write(json.dumps({"event": "nan", "step": step}) + "\n")
-                sys.exit(1)
-            loss_accum += loss.item()
+            with amp_ctx_factory():
+                if args.n_loops > 1 and args.loop_aux_weight > 0:
+                    logits, li_logits = model.forward_aux(x)
+                    loss = F.cross_entropy(logits.reshape(-1, VOCAB), y.reshape(-1))
+                    if li_logits:
+                        aux = sum(F.cross_entropy(lp.reshape(-1, VOCAB), y.reshape(-1))
+                                  for lp in li_logits) / len(li_logits)
+                        loss = loss + args.loop_aux_weight * aux
+                else:
+                    logits = model(x)
+                    loss = F.cross_entropy(logits.reshape(-1, VOCAB), y.reshape(-1))
+            loss_accum = loss_accum + loss.detach().float()
             (loss / args.grad_accum).backward()
             tokens_seen += x.numel()
+        train_loss = (loss_accum / args.grad_accum).item()  # single sync per optimizer step
+        if not math.isfinite(train_loss):
+            print(f"step {step}: NON-FINITE LOSS {train_loss}; aborting", flush=True)
+            with open(log_path, "a") as f:
+                f.write(json.dumps({"event": "nan", "step": step}) + "\n")
+            sys.exit(1)
         grad_norm = torch.nn.utils.clip_grad_norm_(clip_params, args.clip).item()
         if args.max_grad_norm_skip > 0 and grad_norm > args.max_grad_norm_skip:
             skipped_steps += 1
@@ -303,10 +325,10 @@ def main():
                 f.write(json.dumps({"event": "grad_skip", "step": step, "grad_norm": grad_norm}) + "\n")
             continue
         opt.step()
-        train_loss = loss_accum / args.grad_accum
 
         if step % args.eval_interval == 0 or step == args.max_steps:
-            val_loss = estimate_loss(model, val_data, args.ctx, args.batch_size, args.eval_iters, device, generator=eval_gen)
+            val_loss = estimate_loss(model, val_data, args.ctx, args.batch_size, args.eval_iters,
+                                     device, generator=eval_gen, amp_ctx_factory=amp_ctx_factory)
             dt = time.time() - t0
             tok_s = tokens_seen / dt
             rec = {
@@ -368,7 +390,8 @@ def main():
         load_checkpoint(os.path.join(args.out_dir, "best.pt"), model, map_location=device)
         with open(samples_path, "w") as f:
             for i in range(args.samples):
-                text = generate(model, tok, args.prompt, args.sample_len, args.ctx, device)
+                text = generate(model, tok, args.prompt, args.sample_len, args.ctx, device,
+                                amp_ctx_factory=amp_ctx_factory)
                 f.write(f"--- sample {i} ---\n{text}\n\n")
                 print(f"sample {i}: {text[:120]}...", flush=True)
 

@@ -33,8 +33,10 @@ from .tree import RMSNorm, next_power_of_two
 AssocBlock = Tuple[int, torch.Tensor, Optional[torch.Tensor], Optional[torch.Tensor]]
 
 # Vectorized delta scan safety bounds.
-_DELTA_MAX_LOG_RANGE = 60.0       # exp(60) ~ 1e26, safe in float32 intermediates
-_DELTA_MAX_INTERNAL_CHUNK = 256   # cap C^2 intra-chunk matrices for large requested chunks
+_DELTA_MAX_LOG_RANGE = 60.0       # fp32 fallback (MPS): exp(60) ~ 1e26 safe in fp32
+_DELTA_MAX_INTERNAL_CHUNK = 256
+_DELTA_DOUBLE_MAX_LOG_RANGE = 500.0   # fp64 factors: masked product exp(500) ~ 1e217 safe
+_DELTA_DOUBLE_MAX_CHUNK = 64          # fixed internal chunk for the sync-free path
 
 
 def _fenwick_prefix(leaves: torch.Tensor, L: int) -> torch.Tensor:
@@ -256,7 +258,113 @@ class AssociativeMemory(nn.Module):
     def _chunked_delta_prefix(self, q: torch.Tensor, key: torch.Tensor, v: torch.Tensor,
                               w: torch.Tensor, a: torch.Tensor,
                               init_state: Optional[torch.Tensor] = None):
-        """Exclusive RWKV-7 delta-rule prefix readout, vectorized chunkwise.
+        """Delta prefix readout; disables autocast and picks the sync-free CPU/CUDA path."""
+        device = q.device
+        if device.type in ("cuda", "cpu") and torch.is_autocast_enabled(device.type):
+            with torch.autocast(device_type=device.type, enabled=False):
+                return self._chunked_delta_prefix_impl(q, key, v, w, a, init_state)
+        return self._chunked_delta_prefix_impl(q, key, v, w, a, init_state)
+
+    def _chunked_delta_prefix_impl(self, q, key, v, w, a, init_state):
+        if q.device.type == "mps":
+            return self._chunked_delta_prefix_mps(q, key, v, w, a, init_state)
+        return self._chunked_delta_prefix_fp64(q, key, v, w, a, init_state)
+
+    def _chunked_delta_prefix_fp64(self, q: torch.Tensor, key: torch.Tensor, v: torch.Tensor,
+                                   w: torch.Tensor, a: torch.Tensor,
+                                   init_state: Optional[torch.Tensor] = None):
+        """Sync-free vectorized delta scan using fixed internal chunks and fp64 decay factors.
+
+        The pairwise-decay factors use log-decay centered at half the chunk's total log
+        decay, so both factors stay within exp(±250) for up to
+        ``_DELTA_DOUBLE_MAX_LOG_RANGE`` log-decay range; very fast decays are floored at
+        the same safe bound. Only the factor products (M, scores) are computed in fp64
+        and immediately cast to fp32; triangular solves, state carry, and readouts stay
+        fp32.
+        """
+        B, T, H, s = q.shape
+        wdim = v.shape[-1]
+        C = self.chunk_size
+        if C <= 0:
+            raise ValueError("_chunked_delta_prefix requires chunk_size > 0")
+        device = q.device
+        dtype_out = q.dtype
+        if T == 0:
+            S0 = (torch.zeros(B, H, s, wdim, device=device, dtype=dtype_out)
+                  if init_state is None else init_state.to(device=device, dtype=dtype_out))
+            return q.new_zeros((B, 0, H, wdim)), S0
+
+        qf, kf, vf, wf, af = (x.float() for x in (q, key, v, w, a))
+        L = min(C, _DELTA_DOUBLE_MAX_CHUNK)
+        pad = (-T) % L
+        if pad:
+            qf = F.pad(qf, (0, 0, 0, 0, 0, pad))
+            kf = F.pad(kf, (0, 0, 0, 0, 0, pad))
+            vf = F.pad(vf, (0, 0, 0, 0, 0, pad))
+            af = F.pad(af, (0, 0, 0, 0, 0, pad))
+            wf = F.pad(wf, (0, 0, 0, 0, 0, pad), value=1.0)
+        Tp = T + pad
+        n = Tp // L
+
+        def to_chunks(x):
+            return x.reshape(B, n, L, H, x.shape[-1]).permute(0, 1, 3, 2, 4)
+
+        qc, kc, vc, ac, wc = (to_chunks(x) for x in (qf, kf, vf, af, wf))
+        logw = torch.log(wc.double().clamp_min(1e-30))
+        logw = logw.clamp_min(-_DELTA_DOUBLE_MAX_LOG_RANGE / L)
+        logG = logw.cumsum(dim=-2)
+        logG_prev = torch.cat(
+            [torch.zeros_like(logG[..., :1, :]), logG[..., :-1, :]], dim=-2)
+        logG_last = logG[..., -1:, :]
+        ref = 0.5 * logG_last
+        kd = kc.double()
+        akd = ac.double() * kd
+        A_vec = akd * torch.exp(logG_prev - ref)
+        B_pair = kd * torch.exp(ref - logG)
+        M = torch.einsum("...id,...jd->...ij", A_vec, B_pair).float()
+        q_vec = qc.double() * torch.exp(logG_prev - ref)
+        scores = torch.einsum("...id,...jd->...ij", q_vec, B_pair).float()
+
+        Gprev = torch.exp(logG_prev.float())
+        G_last = torch.exp(logG_last.float()).squeeze(-2)
+        B_final = kc * torch.exp((logG_last - logG).float())
+        ak = ac * kc
+        A_state = ak * Gprev
+
+        mask = torch.tril(torch.ones(L, L, device=device, dtype=torch.bool), diagonal=-1)
+        eye = torch.eye(L, device=device, dtype=torch.float32)
+        Tmat = torch.where(mask, M, torch.zeros_like(M)) + eye
+        U = torch.linalg.solve_triangular(Tmat, vc, upper=False, unitriangular=True)
+        Y = torch.linalg.solve_triangular(Tmat, A_state, upper=False, unitriangular=True)
+        Q_chunk = torch.einsum("...jd,...jw->...dw", B_final, U)
+        BtY = torch.einsum("...jd,...je->...de", B_final, Y)
+        P_chunk = torch.diag_embed(G_last) - BtY
+
+        if init_state is None:
+            S = torch.zeros(B, H, s, wdim, device=device, dtype=torch.float32)
+        else:
+            S = init_state.to(device=device, dtype=torch.float32)
+        T_ins = []
+        for c in range(n):
+            T_ins.append(S)
+            S = torch.einsum("bhde,bhew->bhdw", P_chunk[:, c], S) + Q_chunk[:, c]
+        S_final = S
+        T_in_all = torch.stack(T_ins, dim=1)
+
+        W = U - torch.einsum("...id,...dw->...iw", Y, T_in_all)
+        scores = torch.where(mask, scores, torch.zeros_like(scores))
+        intra = torch.einsum("...ij,...jw->...iw", scores, W)
+        qG = qc * Gprev
+        inter = torch.einsum("...id,...dw->...iw", qG, T_in_all)
+        raw = (inter + intra).permute(0, 1, 3, 2, 4).reshape(B, Tp, H, wdim)[:, :T]
+        return raw.to(dtype_out), S_final.to(dtype_out)
+
+    def _chunked_delta_prefix_mps(self, q: torch.Tensor, key: torch.Tensor, v: torch.Tensor,
+                                  w: torch.Tensor, a: torch.Tensor,
+                                  init_state: Optional[torch.Tensor] = None):
+        """fp32 adaptive fallback for MPS (Metal has no float64 support).
+
+        Exclusive RWKV-7 delta-rule prefix readout, vectorized chunkwise.
 
         ``q, key, w, a``: ``[B, T, H, s]``; ``v``: ``[B, T, H, w_dim]``;
         ``init_state``: optional inclusive ``T [B, H, s, w_dim]`` carried across chunks.

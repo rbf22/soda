@@ -6,8 +6,7 @@ built on top of ``scripts/train.py``. All GT arms share the tree token pathway
 (leaf/gate MLPs with 2x widths, ``pna`` gates, d512/n16/ctx2048 by default) and
 differ only in the context pathway switches:
 
-  memv3                   tree + small memory (state 64, 1 head, no decay): the current baseline
-  memv3_delta             memv3 with RWKV-7 delta-rule associative memory (chunked)
+  memv3_delta             tree + small memory (state 64, 1 head) RWKV-7 delta-rule (chunked)
   looped_memv3            half the unique layers looped twice (weight-tied) + per-LI heads
   looped_memv3_delta      looped_memv3 with delta-rule memory
   tree_only               tree, no associative memory
@@ -25,8 +24,8 @@ differ only in the context pathway switches:
 
 Usage:
     python scripts/run_arm.py --list
-    python scripts/run_arm.py --arm memv3 --data_dir /path/to/data --out_dir results/arms
-    python scripts/run_arm.py --arm memv3 --dry_run
+    python scripts/run_arm.py --arm memv3_delta --data_dir /path/to/data --out_dir results/arms
+    python scripts/run_arm.py --arm memv3_delta --dry_run
     python scripts/run_arm.py --arm all --smoke          # tiny local build/train check
 
 Arm names accept an optional ``:seed`` suffix (e.g. ``memv3:1``); the seed is
@@ -65,7 +64,6 @@ MEM_COMMON = [
 ]
 
 ARMS = [
-    "memv3",
     "memv3_delta",
     "looped_memv3",
     "looped_memv3_delta",
@@ -109,7 +107,9 @@ def _common_train_args(a) -> list[str]:
         "--wd", str(a.wd),
         "--seed", str(a.seed),
         "--dtype", a.dtype,
-    ] + (["--device", a.device] if a.device else [])
+        "--amp_dtype", a.amp_dtype,
+    ] + (["--amp"] if getattr(a, "amp", False) else []) \
+      + (["--device", a.device] if a.device else [])
 
 
 def _small_mem_args(a) -> list[str]:
@@ -183,9 +183,7 @@ def build_arm_args(arm: str, a) -> list[str]:
     args = _gt_base(a, out_dir, n_layers=max(1, a.n_layers // 2) if looped else None)
     loop_args = ["--n_loops", "2", "--loop_aux_weight", "0.1"] if looped else []
     tree_off = ["--no-tree_context"]
-    if arm == "memv3":
-        args += _small_mem_args(a)
-    elif arm == "memv3_delta":
+    if arm == "memv3_delta":
         args += _delta_small_mem_args(a)
     elif arm == "looped_memv3":
         args += _small_mem_args(a) + loop_args
@@ -214,7 +212,7 @@ def build_arm_args(arm: str, a) -> list[str]:
 
 def parse_args(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--arm", default="memv3", help="arm name, ``name:seed``, or ``all``")
+    ap.add_argument("--arm", default="memv3_delta", help="arm name, ``name:seed``, or ``all``")
     ap.add_argument("--list", action="store_true", help="list arms and exit")
     ap.add_argument("--smoke", action="store_true", help="tiny local preset (build/train check)")
     ap.add_argument("--dry_run", action="store_true", help="print commands without running")
@@ -222,6 +220,9 @@ def parse_args(argv=None):
     ap.add_argument("--out_dir", default="results/arms")
     ap.add_argument("--device", default=None)
     ap.add_argument("--dtype", default=None)
+    ap.add_argument("--amp", action=argparse.BooleanOptionalAction, default=None,
+                    help="mixed precision autocast with fp32 master weights (default on for cuda)")
+    ap.add_argument("--amp_dtype", default="bfloat16", choices=["bfloat16", "float16"])
     for k, v in DEFAULTS.items():
         ap.add_argument(f"--{k}", type=type(v), default=v)
     ap.add_argument("--sliding_window", type=int, default=256)
@@ -237,8 +238,12 @@ def parse_args(argv=None):
             setattr(a, k, v)
         a.device = a.device or "cpu"
         a.dtype = a.dtype or "float32"
+        if a.amp is None:
+            a.amp = False
     else:
-        a.dtype = a.dtype or ("bfloat16" if (a.device or "cuda") == "cuda" else "float32")
+        a.dtype = a.dtype or "float32"
+        if a.amp is None:
+            a.amp = ((a.device or "cuda") == "cuda") and a.dtype == "float32"
     return a
 
 
