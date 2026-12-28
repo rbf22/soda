@@ -1,0 +1,209 @@
+{
+  "300step_2seed": {
+    "looped_n2_aux01_li": {
+      "n_seeds": 2,
+      "params": 556016,
+      "per_li_loss": {
+        "li1": 3.747,
+        "li2": 3.6078,
+        "final": 3.577
+      },
+      "agreement_li1": 0.4728,
+      "agreement_li2": 0.7285,
+      "mean_accepted_block4_li2": 2.0461,
+      "individual_final": [
+        3.576,
+        3.578
+      ]
+    },
+    "looped_n2_aux0_li": {
+      "n_seeds": 2,
+      "params": 556016,
+      "per_li_loss": {
+        "li1": 4.1822,
+        "li2": 4.1749,
+        "final": 3.6348
+      },
+      "agreement_li1": 0.0233,
+      "agreement_li2": 0.0117,
+      "mean_accepted_block4_li2": 0.0138,
+      "individual_final": [
+        3.6519,
+        3.6177
+      ]
+    },
+    "looped_n2_aux01_shared": {
+      "n_seeds": 2,
+      "params": 547824,
+      "per_li_loss": {
+        "li1": 3.7536,
+        "li2": 3.6324,
+        "final": 3.6324
+      },
+      "agreement_li1": 0.4848,
+      "agreement_li2": 1.0,
+      "mean_accepted_block4_li2": 4.0,
+      "individual_final": [
+        3.6608,
+        3.6041
+      ]
+    },
+    "unlooped_n2": {
+      "n_seeds": 2,
+      "params": 547824,
+      "per_li_loss": {
+        "li1": 3.3125,
+        "final": 3.3125
+      },
+      "agreement_li1": 1.0,
+      "agreement_li2": 0,
+      "individual_final": [
+        3.2721,
+        3.3529
+      ],
+      "mean_accepted_block4_li1": 4.0
+    },
+    "unlooped_n4": {
+      "n_seeds": 2,
+      "params": 1091488,
+      "per_li_loss": {
+        "li1": 3.398,
+        "final": 3.398
+      },
+      "agreement_li1": 1.0,
+      "agreement_li2": 0,
+      "individual_final": [
+        3.389,
+        3.407
+      ],
+      "mean_accepted_block4_li1": 4.0
+    },
+    "looped_n2_aux01_li_delta": {
+      "n_seeds": 2,
+      "params": 560146,
+      "per_li_loss": {
+        "li1": 3.8574,
+        "li2": 3.5502,
+        "final": 3.5158
+      },
+      "agreement_li1": 0.3611,
+      "agreement_li2": 0.7335,
+      "mean_accepted_block4_li2": 2.0468,
+      "individual_final": [
+        3.5033,
+        3.5283
+      ]
+    },
+    "unlooped_n2_delta": {
+      "n_seeds": 2,
+      "params": 551954,
+      "per_li_loss": {
+        "li1": 3.204,
+        "final": 3.204
+      },
+      "agreement_li1": 1.0,
+      "agreement_li2": 0,
+      "individual_final": [
+        3.1811,
+        3.2269
+      ],
+      "mean_accepted_block4_li1": 4.0
+    }
+  },
+  "1000step_seed0": {
+    "looped_n2_aux01_li_1000": {
+      "per_li_loss": {
+        "li1": 2.5546,
+        "li2": 2.3316,
+        "final": 2.3422
+      },
+      "agreement": {
+        "li1": 0.6489,
+        "li2": 0.854
+      },
+      "speculative_acceptance": {
+        "li1": {
+          "accept_at_k": {
+            "1": 0.6489,
+            "2": 0.3359,
+            "3": 0.2332,
+            "4": 0.1357
+          },
+          "mean_accepted_per_block": {
+            "1": 0.6489,
+            "2": 0.9849,
+            "3": 1.2181,
+            "4": 1.3538
+          }
+        },
+        "li2": {
+          "accept_at_k": {
+            "1": 0.854,
+            "2": 0.7216,
+            "3": 0.6286,
+            "4": 0.5389
+          },
+          "mean_accepted_per_block": {
+            "1": 0.854,
+            "2": 1.5757,
+            "3": 2.2043,
+            "4": 2.7432
+          }
+        }
+      },
+      "params": 556016
+    },
+    "unlooped_n2_1000": {
+      "per_li_loss": {
+        "li1": 2.3185,
+        "final": 2.3185
+      },
+      "agreement": {
+        "li1": 1.0
+      },
+      "speculative_acceptance": {
+        "li1": {
+          "accept_at_k": {
+            "1": 1.0,
+            "2": 1.0,
+            "3": 1.0,
+            "4": 1.0
+          },
+          "mean_accepted_per_block": {
+            "1": 1.0,
+            "2": 2.0,
+            "3": 3.0,
+            "4": 4.0
+          }
+        }
+      },
+      "params": 547824
+    },
+    "unlooped_n4_1000": {
+      "per_li_loss": {
+        "li1": 2.2433,
+        "final": 2.2433
+      },
+      "agreement": {
+        "li1": 1.0
+      },
+      "speculative_acceptance": {
+        "li1": {
+          "accept_at_k": {
+            "1": 1.0,
+            "2": 1.0,
+            "3": 1.0,
+            "4": 1.0
+          },
+          "mean_accepted_per_block": {
+            "1": 1.0,
+            "2": 2.0,
+            "3": 3.0,
+            "4": 4.0
+          }
+        }
+      },
+      "params": 1091488
+    }
+  }
+}

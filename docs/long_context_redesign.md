@@ -214,8 +214,11 @@ restore -> replay-accepted-only matching sequential greedy decoding exactly.
 stack == chunked, decode/streaming parity, repeated-key saturation, gradients, config
 validation), `tests/test_looping.py` (parameter tying/head counts, per-LI logits, decode
 and streaming parity, gradients), `tests/test_speculative_rollback.py` (bit-identical
-rollback, repeatable branches, no-replay restore, full greedy speculative loop). Full
-suite: **352 passed** locally (`PYTHONPATH=src python3 -m pytest -q`). Smoke
+rollback, repeatable branches, no-replay restore, full greedy speculative loop; plus
+low-precision bf16/fp16 delta forward/decode and long repeated-key stability, chunk sizes
+through 1024 including learned-softplus streaming, and snapshot isolation when the base
+session advances / multiple live snapshots). Full
+suite: **359 passed** locally (`PYTHONPATH=src python3 -m pytest -q`). Smoke
 `run_arm.py` checks for `memv3_delta`, `looped_memv3`, `looped_memv3_delta`, and
 `mem_only_large_delta` complete 4 steps on CPU; `probe_delta_rule.py --quick` and
 `probe_looping.py --quick` run end-to-end (quick runs are structural smoke checks only,
@@ -257,6 +260,41 @@ quick probes passed (`scripts/kaggle_validation.sh`; status in
   (14.40 GiB allocated, 20 MiB request denied; 8 heads x 64 state) — do not run that arm
   at d512/ctx2048 on T4 without shrinking ctx/batch or using a larger GPU. Four steps is
   a memory/runtime smoke only, not a quality signal.
+
+**Follow-up checks (Dec 28 2026, commit `af977a7`+):**
+- **Low precision / chunk / resume:** delta scan+decode in bf16/fp16 finite and close to
+  fp32 (tests added); long repeated-key fp16 recurrence bounded; chunk sizes
+  1..1024 and learned-softplus streaming match (tests added); `--resume` at step 2 -> 4
+  verified for `memv3_delta` and `looped_memv3_delta` (strict checkpoint load including
+  delta `w/a` params and `li_heads`, finite loss continuing).
+- **Rollback edge cases / snapshot cost:** added tests for base-session advancing after a
+  snapshot, snapshot taken after a restore, and multiple live snapshots restored in any
+  order (batch 3, delta+loops+sliding and tree-stack configs); all bit-identical.
+  Snapshot benchmark (d128/n4, 2 loops, delta+sliding, 33-token prefill): 270 KB live
+  decoder tensors, 144 tensor references; snapshot ~4 us, restore ~5 us, zero tensor copy.
+- **Looping ablations (`results/looping_ablations/summary.json`, probe_looping 300 steps
+  d64/n2/state16, 2 seeds):** aux loss + per-LI heads: LI1 3.747 / LI2 3.608 / final
+  3.577; aux=0 per-LI heads stay at random (LI1 4.182, agreement 2.3%); shared heads aux
+  0.1 final 3.632; unlooped n2 (same unique params ~548k) **3.313**; unlooped n4 (same
+  effective depth, ~1.09M params) **3.398**. So looping is worse than unlooped at this
+  budget. At 1000 steps (seed0) gap narrows: looped 2.342 vs unlooped n2 2.319 vs
+  unlooped n4 2.243 (still not a cost-normalized win). Delta helps both: unlooped n2
+  delta 3.204 vs additive 3.313; looped delta 3.516 vs looped additive 3.577. Theoretical
+  speculative acceptance (teacher-forced greedy blocks, 300-step 2-seed): LI2 draft
+  accepts 0.729 at k=1 / mean 2.05 tokens per 4-token block (delta looped ~same 2.05);
+  at 1000 steps LI2 agreement 0.854, mean 2.74/4. Aux loss is essential for useful LI
+  drafts; actual speedup not yet measured because reference decoder has no early-exit
+  loop path.
+- **Small LM A/B (`results/lm_ab/summary.json`, d128/n4/ctx256 bs4, 300 steps, MPS
+  fp32, data/smoke, 2 seeds for core pair):** `memv3` best val **7.476** / 20-batch
+  position-bucket loss 7.511 / wall 86 s; `memv3_delta` best val **7.375** / LBP 7.500 /
+  wall 302 s (chunk 64; ~3.5x slower). Delta train/val loss is consistently ~0.10 lower
+  on both seeds, but 20-batch LBP gain is small/noisy (~0.011). Seed0 looped arms:
+  `looped_memv3` val 7.494 / LBP 7.506 / 127 s; `looped_memv3_delta` val 7.360 / LBP
+  7.430 / 330 s — no cost-normalized win over unlooped delta (3.5x params 20.7M vs 9.2M).
+  The delta chunk scan's Python loops make it ~3-10x slower than additive at chunk 64-256
+  (T4 smoke ~190 tok/s vs ~1900 tok/s mem baseline); optimize/vectorize the scan (or
+  revisit chunk size) before Lambda scaling.
 
 Kaggle status note: v37 K=2 validation (tagged `e07b195`) is complete and archived in
 `results/memv3_kch.json` (+ logs in `results/memv3_kch/k2/`): K=2 reached val 5.3378 vs

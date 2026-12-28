@@ -1,0 +1,88 @@
+{
+  "config": {
+    "d_model": 64,
+    "n_layers": 2,
+    "n_loops": 1,
+    "state": 16,
+    "heads": 2,
+    "chunk_size": 16,
+    "loop_li_heads": true,
+    "steps": 1000,
+    "batch": 16,
+    "seq_len": 64,
+    "aux_weight": 0.0,
+    "mem_rule": "additive",
+    "seed": 0,
+    "params": 547824,
+    "quick": false
+  },
+  "device": "mps",
+  "wall_s": 45.5,
+  "buckets": [
+    [
+      0,
+      8
+    ],
+    [
+      8,
+      16
+    ],
+    [
+      16,
+      32
+    ],
+    [
+      32,
+      64
+    ]
+  ],
+  "overall": {
+    "final": [
+      2857.513397216797,
+      2262.402099609375,
+      4480.0860595703125,
+      9096.59619140625
+    ]
+  },
+  "by_position": {
+    "0-8": {
+      "final": 2.7905,
+      "li1": 2.7905
+    },
+    "8-16": {
+      "final": 2.2094,
+      "li1": 2.2094
+    },
+    "16-32": {
+      "final": 2.1875,
+      "li1": 2.1875
+    },
+    "32-64": {
+      "final": 2.2925,
+      "li1": 2.2925
+    }
+  },
+  "per_li_loss": {
+    "li1": 2.3185,
+    "final": 2.3185
+  },
+  "li_greedy_agreement_with_final": {
+    "li1": 1.0
+  },
+  "speculative_acceptance": {
+    "li1": {
+      "accept_at_k": {
+        "1": 1.0,
+        "2": 1.0,
+        "3": 1.0,
+        "4": 1.0
+      },
+      "mean_accepted_per_block": {
+        "1": 1.0,
+        "2": 2.0,
+        "3": 3.0,
+        "4": 4.0
+      }
+    }
+  }
+}

@@ -232,7 +232,7 @@ def test_delta_chunk_size_invariance_and_streaming(collect_z, extra):
     u = torch.randn(2, 37, 16)
     outs = {}
     with torch.no_grad():
-        for c in (1, 2, 3, 5, 8, 16, 32, 64, 128, 256):
+        for c in (1, 2, 3, 5, 8, 16, 32, 64, 128, 256, 512, 1024):
             m.chunk_size = c
             outs[c] = m(u)
             out_chunk, state = m.forward_chunk(u[:, :13], None)
