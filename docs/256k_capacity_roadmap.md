@@ -64,7 +64,14 @@ d512 n16 ctx256, 300 steps, bs8, seed 0: `4×16` best val **6.8519** vs `1×64` 
 (−0.21 nats; better at every eval 100/200/300: 7.329/7.012/6.852 vs 7.557/7.242/7.061), same
 params (283.89M vs 283.89M) and wall (585 s vs 581 s). Low-power screening (300 steps, 1 seed,
 ctx256; kernel status ERROR afterwards due to disk-full preserving checkpoints, not training).
-Next: d512/ctx2048 multi-head validation run capped at 1400 steps (v35; safe under T4 session limit) + loss-by-position vs v27 (state 16) and transformer.
+**d512/ctx2048 multi-head validation (v35, complete, `results/memv3_mh.json`):** state 64 = 4×16,
+bs1×ga16, 1400-step cosine, 45.9M tokens. mem **5.3596** @1400 vs transformer control **4.7677**
+(relative gap 0.592); v27 state-16 baseline at the same step was 5.1866 vs tr 4.58 (gap 0.607),
+with its transformer control also 0.188 better at @1400 — v35's shorter cosine (1400 vs 2000)
+confounds absolute comparison, but relative gap is essentially unchanged: modestly ahead through
+step 500, then no clear LM win from 4×16 over state 16. Loss-by-position eval pending (CPU v7)
+to see whether the 16–256 retrieval plateau moves. **v37 K-channel LM pair:** K=4 **OOM at first
+backward** on T4 (14.41 GiB used) — does not fit d512/ctx2048; K=2 running (~1257 tok/s, ETA ~04:00).
 
 **Redirect:** measure capacity via **loss-by-position on real LM checkpoints** (the 16–256
 retrieval gap is directly visible there), and attack the **single-vector readout** (Lever 1,
@@ -168,11 +175,11 @@ init-scale fix; architecture unchanged, initialization scale only.
    better per param? *(done Dec 2026, `results/multihead_suite_probe.json`, §2: 4-seed,
    4×16 `mem_count_unit_h4` MQAR8 mean 0.9336 vs 1×64 0.5487, counting N32/N128 ~1.0 both,
    N256 0.813 vs 0.929 (seed-sensitive); LM smoke v33 d512/ctx256/300: 4×16 6.852 vs 1×64
-   7.061. v34 seeds 2/3 complete; v35 1400-step d512/ctx2048 validation queued — compare
-   per-100 curve to v27 + loss-by-position.)*
+   7.061. v34 seeds 2/3 complete; v35 1400-step d512/ctx2048 validation complete: mem 5.3596
+   vs transformer 4.7677 @1400 — relative gap unchanged vs v27; loss-by-position pending.)*
 4. Multi-slot K ∈ {2,4,8} block bank on the suite (MQAR8 + counting) + a local LM smoke
    (d512) to check the 16–256 slope moves. *(gates v36 done: K=2/4 preserve, K=8 fails; LM
-   K=2/4 vs K=1 d512/ctx2048 1400-step runs v37 in flight; loss-by-position next.)*
+   K=2/4 vs K=1 d512/ctx2048 1400-step runs v37: K=4 OOM on T4, K=2 in flight; loss-by-position next.)*
 5. Multi-slot + full-width mem + param-reallocation (reduced design) → pilot at ctx4096/8192,
    then a 1B-token cycled-ctx run with evals at 4K/16K/64K/256K.
 
