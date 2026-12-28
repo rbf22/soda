@@ -217,6 +217,31 @@ PYTHONPATH=src python3 -m pytest -q                                  # full suit
 python3 scripts/run_arm.py --arm all --smoke --out_dir /tmp/soda_arm_smoke
 ```
 
+**Kaggle validation (Dec 28 2026, commit `4e019e0`):** CPU sibling
+`rfenwick/sodacan-cpu-eval` v9 and T4 kernel `rfenwick/sodacan` v38 both completed.
+CPU/GPU pytest: 331 passed, 4 skipped (Python 3.13); arm dry-run, cost reports, and both
+quick probes passed (`scripts/kaggle_validation.sh`; status in
+`results/kaggle_validation_v38_status.txt`).
+
+- **Delta rule counting gate (`results/probe_delta_rule.json`, 800 steps, d64/n2/state32):**
+  additive 0.995 / 0.254 / 0.252 vs delta **1.000 / 0.800 / 0.734** at counting
+  N=32/128/256. The delta rule preserves long-range counting (the exact additive count
+  register keeps N=256 well above the additive baseline). **MQAR is inconclusive:** both
+  rules stayed at chance (additive 0.060/0.057, delta 0.080/0.067 for 8/32 pairs); this
+  32-key/16-value probe at 800 steps/lr3e-4 is too hard — the earlier easy MQAR probe
+  (8 keys/4 values, 4 train pairs) needed 4000 steps at lr1e-3. Need a longer/easier MQAR
+  follow-up before reading delta vs additive on recall.
+- **Loop probe (`results/probe_looping.json`, 300 steps, n_loops=2, d64/n2):** per-LI
+  loss li1 3.783, li2 3.605, final 3.580; greedy agreement with final li1 46.7%,
+  li2 76.6% — later loops improve monotonically and LI2 is a useful draft head.
+- **T4 realistic-config arm smokes (d512/ctx2048/bs1xga16, 4 steps, 131k tokens):**
+  `memv3_delta` (192.6M params) val 10.191 -> 9.811 at ~190 tok/s, 696s;
+  `looped_memv3_delta` (160.7M params, 8 unique layers x 2 loops) val 10.352 -> 10.012
+  at ~188 tok/s, 701s. `mem_only_large_delta` OOMed at the first backward on T4
+  (14.40 GiB allocated, 20 MiB request denied; 8 heads x 64 state) — do not run that arm
+  at d512/ctx2048 on T4 without shrinking ctx/batch or using a larger GPU. Four steps is
+  a memory/runtime smoke only, not a quality signal.
+
 Kaggle status note: v37 K=2 validation (tagged `e07b195`) is complete and archived in
 `results/memv3_kch.json` (+ logs in `results/memv3_kch/k2/`): K=2 reached val 5.3378 vs
 v35 K=1 5.3596 (transformer control 4.7677) at 1.55x wall time/step and +8.8% params —
