@@ -103,6 +103,50 @@ class TreeMixerLayer(nn.Module):
         # tree pathway removed: the token output sees a zero prefix context instead
         self.tree_context = config.tree_context
 
+    def forward_chunk(self, x: torch.Tensor, state=None, position: int = 0):
+        """Streaming chunk forward for the tree-off configuration.
+
+        Carries the chunkwise associative memory state and the sliding-attention KV
+        cache across chunks (``state`` is ``None`` or ``(assoc_state, sliding_cache)``),
+        so logits match a single parallel forward over the concatenated chunks.
+        """
+        if self.config.tree_context:
+            raise NotImplementedError("streaming chunk prefill requires tree_context=False")
+        if self.local_attn is not None:
+            raise NotImplementedError("streaming chunk prefill does not support local_attn_block yet")
+        assoc_state, sliding_cache, prev_norm = (None, None, None) if state is None else state
+        xn = self.norm1(x)
+        if self.config.use_shift:
+            prev = torch.zeros_like(xn[:, :1]) if prev_norm is None else prev_norm
+            x_prev = torch.cat([prev, xn[:, :-1]], dim=1)
+            u_raw = self.leaf.forward_normalized(x_prev, xn)
+        else:
+            u_raw = self.leaf.forward_normalized(None, xn)
+        if self.config.node_channels > 1:
+            u = u_raw.mean(dim=-2) * self.channel_scale
+        else:
+            u = u_raw
+        P = torch.zeros((u.shape[0], u.shape[1], self.tok_out.context_dim),
+                        device=u.device, dtype=u.dtype)
+        tree_out = self.tok_out(u, P)
+        new_assoc = None
+        if self.assoc_mem is not None:
+            if self.config.associative_mem_chunk_size <= 0:
+                raise NotImplementedError(
+                    "streaming chunk prefill with memory requires associative_mem_chunk_size > 0")
+            mem_out, new_assoc = self.assoc_mem.forward_chunk(u, assoc_state)
+            tree_out = tree_out + mem_out
+        x = x + tree_out
+        new_sliding = None
+        if self.sliding_attn is not None:
+            s_out, new_sliding = self.sliding_attn.forward_chunk(
+                self.norm_sliding(x), sliding_cache, position)
+            x = x + s_out
+        if self.swiglu is not None:
+            x = x + self.swiglu(self.norm2(x))
+        new_prev = xn[:, -1:]
+        return x, (new_assoc, new_sliding, new_prev)
+
     def _merge_scalar(self, level: int, a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
         if self.config.share_across_levels:
             return self.merge(level, a, b)
@@ -288,3 +332,28 @@ class GTCausalLM(nn.Module):
         x = self.norm(x)
         logits = self.lm_head(x)
         return logits[:, :T]
+
+    def init_stream_state(self) -> dict:
+        """Initial state for :meth:`forward_chunk` (tree-off streaming prefill)."""
+        return {"position": 0, "layers": [None] * self.config.n_layers}
+
+    def forward_chunk(self, input_ids: torch.Tensor, state=None):
+        """Process a chunk with carried cross-chunk state; returns (logits, new_state).
+
+        Only the tree-off pathway is streamable for now (chunked/decayed memory +
+        sliding-window attention). ``position`` is tracked in ``state`` so RoPE uses
+        absolute positions across chunks and context can exceed ``max_train_len``.
+        """
+        if self.config.tree_context:
+            raise NotImplementedError("streaming chunk prefill requires tree_context=False")
+        if state is None:
+            state = self.init_stream_state()
+        position = state["position"]
+        layers = state["layers"]
+        x = self.emb(input_ids)
+        new_layers = []
+        for layer, st in zip(self.layers, layers):
+            x, ns = layer.forward_chunk(x, st, position)
+            new_layers.append(ns)
+        logits = self.lm_head(self.norm(x))
+        return logits, {"position": position + input_ids.shape[1], "layers": new_layers}

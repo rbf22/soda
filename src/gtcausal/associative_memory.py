@@ -261,10 +261,13 @@ class AssociativeMemory(nn.Module):
         # an extra value column of ones carries the key mass z = sum lam^(..) key
         return self.head_dim + (1 if self.collect_z else 0)
 
-    def _chunked_prefix(self, q: torch.Tensor, key: torch.Tensor, v: torch.Tensor, lam: torch.Tensor):
+    def _chunked_prefix(self, q: torch.Tensor, key: torch.Tensor, v: torch.Tensor, lam: torch.Tensor,
+                        init_state: Optional[torch.Tensor] = None):
         """Exclusive decayed prefix readout, computed chunk by chunk.
 
-        ``q``, ``key``: [B, T, H, s]; ``v``: [B, T, H, w]; ``lam``: [H] in (0, 1].
+        ``q``, ``key``: [B, T, H, s]; ``v``: [B, T, H, w]; ``lam``: [H] in (0, 1);
+        ``init_state`` (optional): inclusive memory state [B, H, s, w] carried from previous
+        tokens (for streaming/long-context chunks).
         Returns ``raw[b, t, h] = sum_{j<t} lam_h^(t-1-j) (q_t . key_j) v_j`` as [B, T, H, w]
         and the inclusive final state ``S_T = sum_{j<T} lam^(T-1-j) key_j v_j^T`` as [B, H, s, w].
         No inverse powers of ``lam`` are formed, so any decay rate is numerically safe.
@@ -293,7 +296,8 @@ class AssociativeMemory(nn.Module):
             return intra, state, qb * powi[None, None, :, :, None], lamL
 
         out = []
-        S_in = q.new_zeros((B, H, s, v.shape[-1]))
+        S_in = (q.new_zeros((B, H, s, v.shape[-1])) if init_state is None
+                else init_state.to(device=device, dtype=dtype))
         start = 0
         while start < T:
             L = min(C, T - start)
@@ -358,6 +362,57 @@ class AssociativeMemory(nn.Module):
         if self.collect_z:
             raw = raw[..., :-1]
         return self._combine(raw, zraw, c)
+
+    def forward_chunk(self, u: torch.Tensor, state=None):
+        """Chunked-prefill forward carrying state across chunks.
+
+        Requires ``chunk_size > 0``. ``state`` is ``None`` or ``(S, c_tot)`` where ``S`` is
+        the inclusive memory state [B, H, s, w] and ``c_tot`` the accumulated count register
+        (``[B,1]`` for learned counts, a scalar/None for unit counts / no count).
+        Returns ``(out [B,T,D], new_state)`` and is equivalent to :meth:`forward` over the
+        concatenation of all chunks.
+        """
+        if self.chunk_size <= 0:
+            raise ValueError("forward_chunk requires associative_mem_chunk_size > 0")
+        B, T, _ = u.shape
+        if self.input_norm:
+            u = self.input_norm_layer(u)
+        q, k, key, v = self._project(u)
+        H, s = self.n_heads, self.head_dim
+        q = q.reshape(B, T, H, s)
+        key = key.reshape(B, T, H, s)
+        v = v.reshape(B, T, H, s)
+        S_prev, c_tot = (None, None) if state is None else state
+        if not self.use_count:
+            c, new_c = None, None
+        elif self.count_mode == "unit":
+            offset = 0 if c_tot is None else c_tot
+            base = torch.zeros((B, 1, 1), device=u.device, dtype=u.dtype)
+            pos = torch.arange(T, device=u.device, dtype=u.dtype).view(1, T, 1)
+            if isinstance(offset, torch.Tensor):
+                c = offset.view(B, 1, 1) + pos
+                new_c = offset + T
+            else:
+                c = base + (float(offset) + pos)
+                new_c = offset + T
+        else:
+            leaves = F.softplus(self.c_proj(u) + self.count_bias)
+            local = torch.cumsum(leaves, dim=1) - leaves
+            chunk_sum = leaves.sum(dim=1)
+            if c_tot is None:
+                c = local
+                new_c = chunk_sum
+            else:
+                c = c_tot.unsqueeze(1) + local
+                new_c = c_tot + chunk_sum
+        if self.collect_z:
+            v = torch.cat([v, torch.ones_like(v[..., :1])], dim=-1)
+        lam = self.decay_lambda().to(u.dtype) if self.decay else torch.ones(H, device=u.device, dtype=u.dtype)
+        raw, S_new = self._chunked_prefix(q, key, v, lam, init_state=S_prev)
+        zraw = raw[..., -1:] if self.collect_z else None
+        if self.collect_z:
+            raw = raw[..., :-1]
+        return self._combine(raw, zraw, c), (S_new, new_c)
 
     # -- step-by-step state for the decoder (O(1) state per head) --
     def init_state(self, batch: int, device, dtype) -> torch.Tensor:

@@ -109,10 +109,25 @@ any arm can be evaluated (pass the same flags used at training).
 
 ## 4. Staged plan
 
-- **Stage 0 — long-context harness.** Chunked prefill with cross-chunk state carry (so eval
-  and inference exceed the training window), a long-document eval set (books/code) where
-  context beyond 256 tokens actually matters, sliding-window and linear-attention baselines,
-  and cost accounting (FLOPs/token, decode state bytes).
+- **Stage 0 — long-context harness (in progress).**
+  - *Done:* chunked prefill with cross-chunk state carry. `AssociativeMemory.forward_chunk`
+    carries the chunkwise/decayed state + count register; `SlidingWindowAttention.forward_chunk`
+    carries the KV cache (RoPE is dynamic beyond the precomputed buffer, so context can exceed
+    `max_train_len`); `GTCausalLM.forward_chunk` handles the tree-off arms (including the
+    leaf-shift previous token); `TransformerLM.forward_chunk` supports b1 (unbounded KV) and
+    b2 sliding-window KV. Exact parity to the parallel forward is tested in
+    `tests/test_context_pathways.py` (including sequences longer than `max_train_len`).
+  - *Done:* `scripts/eval_long_context.py` — streams documents in `--prefill_chunk` chunks,
+    supports `--docs` text/code files (GPT-2 tokenizer) or `data_dir/val.bin`, reports
+    per-token NLL by position bucket, throughput, and per-doc losses.
+  - *Done:* `scripts/cost_report.py` — per-arm parameter breakdown (token pathway vs context
+    mixing), analytic forward FLOPs/token (projections + chunk/sliding/full attention terms),
+    and decode state elements/bytes (memory state, KV cache, Fenwick stack) at a given context
+    length. E.g. at d512/n16: memv3 191.6M params / 9.9% context mixing / ~3.3 MB fp32 decode
+    state; sliding+large-memory 223.0M / 22.6% context mixing / ~18.8 MB; full transformer
+    d512 92.9M / 18.1% / ~134 MB at ctx 2048 (sliding window 256: ~16.7 MB).
+  - *Remaining:* assemble the real long-doc eval corpus (books/code, beyond local docs) and
+    add a larger linear-attention baseline alongside the sliding-window transformer.
 - **Stage 1 — decomposition runs.** The arm matrix above at 2K to identify which context
   pathway earns its parameters/compute. Decision: keep a component only if it improves
   cost-normalised quality on the long-doc eval set.

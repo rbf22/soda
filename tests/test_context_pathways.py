@@ -181,3 +181,85 @@ def test_removing_the_tree_keeps_parameter_shapes_and_changes_outputs():
     ids = torch.randint(0, 64, (2, 33))
     with torch.no_grad():
         assert not torch.allclose(full(ids), off(ids))
+
+
+# ---------------------------------------------------------------- streaming chunk prefill
+STREAM_BASE = dict(vocab_size=64, d_model=32, n_layers=2, max_train_len=128, gate_form="pna",
+                   seed=0, tree_context=False)
+STREAM_MEM = dict(associative_mem_state=32, associative_mem_heads=4, associative_mem_mode="global",
+                  associative_mem_qk_norm=True, associative_mem_value_norm=True,
+                  associative_mem_count=True, associative_mem_count_mode="unit",
+                  associative_mem_count_readout="saturating", associative_mem_decay=True,
+                  associative_mem_chunk_size=8)
+STREAM_SLIDE = dict(sliding_attn_window=8, sliding_attn_heads=4)
+
+
+@pytest.mark.parametrize("extra", [
+    STREAM_MEM,
+    STREAM_SLIDE,
+    dict(STREAM_MEM, **STREAM_SLIDE),
+    dict(STREAM_MEM, associative_mem_count_mode="learned_softplus",
+         associative_mem_count_readout="log1p"),
+])
+@pytest.mark.parametrize("chunks", [[16, 16, 16, 5], [3, 1, 30, 19], [53]])
+def test_streaming_prefill_matches_parallel(extra, chunks):
+    torch.manual_seed(0)
+    model = GTCausalLM(GTCausalConfig(**STREAM_BASE, **extra)).eval()
+    ids = torch.randint(0, 64, (2, 53))
+    with torch.no_grad():
+        full = model(ids)
+        state = model.init_stream_state()
+        outs, pos = [], 0
+        for c in chunks:
+            lg, state = model.forward_chunk(ids[:, pos:pos + c], state)
+            outs.append(lg)
+            pos += c
+        assert state["position"] == 53
+        stream = torch.cat(outs, dim=1)
+    assert torch.allclose(full, stream, atol=1e-4, rtol=1e-4), (full - stream).abs().max().item()
+
+
+def test_streaming_works_beyond_max_train_len():
+    cfg = GTCausalConfig(**{**STREAM_BASE, "max_train_len": 64}, **STREAM_MEM, **STREAM_SLIDE)
+    torch.manual_seed(0)
+    model = GTCausalLM(cfg).eval()
+    ids = torch.randint(0, 64, (2, 100))
+    with torch.no_grad():
+        full = model(ids)                      # parallel forward pads to 128 internally
+        state = model.init_stream_state()
+        outs, pos = [], 0
+        for c in [32, 32, 36]:
+            lg, state = model.forward_chunk(ids[:, pos:pos + c], state)
+            outs.append(lg)
+            pos += c
+        stream = torch.cat(outs, dim=1)
+    assert torch.allclose(full, stream, atol=1e-4, rtol=1e-4), (full - stream).abs().max().item()
+
+
+@pytest.mark.parametrize("window", [None, 8])
+def test_transformer_streaming_matches_parallel(window):
+    from baselines import TransformerLM
+    torch.manual_seed(0)
+    model = TransformerLM(64, 32, 2, 4, 128, window=window).eval()
+    ids = torch.randint(0, 64, (2, 53))
+    with torch.no_grad():
+        full = model(ids)
+        for chunks in ([16, 16, 16, 5], [3, 1, 30, 19]):
+            state = model.init_stream_state()
+            outs, pos = [], 0
+            for c in chunks:
+                lg, state = model.forward_chunk(ids[:, pos:pos + c], state)
+                outs.append(lg)
+                pos += c
+            stream = torch.cat(outs, dim=1)
+            assert torch.allclose(full, stream, atol=1e-4, rtol=1e-4), (full - stream).abs().max().item()
+
+
+def test_streaming_rejects_unstreamable_configs():
+    tree_on = GTCausalLM(GTCausalConfig(**{**STREAM_BASE, "tree_context": True})).eval()
+    with pytest.raises(NotImplementedError):
+        tree_on.forward_chunk(torch.zeros(1, 4, dtype=torch.long))
+    legacy_mem = GTCausalLM(GTCausalConfig(
+        **STREAM_BASE, associative_mem_state=16, associative_mem_mode="global")).eval()
+    with pytest.raises(NotImplementedError):
+        legacy_mem.forward_chunk(torch.zeros(1, 4, dtype=torch.long))

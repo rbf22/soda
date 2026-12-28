@@ -18,6 +18,8 @@ class CausalSelfAttention(nn.Module):
         self.qkv = nn.Linear(d_model, 3 * d_model, bias=False)
         self.proj = nn.Linear(d_model, d_model, bias=False)
         cos, sin = precompute_rope(self.head_dim, ctx)
+        self.register_buffer("inv_freq", 1.0 / (10000.0 ** (torch.arange(0, self.head_dim, 2).float() / self.head_dim)),
+                             persistent=False)
         self.register_buffer("cos", cos, persistent=False)
         self.register_buffer("sin", sin, persistent=False)
         if window is not None:
@@ -29,18 +31,75 @@ class CausalSelfAttention(nn.Module):
         else:
             self.register_buffer("mask", None, persistent=False)
 
+    def _rope(self, x: torch.Tensor, positions: torch.Tensor) -> torch.Tensor:
+        """x: [B, H, n, hd]; absolute positions [n] (dynamic RoPE beyond precompute)."""
+        if int(positions.max().item()) < self.cos.shape[0]:
+            cos = self.cos[positions].to(x.dtype)
+            sin = self.sin[positions].to(x.dtype)
+        else:
+            fr = torch.outer(positions.float(), self.inv_freq.to(x.device))
+            cos, sin = fr.cos().to(x.dtype), fr.sin().to(x.dtype)
+        cos = cos.view(1, 1, -1, x.shape[-1] // 2)
+        sin = sin.view(1, 1, -1, x.shape[-1] // 2)
+        x1, x2 = x[..., 0::2], x[..., 1::2]
+        return torch.cat([x1 * cos - x2 * sin, x1 * sin + x2 * cos], dim=-1)
+
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         B, T, D = x.shape
         qkv = self.qkv(x).reshape(B, T, 3, self.n_heads, self.head_dim).permute(2, 0, 3, 1, 4)
         q, k, v = qkv[0], qkv[1], qkv[2]
-        q = apply_rope(q, self.cos[:T], self.sin[:T])
-        k = apply_rope(k, self.cos[:T], self.sin[:T])
+        pos = torch.arange(T, device=x.device)
+        q = self._rope(q, pos)
+        k = self._rope(k, pos)
         if self.window is not None:
             y = F.scaled_dot_product_attention(q, k, v, attn_mask=self.mask[:T, :T], is_causal=False)
         else:
             y = F.scaled_dot_product_attention(q, k, v, is_causal=True)
         y = y.transpose(1, 2).reshape(B, T, D)
         return self.proj(y)
+
+    def forward_chunk(self, x: torch.Tensor, cache=None, position: int = 0):
+        """Streaming chunk forward with KV cache; supports sliding-window or full attention."""
+        B, T, D = x.shape
+        qkv = self.qkv(x).reshape(B, T, 3, self.n_heads, self.head_dim).permute(2, 0, 3, 1, 4)
+        q, k, v = qkv[0], qkv[1], qkv[2]
+        pos = torch.arange(position, position + T, device=x.device)
+        q = self._rope(q, pos)
+        k = self._rope(k, pos)
+        if cache is not None:
+            keys = torch.cat([cache[0], k], dim=2)
+            vals = torch.cat([cache[1], v], dim=2)
+        else:
+            keys, vals = k, v
+        Lc = keys.shape[2] - T
+        key_origin = position - Lc
+        if self.window is not None:
+            W = self.window
+            kpos_all = torch.arange(key_origin, position + T, device=x.device)
+            outs = []
+            for s0 in range(0, T, W):
+                s1 = min(T, s0 + W)
+                qpos = pos[s0:s1]
+                ki0 = max(0, (position + s0 - W + 1) - key_origin)
+                ki1 = Lc + s1
+                kpos = kpos_all[ki0:ki1]
+                allowed = (kpos[None, :] <= qpos[:, None]) & (kpos[None, :] > qpos[:, None] - W)
+                outs.append(F.scaled_dot_product_attention(
+                    q[:, :, s0:s1], keys[:, :, ki0:ki1], vals[:, :, ki0:ki1],
+                    attn_mask=allowed[None, None]))
+            y_cat = torch.cat(outs, dim=2) if outs else q.new_zeros((B, self.n_heads, 0, self.head_dim))
+            keep = W - 1
+            new_cache = None if keep <= 0 else (keys[:, :, -keep:].clone(), vals[:, :, -keep:].clone())
+            if W == 1:
+                y_cat = F.scaled_dot_product_attention(q, k, v)  # only current token
+                new_cache = None
+        else:
+            kpos = torch.arange(key_origin, position + T, device=x.device)
+            allowed = kpos[None, :] <= pos[:, None]
+            y_cat = F.scaled_dot_product_attention(q, keys, vals, attn_mask=allowed[None, None])
+            new_cache = (keys, vals)
+        y = y_cat.transpose(1, 2).reshape(B, T, D)
+        return self.proj(y), new_cache
 
 
 class Block(nn.Module):
@@ -55,6 +114,12 @@ class Block(nn.Module):
         x = x + self.attn(self.norm1(x))
         x = x + self.mlp(self.norm2(x))
         return x
+
+    def forward_chunk(self, x: torch.Tensor, cache=None, position: int = 0):
+        out, new_cache = self.attn.forward_chunk(self.norm1(x), cache, position)
+        x = x + out
+        x = x + self.mlp(self.norm2(x))
+        return x, new_cache
 
 
 class TransformerLM(nn.Module):
@@ -82,3 +147,19 @@ class TransformerLM(nn.Module):
         for block in self.blocks:
             x = block(x)
         return self.lm_head(self.norm(x))
+
+    def init_stream_state(self) -> dict:
+        return {"position": 0, "caches": [None] * len(self.blocks)}
+
+    def forward_chunk(self, ids: torch.Tensor, state=None):
+        """Chunked prefill with KV-cache carry; returns (logits, new_state)."""
+        if state is None:
+            state = self.init_stream_state()
+        position = state["position"]
+        x = self.emb(ids)
+        new_caches = []
+        for block, cache in zip(self.blocks, state["caches"]):
+            x, nc = block.forward_chunk(x, cache, position)
+            new_caches.append(nc)
+        logits = self.lm_head(self.norm(x))
+        return logits, {"position": position + ids.shape[1], "caches": new_caches}
