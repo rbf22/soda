@@ -308,53 +308,91 @@ class AssociativeMemory(nn.Module):
     def _chunked_delta_prefix(self, q: torch.Tensor, key: torch.Tensor, v: torch.Tensor,
                               w: torch.Tensor, a: torch.Tensor,
                               init_state: Optional[torch.Tensor] = None):
-        """Exclusive RWKV-7 delta-rule prefix readout, chunked.
+        """Exclusive RWKV-7 delta-rule prefix readout, vectorized chunkwise.
 
         ``q, key, w, a``: ``[B, T, H, s]``; ``v``: ``[B, T, H, w_dim]``;
         ``init_state``: optional inclusive ``T [B, H, s, w_dim]`` carried across chunks.
         Returns ``raw [B, T, H, w_dim]`` (readout at token ``t`` against state after
         tokens ``< t``) and the inclusive final state ``[B, H, s, w_dim]``.
-        Within a chunk the query is propagated backwards through ``P_j`` in O(C^2 s);
-        chunk summaries and state propagation cost O(C s^2) / O(s^3) per chunk.
+
+        Within a chunk, with ``W_t`` the delta-corrected value written by token ``t``,
+        the recurrence is solved as a unit-lower-triangular system
+        ``(I + L) W = V - A_state @ T_in`` (L_{i,j} = a'_i . k'_j for j<i), with all
+        chunks' affine summaries ``T_out = P_chunk @ T_in + Q_chunk`` computed in
+        parallel. Only the sequential state carry and the readout combination loop over
+        chunks; there is no per-token Python loop. Cumulative log-decay differences keep
+        the pairwise decays stable, and internal sub-chunks shrink if a channel's decay
+        over one chunk could overflow float32 exponentials.
         """
         B, T, H, s = q.shape
         wdim = v.shape[-1]
         C = self.chunk_size
-        device, dtype = q.device, q.dtype
-        pad = (-T) % C
+        if C <= 0:
+            raise ValueError("_chunked_delta_prefix requires chunk_size > 0")
+        device = q.device
+        dtype_out = q.dtype
+        if T == 0:
+            S0 = (torch.zeros(B, H, s, wdim, device=device, dtype=dtype_out)
+                  if init_state is None else init_state.to(device=device, dtype=dtype_out))
+            return q.new_zeros((B, 0, H, wdim)), S0
+
+        # Compute in float32 for exponential range/precision (bf16/fp16 safe).
+        qf, kf, vf, wf, af = (x.float() for x in (q, key, v, w, a))
+        logw_all = torch.log(wf.clamp_min(1e-30))
+        max_rate = (-logw_all).amax().item()
+        max_range = 60.0            # exp(60) ~ 1e26, safe in float32 intermediates
+        max_internal_chunk = 256
+        if max_rate > 0:
+            safe_C = max(1, int(max_range / max_rate))
+        else:
+            safe_C = C
+        L = min(C, max_internal_chunk, safe_C)
+        pad = (-T) % L
         if pad:
-            q = F.pad(q, (0, 0, 0, 0, 0, pad))
-            key = F.pad(key, (0, 0, 0, 0, 0, pad))
-            v = F.pad(v, (0, 0, 0, 0, 0, pad))
-            a = F.pad(a, (0, 0, 0, 0, 0, pad))
-            w = F.pad(w, (0, 0, 0, 0, 0, pad), value=1.0)
+            qf = F.pad(qf, (0, 0, 0, 0, 0, pad))
+            kf = F.pad(kf, (0, 0, 0, 0, 0, pad))
+            vf = F.pad(vf, (0, 0, 0, 0, 0, pad))
+            af = F.pad(af, (0, 0, 0, 0, 0, pad))
+            wf = F.pad(wf, (0, 0, 0, 0, 0, pad), value=1.0)
         Tp = T + pad
-        n = Tp // C
+        n = Tp // L
 
         def to_chunks(x):
-            return x.reshape(B, n, C, H, x.shape[-1]).permute(0, 1, 3, 2, 4)
+            return x.reshape(B, n, L, H, x.shape[-1]).permute(0, 1, 3, 2, 4)
 
-        qc, kc, vc, ac, wc = (to_chunks(x) for x in (q, key, v, a, w))
-        akc = ac * kc
+        qc, kc, vc, ac, wc = (to_chunks(x) for x in (qf, kf, vf, af, wf))
+        logw = torch.log(wc.clamp_min(1e-30))
+        logG = logw.cumsum(dim=-2)  # inclusive cumulative log decay within chunk
+        logG_prev = torch.cat(
+            [torch.zeros_like(logG[..., :1, :]), logG[..., :-1, :]], dim=-2)
+        Gprev = torch.exp(logG_prev)         # <= 1
+        ref = logG[..., -1:, :]              # most-decayed log product in chunk
+        # Pairwise decay G_{i-1}/G_j factors as exp(logG_prev_i - ref) *
+        # exp(ref - logG_j); both factors stay in safe range after sub-chunking.
+        ak = ac * kc
+        A_state = ak * Gprev
+        A_vec = ak * torch.exp(logG_prev - ref)
+        B_mat = kc * torch.exp(ref - logG)
 
-        # Per-chunk affine summary: T_out = P_chunk @ T_in + Q_chunk.
-        eye = torch.eye(s, device=device, dtype=dtype).view(1, 1, 1, s, s).expand(B, n, H, s, s)
-        P_run = eye
-        Q_run = q.new_zeros((B, n, H, s, wdim))
-        for t in range(C):
-            k_t = kc[:, :, :, t]
-            w_t = wc[:, :, :, t]
-            v_t = vc[:, :, :, t]
-            ak_t = akc[:, :, :, t]
-            rowP = torch.einsum("...d,...de->...e", ak_t, P_run)
-            P_run = w_t.unsqueeze(-1) * P_run - k_t.unsqueeze(-1) * rowP.unsqueeze(-2)
-            rowQ = torch.einsum("...d,...dw->...w", ak_t, Q_run)
-            Q_run = w_t.unsqueeze(-1) * Q_run + k_t.unsqueeze(-1) * (v_t - rowQ).unsqueeze(-2)
-        P_chunk, Q_chunk = P_run, Q_run
+        M = torch.einsum("...id,...jd->...ij", A_vec, B_mat)  # [B,n,H,L,L]
+        mask = torch.tril(torch.ones(L, L, device=device, dtype=torch.bool), diagonal=-1)
+        eye = torch.eye(L, device=device, dtype=torch.float32)
+        Tmat = torch.where(mask, M, torch.zeros_like(M)) + eye
+        # Solve for delta-corrected values U = (I+L)^-1 V and T_in response Y.
+        U = torch.linalg.solve_triangular(Tmat, vc, upper=False, unitriangular=True)
+        Y = torch.linalg.solve_triangular(Tmat, A_state, upper=False, unitriangular=True)
 
-        # Propel the incoming state chunk by chunk (sequential over chunks only).
-        S = (q.new_zeros((B, H, s, wdim)) if init_state is None
-             else init_state.to(device=device, dtype=dtype))
+        # Parallel chunk affine summaries: T_out = P_chunk @ T_in + Q_chunk.
+        Q_chunk = torch.einsum("...jd,...jw->...dw", B_mat, U)
+        BtY = torch.einsum("...jd,...je->...de", B_mat, Y)
+        G_last = torch.exp(ref).squeeze(-2)
+        P_chunk = torch.diag_embed(G_last) - BtY
+
+        # Sequential state carry across chunks (only n = T/L steps).
+        if init_state is None:
+            S = torch.zeros(B, H, s, wdim, device=device, dtype=torch.float32)
+        else:
+            S = init_state.to(device=device, dtype=torch.float32)
         T_ins = []
         for c in range(n):
             T_ins.append(S)
@@ -362,24 +400,16 @@ class AssociativeMemory(nn.Module):
         S_final = S
         T_in_all = torch.stack(T_ins, dim=1)  # [B,n,H,s,w]
 
-        # Intra-chunk readout via backward query propagation; U ends as q_i P_{i-1}..P_0.
-        U = qc.clone()
-        intra = q.new_zeros((B, n, H, C, wdim))
-        idx = torch.arange(C, device=device)
-        for j in range(C - 1, -1, -1):
-            k_j = kc[:, :, :, j]
-            ak_j = akc[:, :, :, j]
-            w_j = wc[:, :, :, j]
-            v_j = vc[:, :, :, j]
-            score = torch.einsum("...id,...d->...i", U, k_j)
-            mask_i = (idx > j).view(1, 1, 1, C)
-            score = torch.where(mask_i, score, torch.zeros_like(score))
-            intra = intra + score.unsqueeze(-1) * v_j.unsqueeze(3)
-            upd = U * w_j.unsqueeze(3) - score.unsqueeze(-1) * ak_j.unsqueeze(3)
-            U = torch.where(mask_i.unsqueeze(-1), upd, U)
-        inter = torch.einsum("bnhid,bnhdw->bnhiw", U, T_in_all)
-        raw = (intra + inter).permute(0, 1, 3, 2, 4).reshape(B, Tp, H, wdim)
-        return raw[:, :T], S_final
+        # Delta-corrected values and readout (inter-chunk state + intra-chunk scores).
+        W = U - torch.einsum("...id,...dw->...iw", Y, T_in_all)
+        q_vec = qc * torch.exp(logG_prev - ref)
+        scores = torch.einsum("...id,...jd->...ij", q_vec, B_mat)
+        scores = torch.where(mask, scores, torch.zeros_like(scores))
+        intra = torch.einsum("...ij,...jw->...iw", scores, W)
+        qG = qc * Gprev
+        inter = torch.einsum("...id,...dw->...iw", qG, T_in_all)
+        raw = (inter + intra).permute(0, 1, 3, 2, 4).reshape(B, Tp, H, wdim)[:, :T]
+        return raw.to(dtype_out), S_final.to(dtype_out)
 
     def _forward_delta_chunked(self, u: torch.Tensor) -> torch.Tensor:
         B, T, _ = u.shape
