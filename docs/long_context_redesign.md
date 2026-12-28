@@ -216,9 +216,10 @@ validation), `tests/test_looping.py` (parameter tying/head counts, per-LI logits
 and streaming parity, gradients), `tests/test_speculative_rollback.py` (bit-identical
 rollback, repeatable branches, no-replay restore, full greedy speculative loop; plus
 low-precision bf16/fp16 delta forward/decode and long repeated-key stability, chunk sizes
-through 1024 including learned-softplus streaming, and snapshot isolation when the base
+through 1024 including learned-softplus streaming, extreme-decay adaptive sub-chunking,
+and snapshot isolation when the base
 session advances / multiple live snapshots). Full
-suite: **359 passed** locally (`PYTHONPATH=src python3 -m pytest -q`). Smoke
+suite: **360 passed** locally (`PYTHONPATH=src python3 -m pytest -q`). Smoke
 `run_arm.py` checks for `memv3_delta`, `looped_memv3`, `looped_memv3_delta`, and
 `mem_only_large_delta` complete 4 steps on CPU; `probe_delta_rule.py --quick` and
 `probe_looping.py --quick` run end-to-end (quick runs are structural smoke checks only,
@@ -285,16 +286,28 @@ quick probes passed (`scripts/kaggle_validation.sh`; status in
   at 1000 steps LI2 agreement 0.854, mean 2.74/4. Aux loss is essential for useful LI
   drafts; actual speedup not yet measured because reference decoder has no early-exit
   loop path.
-- **Small LM A/B (`results/lm_ab/summary.json`, d128/n4/ctx256 bs4, 300 steps, MPS
-  fp32, data/smoke, 2 seeds for core pair):** `memv3` best val **7.476** / 20-batch
-  position-bucket loss 7.511 / wall 86 s; `memv3_delta` best val **7.375** / LBP 7.500 /
-  wall 302 s (chunk 64; ~3.5x slower). Delta train/val loss is consistently ~0.10 lower
-  on both seeds, but 20-batch LBP gain is small/noisy (~0.011). Seed0 looped arms:
-  `looped_memv3` val 7.494 / LBP 7.506 / 127 s; `looped_memv3_delta` val 7.360 / LBP
-  7.430 / 330 s — no cost-normalized win over unlooped delta (3.5x params 20.7M vs 9.2M).
-  The delta chunk scan's Python loops make it ~3-10x slower than additive at chunk 64-256
-  (T4 smoke ~190 tok/s vs ~1900 tok/s mem baseline); optimize/vectorize the scan (or
-  revisit chunk size) before Lambda scaling.
+- **Small LM A/B (pre-vectorization `results/lm_ab/summary.json`, post-vectorization
+  `results/lm_ab/vectorized_summary.json`, d128/n4/ctx256 bs4, 300 steps, MPS fp32,
+  data/smoke, 2 seeds for core pair):** `memv3` best val **7.476** / 20-batch
+  position-bucket loss 7.514 / wall 71 s; `memv3_delta` best val **7.375** / LBP 7.500 /
+  wall 76 s after vectorization (was 302 s pre-vectorization, ~3.5x slower than additive).
+  Delta train/val loss is consistently ~0.10 lower on both seeds, but 20-batch LBP gain
+  is small/noisy (~0.014). Seed0 post-vectorization looped arms: `looped_memv3` val
+  7.492 / LBP 7.508 / 173 s; `looped_memv3_delta` val 7.372 / LBP 7.439 / 124 s — no
+  cost-normalized win over unlooped delta (4.5x params 20.7M vs 9.2M).
+- **Delta scan vectorization (commit `c8b6fff`):** `_chunked_delta_prefix` now solves
+  the per-chunk delta recurrence via cumulative log-decay factors + unit-lower-triangular
+  solves (`solve_triangular`) and computes all chunk affine summaries (`P_chunk`,
+  `Q_chunk`) in parallel; only the sequential state carry and readout combination loop
+  over chunks (no per-token Python loop). Cumulative logs keep pairwise decays stable,
+  internal sub-chunks adapt if decay per chunk would overflow float32 exponentials (and
+  internal compute uses float32 for bf16/fp16 safety), and request chunk sizes are capped
+  internally at 256. MPS forward+backward microbench (B1/T512/s64): H1 C64 **16 ms**
+  (10x) / C256 **10 ms** (65x); H8 C64 **37 ms** (8x) / C256 **112 ms** (9x) vs old
+  loops. LM A/B wall time for `memv3_delta` dropped 305->75.5 s (seed0) and 299->76.3 s
+  (seed1) with essentially identical losses (val 7.3633->7.3637, LBP 7.4848->7.4858);
+  `looped_memv3_delta` dropped 330->124 s. Full suite now **360 passed**; extreme-decay
+  adaptive sub-chunk regression test added.
 
 Kaggle status note: v37 K=2 validation (tagged `e07b195`) is complete and archived in
 `results/memv3_kch.json` (+ logs in `results/memv3_kch/k2/`): K=2 reached val 5.3378 vs

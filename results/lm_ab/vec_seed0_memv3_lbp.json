@@ -1,0 +1,36 @@
+{
+  "model": "gt",
+  "ctx": 256,
+  "overall_loss": 7.493465534970165,
+  "d_model": 128,
+  "n_layers": 4,
+  "associative_mem_state": 64,
+  "checkpoint": "/private/var/folders/79/nwddk8z13wd2l2ff_vpyxnkc0000gn/T/opencode/lm_ab_vec/seed0/memv3/best.pt",
+  "buckets": [
+    {
+      "start": 0,
+      "end": 1,
+      "loss": 7.724064588546753
+    },
+    {
+      "start": 1,
+      "end": 4,
+      "loss": 7.639342991511027
+    },
+    {
+      "start": 4,
+      "end": 16,
+      "loss": 7.543556626637777
+    },
+    {
+      "start": 16,
+      "end": 64,
+      "loss": 7.517636521657308
+    },
+    {
+      "start": 64,
+      "end": 256,
+      "loss": 7.480811723073324
+    }
+  ]
+}

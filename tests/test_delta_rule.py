@@ -270,6 +270,32 @@ def test_delta_low_precision_forward_decode_finite_and_close(dtype, tol):
     assert (out - dec).abs().max().item() < tol
 
 
+def test_delta_extreme_decay_adaptive_subchunk_matches_naive():
+    """Very fast per-channel decay triggers internal sub-chunking; still exact/finite."""
+    torch.manual_seed(0)
+    m = AssociativeMemory(16, 8, rule="delta", chunk_size=256, mode="global",
+                          heads=2, qk_norm=True, value_norm=True).eval()
+    q = torch.randn(2, 64, 2, 4)
+    k = F.normalize(torch.randn(2, 64, 2, 4), p=2, dim=-1)
+    v = torch.randn(2, 64, 2, 4)
+    w = torch.full((2, 64, 2, 4), 1e-3)
+    a = torch.full((2, 64, 2, 4), 0.5)
+    with torch.no_grad():
+        raw, fin = m._chunked_delta_prefix(q, k, v, w, a)
+        B, T, H, s = q.shape
+        state = torch.zeros(B, H, s, 4)
+        outs = []
+        for t in range(T):
+            outs.append(torch.einsum("bhd,bhdw->bhw", q[:, t], state))
+            ak = a[:, t] * k[:, t]
+            row = torch.einsum("bhd,bhdw->bhw", ak, state)
+            state = (w[:, t].unsqueeze(-1) * state
+                     + k[:, t].unsqueeze(-1) * (v[:, t] - row).unsqueeze(-2))
+        ref = torch.stack(outs, dim=1)
+    assert torch.isfinite(raw).all() and torch.isfinite(fin).all()
+    assert (raw - ref).abs().max().item() < 1e-4
+
+
 def test_delta_low_precision_long_repeated_key_no_overflow():
     """Repeated-key delta updates stay bounded/finite in fp16 over long sequences."""
     mem = AssociativeMemory(4, 4, rule="delta").to(torch.float16).eval()
