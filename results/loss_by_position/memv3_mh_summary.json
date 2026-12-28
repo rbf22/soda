@@ -1,0 +1,169 @@
+{
+  "note": "loss-by-position @ctx2048 for v35 multi-head checkpoints (memv3_mh, state 64 = 4x16, trained 1400 steps, max_steps=1400 cosine) vs v27 state-16 baseline (memv3_summary.json). Local MPS eval on data/smoke, same ctx=2048 batch=2 iters=20 protocol as v27. CPU sibling kernel v7/v8 failed because they could not mount v35's output (see AGENTS pitfalls); checkpoints were downloaded from v35 and evaluated locally.",
+  "memv3_mh": {
+    "model": "gt",
+    "ctx": 2048,
+    "overall_loss": 5.447856843954651,
+    "d_model": 512,
+    "n_layers": 16,
+    "associative_mem_state": 64,
+    "checkpoint": "/private/var/folders/79/nwddk8z13wd2l2ff_vpyxnkc0000gn/T/opencode/v35_ckpt/results/memv3_mh/mem/best.pt",
+    "buckets": [
+      {
+        "start": 0,
+        "end": 1,
+        "loss": 6.17247108221054
+      },
+      {
+        "start": 1,
+        "end": 4,
+        "loss": 6.181245867411295
+      },
+      {
+        "start": 4,
+        "end": 16,
+        "loss": 5.822693586349487
+      },
+      {
+        "start": 16,
+        "end": 64,
+        "loss": 5.367583608627319
+      },
+      {
+        "start": 64,
+        "end": 256,
+        "loss": 5.439883232116699
+      },
+      {
+        "start": 256,
+        "end": 1024,
+        "loss": 5.425222285588583
+      },
+      {
+        "start": 1024,
+        "end": 2048,
+        "loss": 5.4628417730331424
+      }
+    ]
+  },
+  "memv3_mh_transformer": {
+    "model": "b1",
+    "ctx": 2048,
+    "overall_loss": 4.840306073566898,
+    "d_model": 768,
+    "n_layers": 16,
+    "associative_mem_state": 0,
+    "checkpoint": "/private/var/folders/79/nwddk8z13wd2l2ff_vpyxnkc0000gn/T/opencode/v35_ckpt/results/memv3_mh/transformer/best.pt",
+    "buckets": [
+      {
+        "start": 0,
+        "end": 1,
+        "loss": 7.662489128112793
+      },
+      {
+        "start": 1,
+        "end": 4,
+        "loss": 5.906466897328695
+      },
+      {
+        "start": 4,
+        "end": 16,
+        "loss": 5.566833607355753
+      },
+      {
+        "start": 16,
+        "end": 64,
+        "loss": 4.848749605814616
+      },
+      {
+        "start": 64,
+        "end": 256,
+        "loss": 4.894292338689168
+      },
+      {
+        "start": 256,
+        "end": 1024,
+        "loss": 4.822472492853801
+      },
+      {
+        "start": 1024,
+        "end": 2048,
+        "loss": 4.828769493103027
+      }
+    ]
+  },
+  "comparison": [
+    {
+      "bucket": "0-1",
+      "v35_mem": 6.1725,
+      "v35_transformer": 7.6625,
+      "v35_gap_mem_minus_tr": -1.49,
+      "v27_mem": 6.1016,
+      "v27_transformer": 6.5396,
+      "v27_gap_mem_minus_tr": -0.438
+    },
+    {
+      "bucket": "1-4",
+      "v35_mem": 6.1812,
+      "v35_transformer": 5.9065,
+      "v35_gap_mem_minus_tr": 0.2748,
+      "v27_mem": 5.6009,
+      "v27_transformer": 5.9103,
+      "v27_gap_mem_minus_tr": -0.3093
+    },
+    {
+      "bucket": "4-16",
+      "v35_mem": 5.8227,
+      "v35_transformer": 5.5668,
+      "v35_gap_mem_minus_tr": 0.2559,
+      "v27_mem": 5.3739,
+      "v27_transformer": 5.2603,
+      "v27_gap_mem_minus_tr": 0.1137
+    },
+    {
+      "bucket": "16-64",
+      "v35_mem": 5.3676,
+      "v35_transformer": 4.8487,
+      "v35_gap_mem_minus_tr": 0.5188,
+      "v27_mem": 5.2348,
+      "v27_transformer": 4.7211,
+      "v27_gap_mem_minus_tr": 0.5137
+    },
+    {
+      "bucket": "64-256",
+      "v35_mem": 5.4399,
+      "v35_transformer": 4.8943,
+      "v35_gap_mem_minus_tr": 0.5456,
+      "v27_mem": 5.1393,
+      "v27_transformer": 4.516,
+      "v27_gap_mem_minus_tr": 0.6233
+    },
+    {
+      "bucket": "256-1024",
+      "v35_mem": 5.4252,
+      "v35_transformer": 4.8225,
+      "v35_gap_mem_minus_tr": 0.6027,
+      "v27_mem": 5.126,
+      "v27_transformer": 4.4802,
+      "v27_gap_mem_minus_tr": 0.6459
+    },
+    {
+      "bucket": "1024-2048",
+      "v35_mem": 5.4628,
+      "v35_transformer": 4.8288,
+      "v35_gap_mem_minus_tr": 0.6341,
+      "v27_mem": 5.1471,
+      "v27_transformer": 4.4394,
+      "v27_gap_mem_minus_tr": 0.7077
+    }
+  ],
+  "overall": {
+    "v35_mem": 5.4479,
+    "v35_transformer": 4.8403,
+    "v35_gap": 0.6076,
+    "v27_mem": 5.143,
+    "v27_transformer": 4.4765,
+    "v27_gap": 0.6665
+  },
+  "verdict": "v35 multi-head (4x16, state 64) does NOT move/solve the 16-256 retrieval plateau at 1400 steps. Overall 5.448 mem vs 4.840 transformer (gap 0.608) vs v27 state-16 5.143 vs 4.476 (gap 0.667); both v35 models are worse in absolute terms (shorter 1400-step schedule vs 2000; transformer control also ~0.36 worse locally). Relative bucket gaps to the transformer: 16-64 +0.52 (v27 +0.51), 64-256 +0.55 (v27 +0.62), 256-1024 +0.60 (v27 +0.65), 1024-2048 +0.63 (v27 +0.71) -- modest long-context relative narrowing, but the short/medium-context plateau gap remains ~0.52-0.55 and 1-4/4-16 buckets regress vs v27. Combined with v33/v35 LM curves (no clear gain) and v31/v34 suite (recall fix only), multi-head 4x16 is not a clear LM quality win; do not promote it as the main LM fix over mem-v3 state-16. Caveat: single seed, local smoke val.bin eval, v35 schedule confound; K-channel K=2 LM (v37) still running."
+}
