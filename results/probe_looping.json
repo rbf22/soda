@@ -11,11 +11,13 @@
     "batch": 16,
     "seq_len": 64,
     "aux_weight": 0.1,
+    "mem_rule": "additive",
+    "seed": 0,
     "params": 556016,
     "quick": false
   },
   "device": "cuda",
-  "wall_s": 22.6,
+  "wall_s": 24.0,
   "buckets": [
     [
       0,
@@ -72,5 +74,35 @@
   "li_greedy_agreement_with_final": {
     "li1": 0.467,
     "li2": 0.7664
+  },
+  "speculative_acceptance": {
+    "li1": {
+      "accept_at_k": {
+        "1": 0.467,
+        "2": 0.2305,
+        "3": 0.1172,
+        "4": 0.0611
+      },
+      "mean_accepted_per_block": {
+        "1": 0.467,
+        "2": 0.6975,
+        "3": 0.8147,
+        "4": 0.8757
+      }
+    },
+    "li2": {
+      "accept_at_k": {
+        "1": 0.7664,
+        "2": 0.6053,
+        "3": 0.4874,
+        "4": 0.3978
+      },
+      "mean_accepted_per_block": {
+        "1": 0.7664,
+        "2": 1.3717,
+        "3": 1.8592,
+        "4": 2.2569
+      }
+    }
   }
 }

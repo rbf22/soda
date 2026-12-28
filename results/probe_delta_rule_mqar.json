@@ -1,0 +1,69 @@
+{
+  "device": "cuda",
+  "config": {
+    "d_model": 64,
+    "n_layers": 2,
+    "state": 32,
+    "heads": 2,
+    "chunk_size": 16,
+    "steps": 800,
+    "batch": 64,
+    "lr": 0.001,
+    "eval_batches": 100,
+    "quick": false
+  },
+  "results": [
+    {
+      "rule": "additive",
+      "task": "mqar_easy",
+      "params": 503328,
+      "chance": 0.25,
+      "train_len": 10,
+      "steps": 800,
+      "grad_norm_peak": 2.32,
+      "final_loss": 1.458,
+      "acc_pairs4": 0.983,
+      "acc_pairs8": 0.817,
+      "wall_s": 32.2
+    },
+    {
+      "rule": "additive",
+      "task": "mqar_overwrite",
+      "params": 503328,
+      "chance": 0.25,
+      "train_len": 10,
+      "steps": 800,
+      "grad_norm_peak": 8.47,
+      "final_loss": 1.4929,
+      "acc_pairs4": 0.912,
+      "acc_pairs8": 0.625,
+      "wall_s": 33.6
+    },
+    {
+      "rule": "delta",
+      "task": "mqar_easy",
+      "params": 511586,
+      "chance": 0.25,
+      "train_len": 10,
+      "steps": 800,
+      "grad_norm_peak": 3.94,
+      "final_loss": 1.5994,
+      "acc_pairs4": 0.386,
+      "acc_pairs8": 0.317,
+      "wall_s": 41.6
+    },
+    {
+      "rule": "delta",
+      "task": "mqar_overwrite",
+      "params": 511586,
+      "chance": 0.25,
+      "train_len": 10,
+      "steps": 800,
+      "grad_norm_peak": 2.73,
+      "final_loss": 1.4559,
+      "acc_pairs4": 0.997,
+      "acc_pairs8": 0.978,
+      "wall_s": 40.7
+    }
+  ]
+}

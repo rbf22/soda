@@ -1,0 +1,7 @@
+pytest (full suite) rc=0
+run_arm all smoke dry-run rc=0
+cost_report looped_memv3_delta rc=0
+cost_report memv3_delta rc=0
+probe_delta_rule (cuda, 800 steps) rc=0
+probe_delta_rule mqar_easy/overwrite (cuda, 800 steps) rc=0
+probe_looping (cuda, 300 steps) rc=0

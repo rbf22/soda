@@ -183,11 +183,13 @@ RWKV-7 recurrence (grad diffs ~1e-5), so the scan was correct. Fix: `GTCausalLM.
 scales only the **recall columns** (`[:output_width]`) of the delta `o_proj` weight by
 `sqrt(head_dim)` in-place; the exact count-register column keeps the normal scale (scaling
 it degraded counting). Verified locally: post-fix delta easy MQAR L10 **0.996** / L18
-**0.940** at 800 steps, repeated-key overwrite MQAR L10 **0.998** / L18 **0.982**
-(`results/probe_delta_rule_mqar_fixed.json`), and clipped delta counting N32/N128/N256
-= **1.000 / 0.973 / 0.835** at 800 steps (`results/probe_delta_rule_counting_fixed.json`,
-up from 1.000 / 0.800 / 0.734 pre-fix). Regression test:
-`test_delta_o_proj_init_scaled_by_sqrt_head_dim`.
+**0.940** at 800 steps **without gradient clipping**, repeated-key overwrite MQAR L10
+**0.998** / L18 **0.982** (`results/probe_delta_rule_mqar_fixed.json`), and clipped
+delta counting N32/N128/N256 = **1.000 / 0.973 / 0.835** at 800 steps
+(`results/probe_delta_rule_counting_fixed.json`, up from 1.000 / 0.800 / 0.734 pre-fix).
+With the probe's grad clipping (norm 1.0), easy MQAR delta is much lower (T4 .386/.317;
+CPU/MPS .46-.55), while overwrite stays .997/.978 — easy MQAR training is clipping/lr
+sensitive. Regression test: `test_delta_o_proj_init_scaled_by_sqrt_head_dim`.
 
 **B. Weight-tied looping with per-LI heads.**
 Config/CLI switches `--n_loops` (repeat the same `layers` stack; unique layer count can
@@ -261,6 +263,20 @@ quick probes passed (`scripts/kaggle_validation.sh`; status in
   (14.40 GiB allocated, 20 MiB request denied; 8 heads x 64 state) — do not run that arm
   at d512/ctx2048 on T4 without shrinking ctx/batch or using a larger GPU. Four steps is
   a memory/runtime smoke only, not a quality signal.
+
+**Kaggle validation v39 (Dec 28 2026, commit `8a67e1f`/vectorized delta):** T4 kernel
+`rfenwick/sodacan` v39 COMPLETE (pytest 340 passed, 4 skipped on Kaggle Python 3.13; all
+steps rc=0, `SKIP_ARM_SMOKES=1`; status in `results/kaggle_validation_v39_status.txt`).
+- Delta counting (clipped): additive 1.000 / 0.254 / 0.252 vs delta **1.000 / 0.885 /
+  0.772** at N=32/128/256 (`results/probe_delta_rule.json`; up from v38 .800/.734).
+  Delta probe wall time 47 s vs 98 s pre-vectorization.
+- New MQAR probes (`results/probe_delta_rule_mqar.json`, lr 1e-3, 800 steps, clip 1.0):
+  easy MQAR additive .983/.817 vs delta .386/.317; repeated-key overwrite additive
+  .912/.625 vs delta **.997/.978** (the delta overwrite win is robust; easy MQAR delta
+  is clipping/lr sensitive as noted above).
+- Looping probe (`results/probe_looping.json`): LI1/LI2/final 3.783/3.605/3.580;
+  teacher-forced greedy acceptance LI2 0.766 at k=1, mean **2.257 accepted tokens per
+  4-token block** (LI1 0.876/4).
 
 **Follow-up checks (Dec 28 2026, commit `af977a7`+):**
 - **Low precision / chunk / resume:** delta scan+decode in bf16/fp16 finite and close to
