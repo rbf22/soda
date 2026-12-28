@@ -7,9 +7,13 @@ built on top of ``scripts/train.py``. All GT arms share the tree token pathway
 differ only in the context pathway switches:
 
   memv3                   tree + small memory (state 64, 1 head, no decay): the current baseline
+  memv3_delta             memv3 with RWKV-7 delta-rule associative memory (chunked)
+  looped_memv3            half the unique layers looped twice (weight-tied) + per-LI heads
+  looped_memv3_delta      looped_memv3 with delta-rule memory
   tree_only               tree, no associative memory
   mem_only_small          no tree + small memory
   mem_only_large          no tree + large memory (state=d_model, 8 heads, decay, chunked)
+  mem_only_large_delta    no tree + large delta-rule memory (chunked)
   tree_mem_large          tree + large memory
   sliding_mem_large       no tree + sliding window + large memory
   sliding_tree_mem_large  tree + sliding window + large memory
@@ -62,9 +66,13 @@ MEM_COMMON = [
 
 ARMS = [
     "memv3",
+    "memv3_delta",
+    "looped_memv3",
+    "looped_memv3_delta",
     "tree_only",
     "mem_only_small",
     "mem_only_large",
+    "mem_only_large_delta",
     "tree_mem_large",
     "sliding_mem_large",
     "sliding_tree_mem_large",
@@ -76,12 +84,12 @@ ARMS = [
 ]
 
 
-def _gt_base(a, out_dir: str) -> list[str]:
+def _gt_base(a, out_dir: str, n_layers: int | None = None) -> list[str]:
     return [
         "--model", "gt",
         "--out_dir", out_dir,
         "--d_model", str(a.d_model),
-        "--n_layers", str(a.n_layers),
+        "--n_layers", str(n_layers if n_layers is not None else a.n_layers),
         "--ctx", str(a.ctx),
         "--gate_form", "pna",
         "--leaf_mlp_hidden", str(2 * a.d_model),
@@ -109,11 +117,21 @@ def _small_mem_args(a) -> list[str]:
     return ["--associative_mem_state", str(state), "--associative_mem_heads", "1"] + MEM_COMMON
 
 
-def _large_mem_args(a) -> list[str]:
+def _large_mem_args(a, delta: bool = False) -> list[str]:
+    args = ["--associative_mem_state", str(a.d_model), "--associative_mem_heads", "8"] + MEM_COMMON
+    if delta:
+        args += ["--associative_mem_rule", "delta", "--associative_mem_chunk_size", str(a.chunk_size)]
+    else:
+        args += ["--associative_mem_decay", "--associative_mem_chunk_size", str(a.chunk_size)]
+    return args
+
+
+def _delta_small_mem_args(a) -> list[str]:
     return (
-        ["--associative_mem_state", str(a.d_model), "--associative_mem_heads", "8"]
+        ["--associative_mem_state", str(min(64, a.d_model) if a.smoke else 64),
+         "--associative_mem_heads", "1"]
         + MEM_COMMON
-        + ["--associative_mem_decay", "--associative_mem_chunk_size", str(a.chunk_size)]
+        + ["--associative_mem_rule", "delta", "--associative_mem_chunk_size", str(a.chunk_size)]
     )
 
 
@@ -161,16 +179,26 @@ def build_arm_args(arm: str, a) -> list[str]:
             + _common_train_args(a)
         )
 
-    args = _gt_base(a, out_dir)
+    looped = arm in ("looped_memv3", "looped_memv3_delta")
+    args = _gt_base(a, out_dir, n_layers=max(1, a.n_layers // 2) if looped else None)
+    loop_args = ["--n_loops", "2", "--loop_aux_weight", "0.1"] if looped else []
     tree_off = ["--no-tree_context"]
     if arm == "memv3":
         args += _small_mem_args(a)
+    elif arm == "memv3_delta":
+        args += _delta_small_mem_args(a)
+    elif arm == "looped_memv3":
+        args += _small_mem_args(a) + loop_args
+    elif arm == "looped_memv3_delta":
+        args += _delta_small_mem_args(a) + loop_args
     elif arm == "tree_only":
         args += ["--associative_mem_state", "0"]
     elif arm == "mem_only_small":
         args += tree_off + _small_mem_args(a)
     elif arm == "mem_only_large":
         args += tree_off + _large_mem_args(a)
+    elif arm == "mem_only_large_delta":
+        args += tree_off + _large_mem_args(a, delta=True)
     elif arm == "tree_mem_large":
         args += _large_mem_args(a)
     elif arm == "sliding_mem_large":

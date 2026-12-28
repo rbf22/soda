@@ -88,6 +88,8 @@ class TreeMixerLayer(nn.Module):
                 decay_half_life_min=config.associative_mem_decay_half_life_min,
                 decay_half_life_max=config.associative_mem_decay_half_life_max,
                 chunk_size=config.associative_mem_chunk_size,
+                rule=config.associative_mem_rule,
+                delta_a_bias_init=config.associative_mem_delta_a_bias_init,
             )
             if config.associative_mem_state > 0
             else None
@@ -303,6 +305,15 @@ class GTCausalLM(nn.Module):
         self.lm_head = nn.Linear(config.d_model, config.vocab_size, bias=False)
         # weight tying
         self.lm_head.weight = self.emb.weight
+        # weight-tied looping: the same layer stack is applied n_loops times; with
+        # loop_li_heads each loop index gets its own LM head (LoopSpec-style drafts).
+        self.n_loops = config.n_loops
+        if config.n_loops > 1 and config.loop_li_heads:
+            self.li_heads = nn.ModuleList(
+                [nn.Linear(config.d_model, config.vocab_size, bias=False) for _ in range(config.n_loops)]
+            )
+        else:
+            self.li_heads = None
         self.apply(self._init_weights)
         if config.associative_mem_small_o_init:
             for layer in self.layers:
@@ -321,21 +332,55 @@ class GTCausalLM(nn.Module):
         elif isinstance(module, nn.Embedding):
             nn.init.normal_(module.weight, mean=0.0, std=0.02)
 
-    def forward(self, input_ids: torch.Tensor) -> torch.Tensor:
+    def _loop_forward_impl(self, input_ids: torch.Tensor, collect: bool = False):
+        """Run the (possibly weight-tied) layers; returns final logits and optional per-LI logits."""
         B, T = input_ids.shape
         T_pad = next_power_of_two(T)
         if T != T_pad:
             input_ids = F.pad(input_ids, (0, T_pad - T), value=0)
         x = self.emb(input_ids)
-        for layer in self.layers:
-            x = layer(x)
-        x = self.norm(x)
-        logits = self.lm_head(x)
-        return logits[:, :T]
+        n_loops = getattr(self.config, "n_loops", 1)
+        per_li = [] if collect else None
+        if n_loops == 1:
+            for layer in self.layers:
+                x = layer(x)
+            x = self.norm(x)
+            logits = self.lm_head(x)
+            if collect:
+                per_li.append(logits[:, :T])
+        else:
+            for li in range(n_loops):
+                for layer in self.layers:
+                    x = layer(x)
+                if collect:
+                    h = self.norm(x)
+                    head = self.li_heads[li] if self.li_heads is not None else self.lm_head
+                    per_li.append(head(h)[:, :T])
+            x = self.norm(x)
+            logits = self.lm_head(x)
+        return logits[:, :T], per_li
+
+    def forward(self, input_ids: torch.Tensor) -> torch.Tensor:
+        logits, _ = self._loop_forward_impl(input_ids, collect=False)
+        return logits
+
+    def forward_loop_logits(self, input_ids: torch.Tensor):
+        """Per-loop-index logits (using per-LI heads when enabled, else lm_head)."""
+        _, per_li = self._loop_forward_impl(input_ids, collect=True)
+        return per_li
+
+    def forward_aux(self, input_ids: torch.Tensor):
+        """Return ``(final_logits, per_li_logits)`` in one looped pass (for aux loss / probes)."""
+        return self._loop_forward_impl(input_ids, collect=True)
 
     def init_stream_state(self) -> dict:
         """Initial state for :meth:`forward_chunk` (tree-off streaming prefill)."""
-        return {"position": 0, "layers": [None] * self.config.n_layers}
+        n_loops = getattr(self.config, "n_loops", 1)
+        if n_loops == 1:
+            layers = [None] * self.config.n_layers
+        else:
+            layers = [[None] * self.config.n_layers for _ in range(n_loops)]
+        return {"position": 0, "layers": layers}
 
     def forward_chunk(self, input_ids: torch.Tensor, state=None):
         """Process a chunk with carried cross-chunk state; returns (logits, new_state).
@@ -351,9 +396,19 @@ class GTCausalLM(nn.Module):
         position = state["position"]
         layers = state["layers"]
         x = self.emb(input_ids)
-        new_layers = []
-        for layer, st in zip(self.layers, layers):
-            x, ns = layer.forward_chunk(x, st, position)
-            new_layers.append(ns)
+        n_loops = getattr(self.config, "n_loops", 1)
+        if n_loops == 1:
+            new_layers = []
+            for layer, st in zip(self.layers, layers):
+                x, ns = layer.forward_chunk(x, st, position)
+                new_layers.append(ns)
+        else:
+            new_layers = []
+            for li in range(n_loops):
+                loop_new = []
+                for layer, st in zip(self.layers, layers[li]):
+                    x, ns = layer.forward_chunk(x, st, position)
+                    loop_new.append(ns)
+                new_layers.append(loop_new)
         logits = self.lm_head(self.norm(x))
         return logits, {"position": position + input_ids.shape[1], "layers": new_layers}

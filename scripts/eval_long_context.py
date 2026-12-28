@@ -72,9 +72,13 @@ def build(kind, a):
             associative_mem_decay_half_life_min=a.associative_mem_decay_half_life_min,
             associative_mem_decay_half_life_max=a.associative_mem_decay_half_life_max,
             associative_mem_chunk_size=a.associative_mem_chunk_size,
+            associative_mem_rule=a.associative_mem_rule,
+            associative_mem_delta_a_bias_init=a.associative_mem_delta_a_bias_init,
             tree_context=a.tree_context,
             sliding_attn_window=a.sliding_attn_window,
             sliding_attn_heads=a.sliding_attn_heads,
+            n_loops=a.n_loops,
+            loop_li_heads=a.loop_li_heads,
             seed=a.seed,
         ))
     if kind == "b1":
@@ -187,6 +191,10 @@ def main():
     ap.add_argument("--associative_mem_decay_half_life_min", type=float, default=64.0)
     ap.add_argument("--associative_mem_decay_half_life_max", type=float, default=4096.0)
     ap.add_argument("--associative_mem_chunk_size", type=int, default=0)
+    ap.add_argument("--associative_mem_rule", default="additive", choices=["additive", "delta"])
+    ap.add_argument("--associative_mem_delta_a_bias_init", type=float, default=-1.0)
+    ap.add_argument("--n_loops", type=int, default=1)
+    ap.add_argument("--loop_li_heads", action=argparse.BooleanOptionalAction, default=True)
     ap.add_argument("--tree_context", action=argparse.BooleanOptionalAction, default=True)
     ap.add_argument("--sliding_attn_window", type=int, default=0)
     ap.add_argument("--sliding_attn_heads", type=int, default=8)
@@ -237,7 +245,8 @@ def main():
             "linear_attn_chunk_size",
             "associative_mem_state", "associative_mem_heads", "associative_mem_decay",
             "associative_mem_decay_half_life_min", "associative_mem_decay_half_life_max",
-            "associative_mem_chunk_size", "sliding_attn_window", "sliding_attn_heads")},
+            "associative_mem_chunk_size", "associative_mem_rule", "sliding_attn_window",
+            "sliding_attn_heads", "n_loops", "loop_li_heads")},
         "doc_len": a.doc_len, "prefill_chunk": a.prefill_chunk,
         "num_docs": len(docs), "eval_tokens": total_n,
         "overall_loss": sum(sums) / total_n if total_n else None,

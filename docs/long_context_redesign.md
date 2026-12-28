@@ -83,9 +83,13 @@ decay on, chunk size 256.
 | Arm | Tree | Memory | Sliding | Notes |
 |---|---|---|---|---|
 | `memv3` | on | small | off | current baseline (full/current mem-v3) |
+| `memv3_delta` | on | small (delta rule, chunked) | off | memv3 with RWKV-7 `A_t != I` memory |
+| `looped_memv3` | on | small | off | half the unique layers looped twice, per-LI heads, aux loss 0.1 |
+| `looped_memv3_delta` | on | small (delta rule, chunked) | off | looped_memv3 + delta-rule memory |
 | `tree_only` | on | none | off | tree-only decomposition |
 | `mem_only_small` | off | small | off | memory-only small |
 | `mem_only_large` | off | large+decay | off | memory-only large |
+| `mem_only_large_delta` | off | large (delta rule, chunked) | off | memory-only large + delta-rule memory |
 | `tree_mem_large` | on | large+decay | off | tree + large memory |
 | `sliding_mem_large` | off | large+decay | window 256 | sliding + large memory |
 | `sliding_tree_mem_large` | on | large+decay | window 256 | sliding + tree + large memory |
@@ -147,6 +151,62 @@ any arm can be evaluated (pass the same flags used at training).
   verify gains on long-doc eval, not just loss-by-position on 2K web text.
 - **Stage 3 — scale.** Only if Stage 2 passes: scale the hybrid and compare against
   same-cost linear-attention/SSM peers at matched tokens/FLOPs.
+
+## 5. RWKV-7 delta rule, weight-tied looping, and speculative rollback (Dec 28 2026)
+
+Three testable extensions were added without changing any legacy default path:
+
+**A. RWKV-7 delta-rule associative memory (`associative_mem_rule="delta"`).**
+Per-token affine state update `T_t = P_t T_{t-1} + Q_t` with
+`P_t = diag(w_t) - k_t (a_t * k_t)^T`, `Q_t = k_t v_t^T` on the Fenwick stack
+(blocks compose as `(P_R P_L, P_R Q_L + Q_R)` with oldest-first ordering).
+New config/CLI switches: `--associative_mem_rule {additive,delta}`,
+`--associative_mem_delta_a_bias_init` (default `-1.0`). Keys are L2-normalized; `w_t =
+exp(-softplus(w_proj + w_bias))` is initialized from the log-spaced half-life range and
+`a_t = sigmoid(a_proj + a_bias)`. The exact additive count register `c` is kept unchanged
+and never decayed. Works in both `chunk_size > 0` (chunked scan, default for LM arms)
+and `chunk_size == 0` (Fenwick-stack parallel forward, small-scale/testing) and matches
+step decode and streaming prefill. `memv3_delta`, `looped_memv3_delta`, and
+`mem_only_large_delta` arms are wired through `run_arm.py`, `train.py`,
+`eval_loss_by_position.py`, `eval_long_context.py`, and `cost_report.py`.
+Risk: the delta rule overwrites repeated keys (counting state saturates where additive
+accumulates), so gate with `scripts/probe_delta_rule.py` (counting N=32/128/256 and
+MQAR8/32, additive vs delta) before any LM scaling run.
+
+**B. Weight-tied looping with per-LI heads.**
+Config/CLI switches `--n_loops` (repeat the same `layers` stack; unique layer count can
+be halved), `--loop_li_heads/--no-loop_li_heads` (separate LM head per loop index), and
+`--loop_aux_weight` (per-LI auxiliary cross-entropy in `train.py`; 0 = off). Final
+logits still use the tied `lm_head`; per-LI logits are available from
+`model.forward_loop_logits(x)`, `model.forward_aux(x)` (`(final, per_li)`),
+`decode.decode_loop_logits(model, ids)`, and `GTCausalDecoder.step(..., return_all=True)`.
+Decoder state and streaming prefill carry one state per `(loop index, layer)`. Diagnostic
+probe: `scripts/probe_looping.py` (per-LI loss and per-position buckets, greedy agreement
+between early-LI drafts and final head). `looped_memv3`/`looped_memv3_delta` arms use
+`n_layers//2` unique layers, `n_loops=2`, `loop_aux_weight=0.1`.
+
+**C. Exact snapshot/rollback for pipelined speculative decoding.**
+`GTCausalDecoder` now exposes a persistent session: `reset_session()`, `step(token_ids,
+return_all=False)`, `snapshot()` -> `DecodeSnapshot`, and `restore(snapshot)`. Because all
+state updates are functional (new tensors / copied Python containers), snapshots are
+reference copies and restore performs **zero model replay** (verified bit-identical
+continuations across tree-stack, chunked/decayed, delta-rule, sliding-window, expander,
+and looped state). `scripts`/tests cover greedy speculative verification with reject ->
+restore -> replay-accepted-only matching sequential greedy decoding exactly.
+
+**Tests added:** `tests/test_delta_rule.py` (chunked == naive RWKV-7 recurrence, Fenwick
+stack == chunked, decode/streaming parity, repeated-key saturation, gradients, config
+validation), `tests/test_looping.py` (parameter tying/head counts, per-LI logits, decode
+and streaming parity, gradients), `tests/test_speculative_rollback.py` (bit-identical
+rollback, repeatable branches, no-replay restore, full greedy speculative loop). Full
+suite: **348 passed** locally (`PYTHONPATH=src python3 -m pytest -q`). Smoke
+`run_arm.py` checks for `memv3_delta`, `looped_memv3`, `looped_memv3_delta`, and
+`mem_only_large_delta` complete 4 steps on CPU; `probe_delta_rule.py --quick` and
+`probe_looping.py --quick` run end-to-end (quick runs are structural smoke checks only,
+not accuracy gates). `scripts/kaggle_validation.sh` is the Kaggle job wrapper: CPU sibling
+runs tests + quick probes + cost checks; the T4 kernel runs the full delta/loop probes and
+short realistic-config arm smokes. `cost_report.py` scales looped-arm FLOPs and decode
+state by `n_loops` and groups per-LI heads under `output_heads`.
 
 Local verification commands:
 

@@ -53,7 +53,7 @@ def _parse_arm_args(argv):
                  "associative_mem_heads", "associative_mem_chunk_size",
                  "associative_mem_decay_half_life_min", "associative_mem_decay_half_life_max",
                  "sliding_attn_window", "sliding_attn_heads", "node_channels",
-                 "linear_attn_chunk_size"):
+                 "linear_attn_chunk_size", "n_loops"):
         ap.add_argument(f"--{name}", type=int if name not in
                         ("lr", "wd", "associative_mem_decay_half_life_min",
                          "associative_mem_decay_half_life_max") else float)
@@ -65,6 +65,9 @@ def _parse_arm_args(argv):
     ap.add_argument("--associative_mem_count_mode", default="learned_softplus")
     ap.add_argument("--associative_mem_count_readout", default="log1p")
     ap.add_argument("--associative_mem_decay", action="store_true")
+    ap.add_argument("--associative_mem_rule", default="additive")
+    ap.add_argument("--associative_mem_delta_a_bias_init", type=float, default=-1.0)
+    ap.add_argument("--loop_li_heads", action=argparse.BooleanOptionalAction, default=True)
     ap.add_argument("--tree_context", action=argparse.BooleanOptionalAction, default=True)
     # ignore unknown train-only flags gracefully
     known, _ = ap.parse_known_args(argv)
@@ -75,6 +78,8 @@ def _parse_arm_args(argv):
     known.sliding_attn_heads = known.sliding_attn_heads or 8
     known.node_channels = known.node_channels or 1
     known.linear_attn_chunk_size = known.linear_attn_chunk_size or 64
+    known.n_loops = known.n_loops or 1
+    known.associative_mem_rule = known.associative_mem_rule or "additive"
     return known
 
 
@@ -121,9 +126,13 @@ def build_model(args):
             associative_mem_decay_half_life_min=args.associative_mem_decay_half_life_min or 64.0,
             associative_mem_decay_half_life_max=args.associative_mem_decay_half_life_max or 4096.0,
             associative_mem_chunk_size=args.associative_mem_chunk_size,
+            associative_mem_rule=args.associative_mem_rule,
+            associative_mem_delta_a_bias_init=args.associative_mem_delta_a_bias_init,
             tree_context=args.tree_context,
             sliding_attn_window=args.sliding_attn_window,
             sliding_attn_heads=args.sliding_attn_heads,
+            n_loops=args.n_loops,
+            loop_li_heads=args.loop_li_heads,
             seed=args.seed or 0,
         )
         return GTCausalLM(cfg)
@@ -138,6 +147,8 @@ def build_model(args):
 def _classify(name: str, kind: str) -> str:
     if "emb" in name:
         return "embedding"
+    if "li_heads" in name:
+        return "output_heads"
     if kind == "gt":
         if any(t in name for t in ("assoc_mem", "sliding_attn", "local_attn", "prefix_q", "prefix_k",
                                    "merge", "expander")):
@@ -199,6 +210,11 @@ def decode_state_elements(model, context_len: int) -> dict:
             out["context_memory"] += st
         if cfg.sliding_attn_window > 0:
             out["sliding_kv"] += max(0, cfg.sliding_attn_window - 1) * 2 * d
+    # looped models keep one decoder state per (loop index, layer)
+    n_loops = getattr(cfg, "n_loops", 1)
+    if n_loops > 1:
+        for k in out:
+            out[k] *= n_loops
     return out
 
 
@@ -230,31 +246,35 @@ def flops_per_token(model, context_len: int) -> dict:
         cfg = model.config
         d = cfg.d_model
         out["embedding_head"] = 2.0 * d * VOCAB
-        for layer in model.layers:
-            leaf = layer.leaf
-            tok = layer.tok_out
-            out["token_pathway"] += 2.0 * (d * cfg.leaf_mlp_hidden * 2 + d * cfg.gate_mlp_hidden * 2)
-            if layer.swiglu is not None:
-                out["token_pathway"] += 2.0 * sum(p.numel() for p in layer.swiglu.parameters() if p.dim() == 2)
-            # norms negligible
-            am = layer.assoc_mem
-            if am is not None:
-                out["context_mixing"] += 2.0 * sum(p.numel() for p in am.parameters() if p.dim() >= 2)
-                state_w = am.head_dim + (1 if am.collect_z else 0)
-                # readout q^T S and update k v^T: 2 * H*s*state_w each
-                out["context_mixing"] += 4.0 * am.n_heads * am.head_dim * state_w
-                if am.chunk_size > 0:
-                    out["attention_quadratic"] += 4.0 * am.chunk_size * am.n_heads * am.head_dim
-            if layer.sliding_attn is not None:
-                out["context_mixing"] += 2.0 * sum(p.numel() for p in layer.sliding_attn.parameters() if p.dim() == 2)
-                out["attention_quadratic"] += 4.0 * cfg.sliding_attn_window * d
-            if cfg.local_attn_block > 0 and layer.local_attn is not None:
-                out["context_mixing"] += 2.0 * sum(p.numel() for p in layer.local_attn.parameters() if p.dim() == 2)
-                out["attention_quadratic"] += 4.0 * cfg.local_attn_block * d
-            if cfg.tree_context:
-                merge_params = sum(p.numel() for p in layer.merge.parameters() if p.dim() == 2) \
-                    if hasattr(layer.merge, "parameters") else 0
-                out["context_mixing"] += 3.0 * 2.0 * merge_params
+        n_loops = getattr(cfg, "n_loops", 1)
+        for _ in range(n_loops):
+            for layer in model.layers:
+                out["token_pathway"] += 2.0 * (d * cfg.leaf_mlp_hidden * 2 + d * cfg.gate_mlp_hidden * 2)
+                if layer.swiglu is not None:
+                    out["token_pathway"] += 2.0 * sum(
+                        p.numel() for p in layer.swiglu.parameters() if p.dim() == 2)
+                # norms negligible
+                am = layer.assoc_mem
+                if am is not None:
+                    out["context_mixing"] += 2.0 * sum(
+                        p.numel() for p in am.parameters() if p.dim() >= 2)
+                    state_w = am.head_dim + (1 if am.collect_z else 0)
+                    # readout q^T S and update k v^T: 2 * H*s*state_w each
+                    out["context_mixing"] += 4.0 * am.n_heads * am.head_dim * state_w
+                    if am.chunk_size > 0:
+                        out["attention_quadratic"] += 4.0 * am.chunk_size * am.n_heads * am.head_dim
+                if layer.sliding_attn is not None:
+                    out["context_mixing"] += 2.0 * sum(
+                        p.numel() for p in layer.sliding_attn.parameters() if p.dim() == 2)
+                    out["attention_quadratic"] += 4.0 * cfg.sliding_attn_window * d
+                if cfg.local_attn_block > 0 and layer.local_attn is not None:
+                    out["context_mixing"] += 2.0 * sum(
+                        p.numel() for p in layer.local_attn.parameters() if p.dim() == 2)
+                    out["attention_quadratic"] += 4.0 * cfg.local_attn_block * d
+                if cfg.tree_context:
+                    merge_params = sum(p.numel() for p in layer.merge.parameters() if p.dim() == 2) \
+                        if hasattr(layer.merge, "parameters") else 0
+                    out["context_mixing"] += 3.0 * 2.0 * merge_params
     out["total"] = sum(out.values())
     out["training_approx"] = 3.0 * out["total"]
     return out

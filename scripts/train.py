@@ -67,9 +67,13 @@ def build_model(args):
             associative_mem_decay_half_life_min=args.associative_mem_decay_half_life_min,
             associative_mem_decay_half_life_max=args.associative_mem_decay_half_life_max,
             associative_mem_chunk_size=args.associative_mem_chunk_size,
+            associative_mem_rule=args.associative_mem_rule,
+            associative_mem_delta_a_bias_init=args.associative_mem_delta_a_bias_init,
             tree_context=args.tree_context,
             sliding_attn_window=args.sliding_attn_window,
             sliding_attn_heads=args.sliding_attn_heads,
+            n_loops=args.n_loops,
+            loop_li_heads=args.loop_li_heads,
         )
         return GTCausalLM(cfg)
     if args.model == "b1":
@@ -171,6 +175,11 @@ def main():
     ap.add_argument("--associative_mem_decay_half_life_min", type=float, default=64.0)
     ap.add_argument("--associative_mem_decay_half_life_max", type=float, default=4096.0)
     ap.add_argument("--associative_mem_chunk_size", type=int, default=0)    # >0 = chunkwise memory (linear memory at long ctx)
+    ap.add_argument("--associative_mem_rule", default="additive", choices=["additive", "delta"])
+    ap.add_argument("--associative_mem_delta_a_bias_init", type=float, default=-1.0)
+    ap.add_argument("--n_loops", type=int, default=1)                      # >1 = weight-tied looping over the layer stack
+    ap.add_argument("--loop_li_heads", action=argparse.BooleanOptionalAction, default=True)
+    ap.add_argument("--loop_aux_weight", type=float, default=0.0)          # auxiliary loss weight on per-LI heads
     ap.add_argument("--tree_context", action=argparse.BooleanOptionalAction, default=True)  # --no-tree_context removes the tree pathway
     ap.add_argument("--sliding_attn_window", type=int, default=0)           # 0 = off; e.g. 256 causal sliding-window attention
     ap.add_argument("--sliding_attn_heads", type=int, default=8)
@@ -268,8 +277,16 @@ def main():
         for _micro in range(args.grad_accum):
             x, y = get_batch(train_data, args.ctx, args.batch_size, generator=train_gen)
             x, y = x.to(device), y.to(device)
-            logits = model(x)
-            loss = F.cross_entropy(logits.reshape(-1, VOCAB), y.reshape(-1))
+            if args.n_loops > 1 and args.loop_aux_weight > 0:
+                logits, li_logits = model.forward_aux(x)
+                loss = F.cross_entropy(logits.reshape(-1, VOCAB), y.reshape(-1))
+                if li_logits:
+                    aux = sum(F.cross_entropy(lp.reshape(-1, VOCAB), y.reshape(-1))
+                              for lp in li_logits) / len(li_logits)
+                    loss = loss + args.loop_aux_weight * aux
+            else:
+                logits = model(x)
+                loss = F.cross_entropy(logits.reshape(-1, VOCAB), y.reshape(-1))
             if not torch.isfinite(loss):
                 print(f"step {step}: NON-FINITE LOSS {loss.item()}; aborting", flush=True)
                 with open(log_path, "a") as f:

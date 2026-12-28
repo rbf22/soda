@@ -11,6 +11,13 @@ Fenwick blocks compose by componentwise addition, so the state update is associa
 Boundedness is applied only at readout:
     recall = q^T M / (q^T z + eps)
     count_feature = phi(c)   (identity / log1p / c/(1+c))
+
+Alternative ``rule="delta"`` (RWKV-7 style, A_t != I): each token is a right-affine
+block mapping state ``T [key, value]`` by
+    T <- P_t T + Q_t,   P_t = diag(w_t) - k_t (a_t * k_t)^T,   Q_t = k_t v_t^T
+(oldest-first composition: ``(P_L, Q_L)`` then ``(P_R, Q_R)`` -> ``(P_R P_L, P_R Q_L + Q_R)``).
+It lives on the same Fenwick stack / chunkwise state; the additive ``c`` register is
+kept exact and never decayed.
 """
 from __future__ import annotations
 
@@ -100,6 +107,8 @@ class AssociativeMemory(nn.Module):
         decay_half_life_min: float = 64.0,
         decay_half_life_max: float = 4096.0,
         chunk_size: int = 0,
+        rule: str = "additive",
+        delta_a_bias_init: float = -1.0,
     ):
         super().__init__()
         if mode not in ("fenwick", "global"):
@@ -112,8 +121,13 @@ class AssociativeMemory(nn.Module):
             raise ValueError(key_feature)
         if count_mode not in ("learned_softplus", "unit"):
             raise ValueError(count_mode)
+        if rule not in ("additive", "delta"):
+            raise ValueError(f"unknown rule: {rule}")
         if decay and chunk_size <= 0:
             raise ValueError("decay needs the chunkwise form (chunk_size > 0)")
+        if rule == "delta" and decay:
+            raise ValueError("delta rule has its own learned w_t; do not set decay")
+        self.rule = rule
         self.d_model = d_model
         self.d_state = d_state
         self.n_heads = heads
@@ -153,6 +167,22 @@ class AssociativeMemory(nn.Module):
         self.k_proj = nn.Linear(d_model, d_state, bias=False)
         self.v_proj = nn.Linear(d_model, d_state, bias=False)
         self.q_proj = nn.Linear(d_model, d_state, bias=False)
+        # RWKV-7 delta-rule inputs: per-channel decay w_t in (0,1) and in-context
+        # update gate a_t in (0,1). Only allocated when rule="delta" (keeps legacy
+        # checkpoints/parameter names unchanged).
+        if rule == "delta":
+            self.w_proj = nn.Linear(d_model, d_state, bias=False)
+            self.a_proj = nn.Linear(d_model, d_state, bias=False)
+            hl = torch.logspace(math.log10(decay_half_life_min), math.log10(decay_half_life_max), d_state) \
+                if d_state > 1 else torch.tensor([decay_half_life_max])
+            rate = math.log(2.0) / hl
+            self.w_bias = nn.Parameter(torch.log(torch.expm1(rate)))  # softplus^-1(rate)
+            self.a_bias = nn.Parameter(torch.tensor(float(delta_a_bias_init)))
+        else:
+            self.w_proj = None
+            self.a_proj = None
+            self.w_bias = None
+            self.a_bias = None
         self.c_proj = (
             nn.Linear(d_model, 1, bias=False)
             if use_count and count_mode == "learned_softplus"
@@ -193,6 +223,251 @@ class AssociativeMemory(nn.Module):
             v = self.v_norm(v)
         key = _key_feature(k, self.key_feature)
         return q, k, key, v
+
+    def _project_delta(self, u: torch.Tensor):
+        """Project ``u`` to RWKV-7 delta-rule inputs ``(q, k, v, w, a)``.
+
+        All outputs are shaped ``[..., H, head_dim]``. Keys are L2-normalized
+        (unit-norm keys keep A_t = diag(w_t) - (a_t k_t) k_t^T contractive);
+        ``w_t = exp(-softplus(w_proj u + w_bias))`` in (0, 1) is the per-channel
+        decay and ``a_t = sigmoid(a_proj u + a_bias)`` in (0, 1) the update gate.
+        """
+        shape = u.shape[:-1] + (self.n_heads, self.head_dim)
+        k = self.k_proj(u).reshape(shape)
+        v = self.v_proj(u).reshape(shape)
+        q = self.q_proj(u).reshape(shape)
+        wlog = self.w_proj(u).reshape(shape)
+        alog = self.a_proj(u).reshape(shape)
+        if self.qk_norm:
+            q = self.q_norm(q)
+        k = F.normalize(k, p=2, dim=-1, eps=1e-6)
+        if self.value_norm:
+            v = self.v_norm(v)
+        w_bias = self.w_bias.view(self.n_heads, self.head_dim)
+        w = torch.exp(-F.softplus(wlog + w_bias))
+        a = torch.sigmoid(alog + self.a_bias)
+        return q, k, v, w, a
+
+    # ------------------------------------------------------------------
+    # Delta-rule (RWKV-7) affine monoid helpers
+    # ------------------------------------------------------------------
+    def delta_leaf(self, k: torch.Tensor, v: torch.Tensor, w: torch.Tensor, a: torch.Tensor):
+        """One-token affine block ``(P, Q)``: ``T <- P T + Q`` on state ``T [..., key, value]``.
+
+        ``k, v, w, a``: ``[..., H, s]`` (or any leading dims followed by H, s).
+        Returns ``P [..., H, s, s]`` and ``Q [..., H, s, w_dim]`` (the z column of
+        ones is appended to ``v`` when ``collect_z`` is on).
+        """
+        if self.collect_z:
+            v = torch.cat([v, torch.ones_like(v[..., :1])], dim=-1)
+        ak = a * k
+        P = torch.diag_embed(w) - k.unsqueeze(-1) * ak.unsqueeze(-2)
+        Q = k.unsqueeze(-1) * v.unsqueeze(-2)
+        return P, Q
+
+    @staticmethod
+    def _merge_delta(P_l, Q_l, P_r, Q_r):
+        """Compose left/earlier block then right/later block: ``(P_r P_l, P_r Q_l + Q_r)``."""
+        P = torch.einsum("...de,...ef->...df", P_r, P_l)
+        Q = torch.einsum("...de,...ew->...dw", P_r, Q_l) + Q_r
+        return P, Q
+
+    def push_delta(self, stack: List[Tuple[int, torch.Tensor, torch.Tensor, Optional[torch.Tensor]]],
+                   P: torch.Tensor, Q: torch.Tensor, c: Optional[torch.Tensor] = None) -> None:
+        """Append one affine block and carry equal-size blocks in the Fenwick stack."""
+        stack.append((0, P, Q, c))
+        while len(stack) >= 2 and stack[-1][0] == stack[-2][0]:
+            lvl, P_r, Q_r, c_r = stack.pop()
+            _lvl, P_l, Q_l, c_l = stack.pop()
+            P_new, Q_new = self._merge_delta(P_l, Q_l, P_r, Q_r)
+            c_new = (c_l + c_r) if self.use_count else None
+            stack.append((lvl + 1, P_new, Q_new, c_new))
+
+    def _query_delta(self, q: torch.Tensor, stack) -> torch.Tensor:
+        if not stack:
+            return torch.zeros(q.shape[0], self.d_model, device=q.device, dtype=q.dtype)
+        B = q.shape[0]
+        if q.dim() == 2:
+            qh = q.reshape(B, self.n_heads, self.head_dim)
+        else:
+            qh = q
+        width = self._state_width()
+        T_state = q.new_zeros((B, self.n_heads, self.head_dim, width))
+        c_total = None
+        for _lvl, P, Q, c in stack:
+            T_state = torch.einsum("bhde,bhew->bhdw", P, T_state) + Q
+            if self.use_count:
+                c_total = c if c_total is None else c_total + c
+        raw = torch.einsum("bhd,bhdw->bhw", qh, T_state).unsqueeze(1)  # [B,1,H,w]
+        zraw = raw[..., -1:] if self.collect_z else None
+        if self.collect_z:
+            raw = raw[..., :-1]
+        c_arg = c_total.unsqueeze(1) if c_total is not None else None
+        return self._combine(raw, zraw, c_arg).squeeze(1)
+
+    def _chunked_delta_prefix(self, q: torch.Tensor, key: torch.Tensor, v: torch.Tensor,
+                              w: torch.Tensor, a: torch.Tensor,
+                              init_state: Optional[torch.Tensor] = None):
+        """Exclusive RWKV-7 delta-rule prefix readout, chunked.
+
+        ``q, key, w, a``: ``[B, T, H, s]``; ``v``: ``[B, T, H, w_dim]``;
+        ``init_state``: optional inclusive ``T [B, H, s, w_dim]`` carried across chunks.
+        Returns ``raw [B, T, H, w_dim]`` (readout at token ``t`` against state after
+        tokens ``< t``) and the inclusive final state ``[B, H, s, w_dim]``.
+        Within a chunk the query is propagated backwards through ``P_j`` in O(C^2 s);
+        chunk summaries and state propagation cost O(C s^2) / O(s^3) per chunk.
+        """
+        B, T, H, s = q.shape
+        wdim = v.shape[-1]
+        C = self.chunk_size
+        device, dtype = q.device, q.dtype
+        pad = (-T) % C
+        if pad:
+            q = F.pad(q, (0, 0, 0, 0, 0, pad))
+            key = F.pad(key, (0, 0, 0, 0, 0, pad))
+            v = F.pad(v, (0, 0, 0, 0, 0, pad))
+            a = F.pad(a, (0, 0, 0, 0, 0, pad))
+            w = F.pad(w, (0, 0, 0, 0, 0, pad), value=1.0)
+        Tp = T + pad
+        n = Tp // C
+
+        def to_chunks(x):
+            return x.reshape(B, n, C, H, x.shape[-1]).permute(0, 1, 3, 2, 4)
+
+        qc, kc, vc, ac, wc = (to_chunks(x) for x in (q, key, v, a, w))
+        akc = ac * kc
+
+        # Per-chunk affine summary: T_out = P_chunk @ T_in + Q_chunk.
+        eye = torch.eye(s, device=device, dtype=dtype).view(1, 1, 1, s, s).expand(B, n, H, s, s)
+        P_run = eye
+        Q_run = q.new_zeros((B, n, H, s, wdim))
+        for t in range(C):
+            k_t = kc[:, :, :, t]
+            w_t = wc[:, :, :, t]
+            v_t = vc[:, :, :, t]
+            ak_t = akc[:, :, :, t]
+            rowP = torch.einsum("...d,...de->...e", ak_t, P_run)
+            P_run = w_t.unsqueeze(-1) * P_run - k_t.unsqueeze(-1) * rowP.unsqueeze(-2)
+            rowQ = torch.einsum("...d,...dw->...w", ak_t, Q_run)
+            Q_run = w_t.unsqueeze(-1) * Q_run + k_t.unsqueeze(-1) * (v_t - rowQ).unsqueeze(-2)
+        P_chunk, Q_chunk = P_run, Q_run
+
+        # Propel the incoming state chunk by chunk (sequential over chunks only).
+        S = (q.new_zeros((B, H, s, wdim)) if init_state is None
+             else init_state.to(device=device, dtype=dtype))
+        T_ins = []
+        for c in range(n):
+            T_ins.append(S)
+            S = torch.einsum("bhde,bhew->bhdw", P_chunk[:, c], S) + Q_chunk[:, c]
+        S_final = S
+        T_in_all = torch.stack(T_ins, dim=1)  # [B,n,H,s,w]
+
+        # Intra-chunk readout via backward query propagation; U ends as q_i P_{i-1}..P_0.
+        U = qc.clone()
+        intra = q.new_zeros((B, n, H, C, wdim))
+        idx = torch.arange(C, device=device)
+        for j in range(C - 1, -1, -1):
+            k_j = kc[:, :, :, j]
+            ak_j = akc[:, :, :, j]
+            w_j = wc[:, :, :, j]
+            v_j = vc[:, :, :, j]
+            score = torch.einsum("...id,...d->...i", U, k_j)
+            mask_i = (idx > j).view(1, 1, 1, C)
+            score = torch.where(mask_i, score, torch.zeros_like(score))
+            intra = intra + score.unsqueeze(-1) * v_j.unsqueeze(3)
+            upd = U * w_j.unsqueeze(3) - score.unsqueeze(-1) * ak_j.unsqueeze(3)
+            U = torch.where(mask_i.unsqueeze(-1), upd, U)
+        inter = torch.einsum("bnhid,bnhdw->bnhiw", U, T_in_all)
+        raw = (intra + inter).permute(0, 1, 3, 2, 4).reshape(B, Tp, H, wdim)
+        return raw[:, :T], S_final
+
+    def _forward_delta_chunked(self, u: torch.Tensor) -> torch.Tensor:
+        B, T, _ = u.shape
+        if self.input_norm:
+            u = self.input_norm_layer(u)
+        q, k, v, w, a = self._project_delta(u)
+        H, s = self.n_heads, self.head_dim
+        if not self.use_count:
+            c = None
+        elif self.count_mode == "unit":
+            c = torch.arange(T, device=u.device, dtype=u.dtype).view(1, T, 1).expand(B, T, 1)
+        else:
+            leaves = F.softplus(self.c_proj(u) + self.count_bias)
+            c = torch.cumsum(leaves, dim=1) - leaves
+        if self.collect_z:
+            v = torch.cat([v, torch.ones_like(v[..., :1])], dim=-1)
+        raw, _ = self._chunked_delta_prefix(q, k, v, w, a)
+        zraw = raw[..., -1:] if self.collect_z else None
+        if self.collect_z:
+            raw = raw[..., :-1]
+        return self._combine(raw, zraw, c)
+
+    def _forward_delta_fenwick(self, u: torch.Tensor) -> torch.Tensor:
+        B, T, _ = u.shape
+        if self.input_norm:
+            u = self.input_norm_layer(u)
+        q, k, v, w, a = self._project_delta(u)
+        H, s = self.n_heads, self.head_dim
+        Tp = next_power_of_two(T)
+        if Tp != T:
+            pad = Tp - T
+            q = F.pad(q, (0, 0, 0, 0, 0, pad))
+            k = F.pad(k, (0, 0, 0, 0, 0, pad))
+            v = F.pad(v, (0, 0, 0, 0, 0, pad))
+            a = F.pad(a, (0, 0, 0, 0, 0, pad))
+            w = F.pad(w, (0, 0, 0, 0, 0, pad), value=1.0)
+        P, Q = self.delta_leaf(k, v, w, a)
+        wdim = Q.shape[-1]
+        if Tp == 1:
+            raw = q.new_zeros((B, 1, H, wdim))
+        else:
+            L = Tp.bit_length() - 1
+            levels_P = [P]
+            levels_Q = [Q]
+            for _l in range(1, L):
+                Pl, Ql = levels_P[-1], levels_Q[-1]
+                Pc, Qc = self._merge_delta(Pl[:, 0::2], Ql[:, 0::2], Pl[:, 1::2], Ql[:, 1::2])
+                levels_P.append(Pc)
+                levels_Q.append(Qc)
+            state = q.new_zeros((B, Tp, H, s, wdim))
+            t_ar = torch.arange(Tp, device=q.device)
+            for l in range(L - 1, -1, -1):
+                idx = (t_ar >> (l + 1)) * 2
+                mask = ((t_ar >> l) & 1).bool().view(1, Tp, 1, 1, 1)
+                P_g = levels_P[l][:, idx]
+                Q_g = levels_Q[l][:, idx]
+                cand = torch.einsum("bthde,bthew->bthdw", P_g, state) + Q_g
+                state = torch.where(mask, cand, state)
+            raw = torch.einsum("bthd,bthdw->bthw", q, state)
+        if not self.use_count:
+            c = None
+        elif self.count_mode == "unit":
+            unit = torch.ones((B, T, 1), device=u.device, dtype=u.dtype)
+            if Tp != T:
+                unit = F.pad(unit, (0, 0, 0, Tp - T))
+            # exclusive prefix: token t sees the count of tokens < t
+            c = torch.cumsum(unit, dim=1) - unit
+        else:
+            leaves = F.softplus(self.c_proj(u) + self.count_bias)
+            if Tp != T:
+                leaves = F.pad(leaves, (0, 0, 0, Tp - T))
+            c = torch.cumsum(leaves, dim=1) - leaves
+        raw = raw[:, :T]
+        if c is not None:
+            c = c[:, :T]
+        zraw = raw[..., -1:] if self.collect_z else None
+        if self.collect_z:
+            raw = raw[..., :-1]
+        return self._combine(raw, zraw, c)
+
+    def push_state_delta(self, state: torch.Tensor, k: torch.Tensor, v: torch.Tensor,
+                         w: torch.Tensor, a: torch.Tensor) -> torch.Tensor:
+        """One-token delta-rule state update: ``T <- P_t T + Q_t`` (functional)."""
+        if self.collect_z:
+            v = torch.cat([v, torch.ones_like(v[..., :1])], dim=-1)
+        ak = a * k
+        row = torch.einsum("bhd,bhdw->bhw", ak, state)
+        return w.unsqueeze(-1) * state + k.unsqueeze(-1) * (v - row).unsqueeze(-2)
 
     def _readout(self, q: torch.Tensor, M: torch.Tensor,
                  z: Optional[torch.Tensor], c: Optional[torch.Tensor]) -> torch.Tensor:
@@ -363,6 +638,42 @@ class AssociativeMemory(nn.Module):
             raw = raw[..., :-1]
         return self._combine(raw, zraw, c)
 
+    def _forward_chunk_delta(self, u: torch.Tensor, state=None):
+        B, T, _ = u.shape
+        if self.input_norm:
+            u = self.input_norm_layer(u)
+        q, k, v, w, a = self._project_delta(u)
+        S_prev, c_tot = (None, None) if state is None else state
+        if not self.use_count:
+            c, new_c = None, None
+        elif self.count_mode == "unit":
+            offset = 0 if c_tot is None else c_tot
+            base = torch.zeros((B, 1, 1), device=u.device, dtype=u.dtype)
+            pos = torch.arange(T, device=u.device, dtype=u.dtype).view(1, T, 1)
+            if isinstance(offset, torch.Tensor):
+                c = offset.view(B, 1, 1) + pos
+                new_c = offset + T
+            else:
+                c = base + (float(offset) + pos)
+                new_c = offset + T
+        else:
+            leaves = F.softplus(self.c_proj(u) + self.count_bias)
+            local = torch.cumsum(leaves, dim=1) - leaves
+            chunk_sum = leaves.sum(dim=1)
+            if c_tot is None:
+                c = local
+                new_c = chunk_sum
+            else:
+                c = c_tot.unsqueeze(1) + local
+                new_c = c_tot + chunk_sum
+        if self.collect_z:
+            v = torch.cat([v, torch.ones_like(v[..., :1])], dim=-1)
+        raw, S_new = self._chunked_delta_prefix(q, k, v, w, a, init_state=S_prev)
+        zraw = raw[..., -1:] if self.collect_z else None
+        if self.collect_z:
+            raw = raw[..., :-1]
+        return self._combine(raw, zraw, c), (S_new, new_c)
+
     def forward_chunk(self, u: torch.Tensor, state=None):
         """Chunked-prefill forward carrying state across chunks.
 
@@ -374,6 +685,8 @@ class AssociativeMemory(nn.Module):
         """
         if self.chunk_size <= 0:
             raise ValueError("forward_chunk requires associative_mem_chunk_size > 0")
+        if self.rule == "delta":
+            return self._forward_chunk_delta(u, state)
         B, T, _ = u.shape
         if self.input_norm:
             u = self.input_norm_layer(u)
@@ -438,6 +751,10 @@ class AssociativeMemory(nn.Module):
 
     def forward(self, u: torch.Tensor) -> torch.Tensor:
         """Parallel prefix readout. u: [B,T,D]; returns [B,T,D]."""
+        if self.rule == "delta":
+            if self.chunk_size > 0:
+                return self._forward_delta_chunked(u)
+            return self._forward_delta_fenwick(u)
         if self.chunk_size > 0:
             return self._forward_chunked(u)
         B, T, _ = u.shape
@@ -471,6 +788,8 @@ class AssociativeMemory(nn.Module):
 
     def query(self, q: torch.Tensor, stack: List[AssocBlock]) -> torch.Tensor:
         """Decode readout over the current Fenwick stack. q: [B,ds]."""
+        if self.rule == "delta":
+            return self._query_delta(q, stack)
         if not stack:
             return torch.zeros(q.shape[0], self.d_model, device=q.device, dtype=q.dtype)
         M, z, c = stack[0][1], stack[0][2], stack[0][3]
@@ -485,6 +804,8 @@ class AssociativeMemory(nn.Module):
     def push(self, stack: List[AssocBlock], leaf_matrix: torch.Tensor,
              z: Optional[torch.Tensor] = None, c: Optional[torch.Tensor] = None) -> None:
         """Append one token and perform binary-counter carries by componentwise addition."""
+        if self.rule == "delta":
+            raise ValueError("delta rule uses push_delta(stack, P, Q, c)")
         stack.append((0, leaf_matrix, z, c))
         while len(stack) >= 2 and stack[-1][0] == stack[-2][0]:
             lvl, M_r, z_r, c_r = stack.pop()

@@ -45,9 +45,13 @@ def build(kind, args):
             associative_mem_decay_half_life_min=args.associative_mem_decay_half_life_min,
             associative_mem_decay_half_life_max=args.associative_mem_decay_half_life_max,
             associative_mem_chunk_size=args.associative_mem_chunk_size,
+            associative_mem_rule=args.associative_mem_rule,
+            associative_mem_delta_a_bias_init=args.associative_mem_delta_a_bias_init,
             tree_context=args.tree_context,
             sliding_attn_window=args.sliding_attn_window,
             sliding_attn_heads=args.sliding_attn_heads,
+            n_loops=args.n_loops,
+            loop_li_heads=args.loop_li_heads,
         ))
     if kind == "b1":
         return TransformerLM(VOCAB, args.d_model, args.n_layers, args.n_heads, build_ctx)
@@ -90,6 +94,10 @@ def main():
     ap.add_argument("--associative_mem_decay_half_life_min", type=float, default=64.0)
     ap.add_argument("--associative_mem_decay_half_life_max", type=float, default=4096.0)
     ap.add_argument("--associative_mem_chunk_size", type=int, default=0)
+    ap.add_argument("--associative_mem_rule", default="additive", choices=["additive", "delta"])
+    ap.add_argument("--associative_mem_delta_a_bias_init", type=float, default=-1.0)
+    ap.add_argument("--n_loops", type=int, default=1)
+    ap.add_argument("--loop_li_heads", action=argparse.BooleanOptionalAction, default=True)
     ap.add_argument("--tree_context", action=argparse.BooleanOptionalAction, default=True)
     ap.add_argument("--sliding_attn_window", type=int, default=0)
     ap.add_argument("--sliding_attn_heads", type=int, default=8)
