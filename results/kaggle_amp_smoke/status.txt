@@ -1,0 +1,5 @@
+pytest (full suite) rc=0
+probe_delta_rule quick (cuda) rc=0
+probe_looping quick (cuda) rc=0
+cuda AMP smoke: memv3_delta rc=0
+cuda AMP smoke: looped_memv3_delta rc=0

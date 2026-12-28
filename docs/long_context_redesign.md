@@ -276,6 +276,14 @@ steps rc=0, `SKIP_ARM_SMOKES=1`; status in `results/kaggle_validation_v39_status
   teacher-forced greedy acceptance LI2 0.766 at k=1, mean **2.257 accepted tokens per
   4-token block** (LI1 0.876/4).
 
+**Kaggle AMP smoke v40 (Dec 28 2026, commit `0da0ccc`):** T4 kernel
+`rfenwick/sodacan` v40 COMPLETE: pytest **337 passed, 4 skipped** (Kaggle Python 3.13);
+quick CUDA delta/loop probes rc=0; CUDA AMP (`dtype=float32`, `--amp --amp_dtype
+bfloat16`, fp32 master weights) smokes rc=0 for `memv3_delta` (d128/n4/ctx256 bs2xga2,
+4 steps, val 10.750, ~2006 tok/s) and `looped_memv3_delta` (val 10.688, ~1801 tok/s);
+`FAILED_STEPS=0` (`results/kaggle_amp_smoke/status.txt`). This validates the sync-free
+fp64-factor delta path on CUDA with AMP.
+
 **Follow-up checks (Dec 28 2026, commit `af977a7`+):**
 - **Low precision / chunk / resume:** delta scan+decode in bf16/fp16 finite and close to
   fp32 (tests added); long repeated-key fp16 recurrence bounded; chunk sizes
