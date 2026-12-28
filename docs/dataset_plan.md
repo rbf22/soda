@@ -1,0 +1,185 @@
+# Pretokenized dataset plan for Lambda Stage 1 and the two 1B runs
+
+**Status:** proposal to lock before pre-tokenization starts.  
+**Token budget:** one shared mixed corpus for Stage 1 and the 1B models.
+
+---
+
+## 1. Recommendation in one line
+
+Use a **three-domain mixture: 60% English web/text, 25% code, 15% math**,
+tokenized once with the **GPT-2 BPE tokenizer** (vocab 50,257 padded to 50,304,
+EOS 50,256), stored as **uint16 little-endian shards** with a versioned manifest.
+
+For a 20B-token corpus that is:
+
+| Domain | Share | Tokens | Primary source |
+|---|---:|---:|---|
+| English | 60% | 12.0B | `HuggingFaceFW/fineweb-edu` (`sample-100BT` or streamed subset) |
+| Code | 25% | 5.0B | `bigcode/starcoderdata` (permissive-license subset, selected languages) |
+| Math | 15% | 3.0B | `open-web-math/open-web-math` (fallback/supplement: math subset of Proof-Pile-2) |
+
+If the goal shifts toward math/code benchmark performance, 50/30/20 is the next
+option to test; for the architecture paper, keep English at ≥55–60% so general
+language modeling and long-document evaluation remain well represented.
+
+Why not pure FineWeb-Edu?
+- English-only gives the cleanest historical comparison, but a model intended for
+  code/math/English work should see code and math during pretraining.
+- Code/math at 40% of tokens is enough to give the model substantial exposure
+  without sacrificing general English long-context behaviour.
+- All arms and both 1B models must use the **same token stream, tokenizer, and
+  mixture**, so architecture differences are not confounded by data.
+
+---
+
+## 2. Tokenizer and file format
+
+- **Tokenizer:** GPT-2 BPE (`GPT2TokenizerFast`, vocab size 50,257).
+  - Pad vocab to **50,304** to keep embedding/head sizes aligned with current code.
+  - EOS token ID = **50,256**, appended once after every document.
+  - No BOS token; no special domain tags in the token stream.
+  - Use the same tokenizer for English, code, and math; this keeps Model A/Model B
+    and all Stage-1 arms exactly matched.
+- **Dtype:** `uint16`, little-endian (token IDs fit in 16 bits; max ID 50,256 < 65,535).
+- **Storage layout:** sharded flat token arrays, not one monolithic 40 GB file:
+  - `train/shard_000000.bin`, `train/shard_000001.bin`, … (~1B tokens = 2 GB each)
+  - `val/shard_000000.bin` (~100M tokens = 200 MB total)
+  - Shards are flat concatenations of tokens in the mixed stream; EOS separates
+    documents.
+- **Document boundaries:** append `50256` after every document (and after code/math
+  documents); do not truncate long documents silently. Very long documents may be
+  split into chunks with an EOS at each stored chunk boundary, and the split rule
+  recorded in the manifest.
+- **Manifest:** `manifest.json` beside the shards, containing:
+  - tokenizer name/version/source hash, vocab size, EOS ID, dtype, endianness;
+  - mixture weights and exact token counts per domain;
+  - source dataset/config/split/revision (Hugging Face revision SHA), license;
+  - shard filenames, token counts, SHA-256 checksums;
+  - validation split rule and held-out document IDs (or hash sample);
+  - mixing seed and block size;
+  - creation date and git commit SHA of the preparation script.
+
+---
+
+## 3. Source details and quality rules
+
+### English: FineWeb-Edu
+- Dataset: `HuggingFaceFW/fineweb-edu`.
+- Use the educational filtered split (`sample-100BT` if 12B tokens are needed;
+  `sample-10BT` is ~10B and insufficient for a 12B target at 60%).
+- Keep the upstream quality filtering; reject empty/very short documents (<50 chars),
+  apply length limits only via the documented chunking rule, and keep EOS after docs.
+- Hold out validation documents from the same source (e.g. 60M tokens).
+
+### Code: StarCoderData / The Stack (permissive subset)
+- Dataset: `bigcode/starcoderdata` (or `bigcode/the-stack-v2-dedup` if StarCoderData
+  streaming is unavailable), filtered to permissive licenses upstream.
+- Suggested 5B-token language mix (target; final counts recorded in manifest):
+
+| Language | Share of code | Tokens at 5B |
+|---|---:|---:|
+| Python | 30% | 1.50B |
+| JavaScript/TypeScript | 18% | 0.90B |
+| Java | 10% | 0.50B |
+| C/C++ | 12% | 0.60B |
+| C#/Go/Rust | 10% | 0.50B |
+| Shell/SQL/HTML/CSS/other | 20% | 1.00B |
+
+- Filter obvious junk: minified lines, generated/vendor files if upstream metadata
+  flags them, line-length/stock-file heuristics; keep upstream license metadata out
+  of the token stream (no metadata tokens).
+- Hold out validation code documents (~25M tokens), with the same language mix.
+
+### Math: OpenWebMath
+- Dataset: `open-web-math/open-web-math` (OpenWebMath); fallback/supplement: math
+  subset of `EleutherAI/proof-pile-2` (OpenWebMath / Algebraic Stack / arXiv math).
+- Use upstream mathematical-quality filtering; remove extremely short pages and
+  boilerplate; append EOS after each document.
+- Hold out validation math documents (~15M tokens).
+
+### Validation split and contamination
+- Build `val.bin` from **held-out documents** (not random token slices) from each
+  source before building train shards.
+- Target validation size: **100M tokens** with the same 60/25/15 mixture
+  (60M English, 25M code, 15M math).
+- Report validation loss both on the full mixture and separately per domain; do not
+  let the mixture ratio hide code/math regressions.
+- Avoid downstream benchmark contamination: exclude known evaluation sets (HumanEval,
+  MBPP, GSM8K, MATH, etc.) from the training source stream if they appear; record the
+  exclusion procedure in the manifest.
+- Long-document evaluation remains separate (`data/long_docs/`: Gutenberg books and
+  repo code/markdown docs) so streaming long-context NLL is measured on documents
+  much longer than the 2K training context.
+
+---
+
+## 4. Mixing and ordering
+
+- Tokenize each source independently into per-domain token shards, then build the
+  mixed train stream at **8,192-token block granularity**:
+  1. shuffle blocks within each domain with a fixed seed;
+  2. draw blocks according to the 60/25/15 weights to reach the exact target counts;
+  3. concatenate into mixed shards (~1B tokens each).
+- Block-level mixing keeps local document coherence inside each block while ensuring
+  every training window sees the target domain mixture over a few steps.
+- Use one fixed mixed stream for Stage 1 and the 1B runs; Stage 1 uses the **first
+  1B tokens** of the same stream (or a dedicated 1B-token prefix recorded in the
+  manifest) so Stage-1 conclusions transfer to the 1B training data.
+- Training code samples sequences at random offsets inside shards (seed-dependent)
+  for stochastic batches; the underlying token stream is fixed and reproducible.
+
+---
+
+## 5. Sizes, storage, and preparation time
+
+| Artifact | Tokens | uint16 size |
+|---|---:|---:|
+| Train mixture (20B) | 20.0B | ~40 GB |
+| Validation mixture | 100M | ~200 MB |
+| Stage-1 subset | first 1B of train | ~2 GB (slice of train shards) |
+| Manifest/checksums | — | <1 MB |
+
+Raw text is larger than token storage; plan disk/transfer for the raw stream plus
+40 GB of token shards. Example raw text is roughly 3–4 bytes/token depending on
+domain, so 20B tokens corresponds to ~60–90 GB streamed raw text.
+
+Pre-tokenization must be parallelized:
+- Use the Rust `tokenizers`/`GPT2TokenizerFast` batch encoder with multiprocessing
+  workers (e.g. 16–32 workers on a Lambda CPU instance) and resumable output shards.
+- Stream source datasets directly from Hugging Face (`datasets` streaming or parquet
+  URLs) rather than the slow rows API used by `scripts/prepare_data.py`.
+- Persist shards + manifest to durable storage before launching GPU training; do not
+  pre-tokenize on the GPU node while paying for idle GPU time.
+- Record upstream dataset revisions so reruns reproduce the exact corpus.
+
+---
+
+## 6. Loader changes needed before the runs
+
+The current `scripts/train.py` does `np.fromfile("train.bin")` into RAM and expects
+two monolithic files. For the 20B-token corpus:
+- add a shard-aware dataset loader that memory-maps (`np.memmap`) `train/shard_*.bin`
+  (or reads `manifest.json`), so we do not need to hold 40 GB in RAM and can resume
+  cleanly;
+- keep `data/smoke` and a single-file path working for existing tests/probes;
+- record the manifest hash and shard names in run summaries.
+
+---
+
+## 7. Open choices to confirm before pre-tokenizing
+
+1. **Mixture:** default **60% English / 25% code / 15% math**; alternatives:
+   50/30/20 (more code/STEM) or 70/20/10 (more English).
+2. **Total tokens:** default **20B** for the two 1B models, with first **1B** used for
+   Stage 1. (The budget assumes 20B tokens per 1B run; if H100 token budget is tight,
+   a 15B corpus is the fallback.)
+3. **Code source/language mix:** StarCoderData permissive subset with the language
+   shares above; confirm access to the dataset on Lambda/Hugging Face.
+4. **Math source:** OpenWebMath primary; confirm whether to add Proof-Pile-2 math as
+   a supplement.
+5. **Validation reporting:** full mixture loss plus per-domain English/code/math
+   losses; long-doc eval remains separate.
+
+Once these are locked, implement `scripts/prepare_pretokenized_mix.py` (streaming,
+parallel, resumable, manifest-producing) and the shard-aware loader update.
