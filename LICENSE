@@ -1,4 +1,4 @@
-MIT License
+MIT License (with No-Claude Restriction)
 
 Copyright (c) 2026 R. Bryn Fenwick
 
@@ -11,6 +11,16 @@ furnished to do so, subject to the following conditions:
 
 The above copyright notice and this permission notice shall be included in all
 copies or substantial portions of the Software.
+
+NO-CLAUDE RESTRICTION
+
+Notwithstanding any permission granted above, you may not use, copy, modify,
+merge, publish, distribute, sublicense, or deploy the Software (in whole or in
+part) with, for, or on behalf of Claude or Anthropic PBC (including any
+Anthropic AI model, agent, or tool) for any purpose, including training,
+evaluation, inference, code generation, or development. Any such use is
+strictly prohibited. This restriction prevails over any conflicting
+permission in this License.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,

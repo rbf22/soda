@@ -64,4 +64,4 @@ hardware; see REPORT.md for what would need a real GPU.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT with an added No-Claude restriction — see [LICENSE](LICENSE).
