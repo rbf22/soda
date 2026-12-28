@@ -9,6 +9,8 @@ tiny causal GTCausalLM (tree + associative memory, no tree-gate change) on:
 
   counting  N in {32, 128, 256}  (train N=32, eval N=32/128/256)
   mqar      8 / 32 key-value pairs (train 8 pairs, eval 8 and 32 pairs)
+  mqar_easy 4 / 8 key-value pairs, 8 keys / 4 values (train 4 pairs, eval 4/8)
+  mqar_overwrite repeated-key overwrite MQAR (answer = most recent value)
 
 for ``--rules additive,delta`` and writes per-task accuracies + configs to JSON.
 
@@ -29,6 +31,27 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 from gtcausal import GTCausalConfig, GTCausalLM  # noqa: E402
 from probe_recall_count import COUNT_VOCAB, counting_batch, make_mqar  # noqa: E402
+
+
+def make_overwrite_mqar(n_keys=8, n_values=4):
+    """Key-value pairs with replacement; query answer is the latest value for key."""
+    def fn(B, L, seed):
+        g = torch.Generator().manual_seed(seed)
+        n_pairs = (L - 2) // 2
+        x = torch.zeros(B, L, dtype=torch.long)
+        for b in range(B):
+            keys = torch.randint(0, n_keys, (n_pairs,), generator=g)
+            vals = torch.randint(n_keys, n_keys + n_values, (n_pairs,), generator=g)
+            for i in range(n_pairs):
+                x[b, 2 * i] = keys[i]
+                x[b, 2 * i + 1] = vals[i]
+            qi = int(torch.randint(0, n_pairs, (1,), generator=g).item())
+            qkey = int(keys[qi].item())
+            last = (keys == qkey).nonzero(as_tuple=False)[-1].item()
+            x[b, 2 * n_pairs] = qkey
+            x[b, 2 * n_pairs + 1] = vals[last]
+        return x
+    return fn
 
 
 def build(rule, vocab, d, layers, ctx, state, heads, chunk_size, device):
@@ -131,6 +154,20 @@ def main():
                 task_fn = make_mqar(n_keys, n_values)
                 L_train = 2 * 8 + 2
                 evals = {"pairs8": L_train, "pairs32": 2 * 32 + 2}
+                chance = 1 / n_values
+            elif task == "mqar_easy":
+                n_keys, n_values = 8, 4
+                vocab = n_keys + n_values
+                task_fn = make_mqar(n_keys, n_values)
+                L_train = 2 * 4 + 2
+                evals = {"pairs4": L_train, "pairs8": 2 * 8 + 2}
+                chance = 1 / n_values
+            elif task == "mqar_overwrite":
+                n_keys, n_values = 8, 4
+                vocab = n_keys + n_values
+                task_fn = make_overwrite_mqar(n_keys, n_values)
+                L_train = 2 * 4 + 2
+                evals = {"pairs4": L_train, "pairs8": 2 * 8 + 2}
                 chance = 1 / n_values
             else:
                 raise ValueError(task)

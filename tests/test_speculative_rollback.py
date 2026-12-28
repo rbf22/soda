@@ -101,6 +101,54 @@ def test_restore_is_repeatable_for_multiple_draft_branches(name):
     assert not torch.equal(out_a1, out_b)
 
 
+@pytest.mark.parametrize("name", ["delta_chunk_loops_sliding", "tree_stack", "tree_chunked_decay"])
+def test_snapshot_isolated_from_advancing_base_and_multiple_live_snapshots(name):
+    """A snapshot must not alias future state updates; multiple snapshots stay valid."""
+    model = _build(CONFIGS[name])
+    seq = torch.randint(0, 64, (3, 28))
+    with torch.no_grad():
+        fresh = GTCausalDecoder(model).reset_session()
+        ref = _decode_from(fresh, seq)
+
+        dec = GTCausalDecoder(model).reset_session()
+        _decode_from(dec, seq[:, :7])
+        snap_a = dec.snapshot()
+        # advance the live session well past the snapshot without restoring
+        _decode_from(dec, seq[:, 7:15])
+        snap_b = dec.snapshot()
+        _decode_from(dec, seq[:, 15:22])
+
+        # restoring snap_b and decoding the remaining tail matches a fresh session
+        dec.restore(snap_b)
+        assert dec._t == 15
+        tail_b = _decode_from(dec, seq[:, 15:])
+        assert torch.equal(tail_b, ref[:, 15:])
+
+        # restoring snap_a after the base advanced still gives the exact old branch
+        dec.restore(snap_a)
+        assert dec._t == 7
+        mid = _decode_from(dec, seq[:, 7:15])
+        tail = _decode_from(dec, seq[:, 15:])
+        assert torch.equal(torch.cat([mid, tail], dim=1), ref[:, 7:])
+
+        # snapshot taken after a restore is equally valid
+        dec.restore(snap_a)
+        _decode_from(dec, seq[:, 7:12])
+        snap_c = dec.snapshot()
+        _decode_from(dec, seq[:, 12:20])
+        dec.restore(snap_c)
+        c_tail = _decode_from(dec, seq[:, 12:])
+        assert torch.equal(c_tail, ref[:, 12:])
+
+        # live snapshots can be restored repeatedly in any order
+        dec.restore(snap_b)
+        b_again = _decode_from(dec, seq[:, 15:])
+        assert torch.equal(b_again, ref[:, 15:])
+        dec.restore(snap_a)
+        a_again = _decode_from(dec, seq[:, 7:])
+        assert torch.equal(a_again, ref[:, 7:])
+
+
 def test_restore_does_no_model_forward():
     model = _build(CONFIGS["delta_chunk_loops_sliding"])
     dec = GTCausalDecoder(model).reset_session()

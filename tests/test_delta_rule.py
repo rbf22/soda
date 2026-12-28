@@ -220,6 +220,8 @@ def test_delta_gradients_flow_and_params_exist():
     (False, {}),
     (True, {"normalize": True, "use_count": True, "count_mode": "unit",
             "count_readout": "saturating"}),
+    (False, {"use_count": True, "count_mode": "learned_softplus",
+            "count_readout": "log1p"}),
 ])
 def test_delta_chunk_size_invariance_and_streaming(collect_z, extra):
     """Different internal chunk sizes must be equivalent (incl. ragged final chunk)."""
@@ -230,7 +232,7 @@ def test_delta_chunk_size_invariance_and_streaming(collect_z, extra):
     u = torch.randn(2, 37, 16)
     outs = {}
     with torch.no_grad():
-        for c in (1, 2, 3, 5, 8, 16, 32):
+        for c in (1, 2, 3, 5, 8, 16, 32, 64, 128, 256):
             m.chunk_size = c
             outs[c] = m(u)
             out_chunk, state = m.forward_chunk(u[:, :13], None)
@@ -240,6 +242,51 @@ def test_delta_chunk_size_invariance_and_streaming(collect_z, extra):
     ref = outs[8]
     for c, y in outs.items():
         assert torch.allclose(y, ref, atol=2e-3, rtol=2e-3), (c, (y - ref).abs().max().item())
+
+
+@pytest.mark.parametrize("dtype,tol", [(torch.bfloat16, 0.15), (torch.float16, 0.05)])
+def test_delta_low_precision_forward_decode_finite_and_close(dtype, tol):
+    """Delta scan/decode remain stable in bf16/fp16 (T4 smokes were fp32)."""
+    torch.manual_seed(0)
+    cfg = GTCausalConfig(
+        vocab_size=64, d_model=32, n_layers=2, max_train_len=128, gate_form="pna", seed=0,
+        tree_context=False, associative_mem_state=16, associative_mem_heads=2,
+        associative_mem_mode="global", associative_mem_qk_norm=True,
+        associative_mem_value_norm=True, associative_mem_count=True,
+        associative_mem_count_mode="unit", associative_mem_count_readout="saturating",
+        associative_mem_rule="delta", associative_mem_chunk_size=8,
+    )
+    ref_model = GTCausalLM(cfg).eval()
+    ids = torch.randint(0, 64, (2, 31))
+    with torch.no_grad():
+        ref = ref_model(ids)
+    model = GTCausalLM(cfg).to(dtype).eval()
+    model.load_state_dict(ref_model.state_dict())
+    with torch.no_grad():
+        out = model(ids)
+        dec = decode_logits(model, ids)
+    assert torch.isfinite(out).all() and torch.isfinite(dec).all()
+    assert (out.float() - ref).abs().max().item() < tol
+    assert (out - dec).abs().max().item() < tol
+
+
+def test_delta_low_precision_long_repeated_key_no_overflow():
+    """Repeated-key delta updates stay bounded/finite in fp16 over long sequences."""
+    mem = AssociativeMemory(4, 4, rule="delta").to(torch.float16).eval()
+    T = 512
+    k = torch.zeros(1, T, 1, 4, dtype=torch.float16)
+    k[..., 0] = 1.0
+    v = torch.zeros(1, T, 1, 4, dtype=torch.float16)
+    v[..., 1] = 1.0
+    w = torch.ones(1, T, 1, 4, dtype=torch.float16)
+    a = torch.full((1, T, 1, 4), 0.5, dtype=torch.float16)
+    with torch.no_grad():
+        P, Q = mem.delta_leaf(k, v, w, a)
+        state = torch.zeros(1, 1, 4, 4, dtype=torch.float16)
+        for t in range(T):
+            state = torch.einsum("bhde,bhew->bhdw", P[:, t], state) + Q[:, t]
+    assert torch.isfinite(state).all()
+    assert state[0, 0, 0, 1].float().item() < 3.0
 
 
 def test_delta_full_forward_matches_naive_chunked_recurrence():

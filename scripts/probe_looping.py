@@ -44,7 +44,8 @@ def structured_batch(B, T, seed, lag=LAG):
     return x
 
 
-def build(d, layers, n_loops, vocab, ctx, state, heads, chunk_size, li_heads, device):
+def build(d, layers, n_loops, vocab, ctx, state, heads, chunk_size, li_heads, device,
+          mem_rule="additive", seed=0):
     cfg = GTCausalConfig(
         vocab_size=vocab,
         d_model=d,
@@ -66,9 +67,10 @@ def build(d, layers, n_loops, vocab, ctx, state, heads, chunk_size, li_heads, de
         associative_mem_count_mode="unit",
         associative_mem_count_readout="saturating",
         associative_mem_chunk_size=chunk_size,
+        associative_mem_rule=mem_rule,
         sliding_attn_window=8,
         sliding_attn_heads=4 if d % 4 == 0 else 1,
-        seed=0,
+        seed=seed,
     )
     return GTCausalLM(cfg).to(device)
 
@@ -98,10 +100,9 @@ def train_model(model, B, T, steps, lr, seed, device, aux_weight):
 
 @torch.no_grad()
 def eval_by_position(model, B, T, device, n_batches=8, seed0=50_000):
-    """Return per-loop per-bucket loss and greedy agreement with the final head."""
+    """Return per-loop per-bucket loss, greedy agreement, and acceptance curves."""
     model.eval()
     n_loops = model.n_loops
-    heads = n_loops if model.n_loops == 1 else (len(model.li_heads) if model.li_heads else n_loops)
     # bucket positions at prediction index p (predicting token p+1)
     edges = [0, 8, 16, 32, T]
     edges = sorted(set(e for e in edges if e <= T))
@@ -110,6 +111,9 @@ def eval_by_position(model, B, T, device, n_batches=8, seed0=50_000):
     counts = [0] * len(buckets)
     agree = [0] * n_loops
     total = 0
+    max_k = 4
+    accept = [{k: 0 for k in range(1, max_k + 1)} for _ in range(n_loops)]
+    accept_total = {k: 0 for k in range(1, max_k + 1)}
     with torch.no_grad():
         for i in range(n_batches):
             x = structured_batch(B, T, seed0 + i).to(device)
@@ -137,6 +141,15 @@ def eval_by_position(model, B, T, device, n_batches=8, seed0=50_000):
             for li in range(n_loops):
                 pred_li = per_li[li][:, :-1].argmax(-1)
                 agree[li] += int((pred_li == pred_final).sum().item())
+                match = (pred_li == pred_final)
+                # teacher-forced greedy block acceptance: first k draft tokens all match
+                for k in range(1, max_k + 1):
+                    if match.shape[1] >= k:
+                        all_k = match.unfold(1, k, 1).all(-1)
+                        accept[li][k] += int(all_k.sum())
+            for k in range(1, max_k + 1):
+                if T - 1 >= k:
+                    accept_total[k] += B * (T - k)
             total += B * (T - 1)
     out = {"buckets": buckets,
            "overall": {"final": sums[n_loops]}, "by_position": {}}
@@ -157,6 +170,19 @@ def eval_by_position(model, B, T, device, n_batches=8, seed0=50_000):
     }
     out["li_greedy_agreement_with_final"] = {
         f"li{li + 1}": round(agree[li] / max(1, total), 4) for li in range(n_loops)}
+    # block acceptance curves and expected accepted tokens per verification block
+    spec = {}
+    for li in range(n_loops):
+        at_k = {}
+        mean_acc = {}
+        running = 0.0
+        for k in range(1, max_k + 1):
+            frac = (accept[li][k] / accept_total[k]) if accept_total[k] else 0.0
+            at_k[str(k)] = round(frac, 4)
+            running += frac
+            mean_acc[str(k)] = round(running, 4)
+        spec[f"li{li + 1}"] = {"accept_at_k": at_k, "mean_accepted_per_block": mean_acc}
+    out["speculative_acceptance"] = spec
     return out
 
 
@@ -174,6 +200,8 @@ def main():
     ap.add_argument("--seq_len", type=int, default=64)
     ap.add_argument("--lr", type=float, default=5e-4)
     ap.add_argument("--aux_weight", type=float, default=0.1)
+    ap.add_argument("--mem_rule", choices=["additive", "delta"], default="additive")
+    ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--eval_batches", type=int, default=8)
     ap.add_argument("--device", default=None)
     ap.add_argument("--quick", action="store_true")
@@ -188,14 +216,15 @@ def main():
     device = a.device or ("mps" if torch.backends.mps.is_available() else "cpu")
     if a.heads > 0 and a.state % a.heads != 0:
         a.heads = 1
-    torch.manual_seed(0)
+    torch.manual_seed(a.seed)
     t0 = time.time()
     model = build(a.d_model, a.n_layers, a.n_loops, VOCAB, a.seq_len, a.state,
-                  a.heads, a.chunk_size, not a.no_li_heads, device)
+                  a.heads, a.chunk_size, not a.no_li_heads, device,
+                  mem_rule=a.mem_rule, seed=a.seed)
     n_params = sum(p.numel() for p in model.parameters())
     print(f"looped model: n_layers={a.n_layers} n_loops={a.n_loops} "
-          f"params={n_params:,} li_heads={model.li_heads is not None}", flush=True)
-    model = train_model(model, a.batch, a.seq_len, a.steps, a.lr, 0, device, a.aux_weight)
+          f"mem_rule={a.mem_rule} params={n_params:,} li_heads={model.li_heads is not None}", flush=True)
+    model = train_model(model, a.batch, a.seq_len, a.steps, a.lr, a.seed, device, a.aux_weight)
     metrics = eval_by_position(model, a.batch, a.seq_len, device,
                                n_batches=a.eval_batches)
     result = {
@@ -203,6 +232,7 @@ def main():
                    "state": a.state, "heads": a.heads, "chunk_size": a.chunk_size,
                    "loop_li_heads": not a.no_li_heads, "steps": a.steps,
                    "batch": a.batch, "seq_len": a.seq_len, "aux_weight": a.aux_weight,
+                   "mem_rule": a.mem_rule, "seed": a.seed,
                    "params": n_params, "quick": a.quick},
         "device": device,
         "wall_s": round(time.time() - t0, 1),
@@ -211,6 +241,7 @@ def main():
     print("per_li_loss:", json.dumps(result["per_li_loss"]))
     print("by_position:", json.dumps(result["by_position"]))
     print("agreement:", json.dumps(result["li_greedy_agreement_with_final"]))
+    print("speculative_acceptance:", json.dumps(result["speculative_acceptance"]))
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
     with open(a.out, "w") as f:
         json.dump(result, f, indent=2)

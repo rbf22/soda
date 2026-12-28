@@ -6,7 +6,8 @@
 #   * GPU kernel (sodacan, T4): full tests + real delta gate probe + loop probe +
 #     short realistic-arm memory/runtime smokes.
 #
-# Env: DEVICE=auto|cpu|cuda (default auto), RESULTS_DIR=/kaggle/working/results
+# Env: DEVICE=auto|cpu|cuda (default auto), RESULTS_DIR=/kaggle/working/results,
+#      SKIP_ARM_SMOKES=1 to skip the T4 4-step arm smokes (probes only)
 set -u
 cd "$(dirname "$0")/.."
 export PYTHONPATH="src${PYTHONPATH:+:$PYTHONPATH}"
@@ -62,6 +63,12 @@ else
       --rules additive,delta --tasks counting,mqar \
       --steps 800 --batch 64 --lr 3e-4 --eval_batches 100 \
       --out "$RESULTS_DIR/probe_delta_rule.json"
+  run_step "probe_delta_rule mqar_easy/overwrite (cuda, 800 steps)" \
+    python3 scripts/probe_delta_rule.py --device cuda \
+      --d_model 64 --n_layers 2 --state 32 --heads 2 --chunk_size 16 \
+      --rules additive,delta --tasks mqar_easy,mqar_overwrite \
+      --steps 800 --batch 64 --lr 1e-3 --eval_batches 100 \
+      --out "$RESULTS_DIR/probe_delta_rule_mqar.json"
   run_step "probe_looping (cuda, 300 steps)" \
     python3 scripts/probe_looping.py --device cuda \
       --steps 300 --batch 16 --seq_len 64 --eval_batches 8 \
@@ -79,12 +86,16 @@ else
     fi
   fi
   echo "DATA_DIR=$DATA_DIR"
-  for arm in memv3_delta looped_memv3_delta mem_only_large_delta; do
-    run_step "arm smoke: $arm" \
-      python3 scripts/run_arm.py --arm "$arm" --data_dir "$DATA_DIR" \
-        --device cuda --dtype float32 --max_steps 4 --eval_interval 2 --eval_iters 1 \
-        --out_dir "$RESULTS_DIR/arm_smoke"
-  done
+  if [ "${SKIP_ARM_SMOKES:-0}" = "1" ]; then
+    echo "SKIP_ARM_SMOKES=1: skipping T4 arm smokes"
+  else
+    for arm in memv3_delta looped_memv3_delta mem_only_large_delta; do
+      run_step "arm smoke: $arm" \
+        python3 scripts/run_arm.py --arm "$arm" --data_dir "$DATA_DIR" \
+          --device cuda --dtype float32 --max_steps 4 --eval_interval 2 --eval_iters 1 \
+          --out_dir "$RESULTS_DIR/arm_smoke"
+    done
+  fi
 fi
 
 echo

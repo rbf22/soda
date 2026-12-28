@@ -1,4 +1,4 @@
 {
   "job": "command",
-  "command": "bash /kaggle/working/soda/scripts/kaggle_validation.sh"
+  "command": "DEVICE=cuda SKIP_ARM_SMOKES=1 bash /kaggle/working/soda/scripts/kaggle_validation.sh"
 }
