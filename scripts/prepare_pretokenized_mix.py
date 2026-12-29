@@ -478,3 +478,8 @@ def main():
 
 if __name__ == "__main__":
     main()
+    # Some datasets/pyarrow streaming threads crash noisily during interpreter
+    # teardown on Linux; all outputs are flushed before this point.
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(0)
