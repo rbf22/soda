@@ -1,12 +1,45 @@
 # Pretokenized dataset plan for Lambda Stage 1 and the two 1B runs
 
-**Status:** updated Dec 29 2026 — reuse an existing GPT-2 pre-tokenized corpus
-(no custom tokenization needed).  
+**Status:** updated Dec 29 2026 — official-source 60/25/15 mix building now and
+uploading to `rbkiwi/soda-pretrain-v1` (gated under StarCoderData terms).  
 **Token budget:** one shared mixed corpus for Stage 1 and the 1B models.
 
 ---
 
-## 0. Reuse existing pre-tokenized shards (recommended)
+## 0. Official-source public pretokenized mixture (v1, active)
+
+Built with `scripts/prepare_pretokenized_mix.py` on a short-lived Lambda A6000 prep
+instance and uploaded to `rbkiwi/soda-pretrain-v1`:
+
+- **Mixture:** 60% English / 25% code / 15% math — exact quotas:
+  - English 12.0B train + 60M val from `HuggingFaceFW/fineweb-edu` `sample-100BT`;
+  - Code 5.0B train + 25M val from `bigcode/starcoderdata`, 13 languages
+    (python 30%, javascript 12%, typescript 6%, java 10%, c 6%, cpp 6%, c-sharp 4%,
+    go 4%, rust 4%, shell 5%, sql 4%, html 5%, css 4% of code tokens);
+  - Math 3.0B train + 15M val from `open-web-math/open-web-math`.
+- **Format:** GPT-2 BPE (`GPT2TokenizerFast`, vocab 50,257 padded to 50,304), uint16
+  little-endian, headerless; EOS 50,256 after every document; 1B-token (2 GB) train
+  shards (`train/train_000000.bin` … `train/train_000019.bin`); `val/val_000000.bin`
+  (100M tokens, 200 MB); `manifest.json` with source revisions, exact counts,
+  SHA-256 checksums, seed; dataset card with gating/terms metadata.
+- **Mixing:** 8,192-token blocks shuffled within each source stream and globally
+  with seed 1337; prefixes of the mixed stream preserve the 60/25/15 mixture
+  approximately.
+- **Source sampling:** parquet files of each source are seeded-shuffled before
+  streaming so validation and train draw from files across each corpus, not only
+  the first dump; val uses held-out leading documents from each stream and train
+  continues from the same iterator without reusing them.
+- **Status:** full 20B-token build running on Lambda A6000 (expected ~4–6 h,
+  ~$5–7 compute), then checksum verification, upload, and publish (`gated: auto`);
+  pin the resulting repo commit SHA in run manifests.
+- **Loader:** `gtcausal.data.TokenStore` / `load_token_store` supports legacy
+  single-file `train.bin`/`val.bin`, manifest-ordered `train/*.bin`/`val/*.bin`,
+  and sorted shard directories; wired into `train.py`, `eval_loss_by_position.py`,
+  and `eval_long_context.py`.
+
+---
+
+## 0b. Fallback: reuse existing Crisp-128B shards (evaluated, not used)
 
 We checked Hugging Face and found a ready-made corpus matching our format and
 tokenizer requirements:
@@ -210,31 +243,29 @@ Pre-tokenization must be parallelized:
 
 ---
 
-## 6. Loader changes needed before the runs
+## 6. Loader changes (implemented)
 
-The current `scripts/train.py` does `np.fromfile("train.bin")` into RAM and expects
-two monolithic files. For the 20B-token corpus:
-- add a shard-aware dataset loader that memory-maps (`np.memmap`) `train/shard_*.bin`
-  (or reads `manifest.json`), so we do not need to hold 40 GB in RAM and can resume
-  cleanly;
-- keep `data/smoke` and a single-file path working for existing tests/probes;
-- record the manifest hash and shard names in run summaries.
+`src/gtcausal/data.py::TokenStore` memory-maps one or more uint16 files and
+`load_token_store(data_dir, split)` resolves:
+- `<data_dir>/<split>.bin` (legacy `data/smoke` compatibility);
+- `<data_dir>/manifest.json` shard order for `train/*.bin` / `val/*.bin`;
+- sorted `<data_dir>/<split>/*.bin` when no manifest is present.
+
+`scripts/train.py` uses `TokenStore` for train and val batches (single-copy
+`ctx+1` slices), and `eval_loss_by_position.py` / `eval_long_context.py` load val
+shards the same way. Tests: `tests/test_token_data.py`.
 
 ---
 
-## 7. Open choices to confirm before pre-tokenizing
+## 7. Locked choices (v1)
 
-1. **Mixture:** default **60% English / 25% code / 15% math**; alternatives:
-   50/30/20 (more code/STEM) or 70/20/10 (more English).
-2. **Total tokens:** default **20B** for the two 1B models, with first **1B** used for
-   Stage 1. (The budget assumes 20B tokens per 1B run; if H100 token budget is tight,
-   a 15B corpus is the fallback.)
-3. **Code source/language mix:** StarCoderData permissive subset with the language
-   shares above; confirm access to the dataset on Lambda/Hugging Face.
-4. **Math source:** OpenWebMath primary; confirm whether to add Proof-Pile-2 math as
-   a supplement.
+1. **Mixture:** **60% English / 25% code / 15% math**.
+2. **Total tokens:** **20B** train + **100M** val; first **1B** tokens usable for
+   Stage 1.
+3. **Code source/language mix:** StarCoderData, 13 languages as listed in §0;
+   gated access accepted for `rbkiwi`.
+4. **Math source:** OpenWebMath only.
 5. **Validation reporting:** full mixture loss plus per-domain English/code/math
    losses; long-doc eval remains separate.
-
-Once these are locked, implement `scripts/prepare_pretokenized_mix.py` (streaming,
-parallel, resumable, manifest-producing) and the shard-aware loader update.
+6. **Sharing:** public HF dataset repo `rbkiwi/soda-pretrain-v1`, gated `auto`
+   under StarCoderData Terms of Use; ODC-BY attribution for FineWeb-Edu/OpenWebMath.
