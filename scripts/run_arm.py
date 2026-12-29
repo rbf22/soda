@@ -136,7 +136,8 @@ def _common_train_args(a) -> list[str]:
          if getattr(a, "target_tokens", 0) else []) \
       + (["--compile"] if getattr(a, "compile", False) else []) \
       + (["--amp"] if getattr(a, "amp", False) else []) \
-      + (["--device", a.device] if a.device else [])
+      + (["--device", a.device] if a.device else []) \
+      + (["--resume", a.resume] if getattr(a, "resume", None) else [])
 
 
 def _small_mem_args(a) -> list[str]:
@@ -287,6 +288,7 @@ def parse_args(argv=None):
                     help="if >0, override max_steps from bs*grad_accum*ctx to reach this token budget")
     ap.add_argument("--compile", action="store_true",
                     help="enable torch.compile on CUDA (large speedup for tree arms)")
+    ap.add_argument("--resume", default=None, help="resume from a full ckpt.pt")
     a = ap.parse_args(argv)
     if a.list:
         print("\n".join(ARMS))
