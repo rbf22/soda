@@ -22,6 +22,12 @@ runs/
 results/**/*.pt
 results/**/checkpoints/
 
+# Secrets (never commit)
+.env
+.env.*
+secrets.env
+.secrets/
+
 # OS / editor
 .DS_Store
 .idea/
