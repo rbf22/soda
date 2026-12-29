@@ -284,7 +284,31 @@ def _dataset_card(manifest: dict) -> str:
     train_shards = "\n".join(
         f"- `train/{s['file'].split('/')[-1]}` — {s['tokens']:,} tokens, sha256 `{s['sha256'][:16]}…`"
         for s in manifest["train"]["shards"])
-    return f"""# SODA pretraining mixture (v1)
+    return f"""---
+license: other
+license_name: odc-by-1.0-and-starcoderdata-terms
+license_link: https://huggingface.co/datasets/bigcode/starcoderdata/blob/main/README.md
+pretty_name: SODA pretraining mixture (v1)
+task_categories:
+- text-generation
+language:
+- en
+size_categories:
+- 10B<n<100B
+tags:
+- pretraining
+- gpt2-tokenizer
+- soda
+extra_gated_prompt: >-
+  This dataset is a mixture that includes StarCoderData code. By requesting access,
+  you agree to the BigCode/StarCoderData Terms of Use, including using the code only
+  in compliance with upstream repository licenses and attribution/opt-out terms.
+extra_gated_fields:
+  Email: text
+  I have read and agree to the StarCoderData Terms of Use: checkbox
+---
+
+# SODA pretraining mixture (v1)
 
 A 60/25/15 GPT-2-BPE pretokenized mixture of English, code, and math for the SODA
 architecture experiments. Built with `scripts/prepare_pretokenized_mix.py`.
@@ -323,13 +347,19 @@ train0 = np.memmap(f"{{p}}/train/train_000000.bin", dtype=np.uint16, mode="r")
 
 ## License / terms
 
-- FineWeb-Edu and OpenWebMath: ODC-BY 1.0 (attribution).
-- StarCoderData code: BigCode/StarCoderData Terms of Use apply; users must comply
-  with upstream code licenses and opt-outs. If this repository is made public, it
-  should be gated under the StarCoderData terms.
+- FineWeb-Edu (`HuggingFaceFW/fineweb-edu`) and OpenWebMath
+  (`open-web-math/open-web-math`): ODC-BY 1.0 (attribution).
+- StarCoderData (`bigcode/starcoderdata`): BigCode/StarCoderData Terms of Use apply.
+  Users must comply with upstream repository licenses and opt-out/removal requests.
+  This repository is gated and access requires agreeing to those terms.
 
-Cite the upstream datasets (FineWeb-Edu, StarCoderData, OpenWebMath) when using
-this mixture.
+## Citation
+
+Cite the upstream datasets when using this mixture:
+
+- Penedo et al., *The FineWeb Datasets: Decanting the Web for the Finest Text Data* (2024).
+- Paster et al., *OpenWebMath: An Open Dataset of High-Quality Mathematical Web Text* (2023).
+- Li et al., *StarCoder: may the source be with you!* (2023).
 """
 
 
