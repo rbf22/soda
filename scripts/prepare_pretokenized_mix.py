@@ -83,13 +83,42 @@ def _allocate(total: int, weights: list[float]) -> list[int]:
     return vals
 
 
-def _load_iter(spec: dict, revision: str, data_dir: str | None):
+def _list_source_files(repo: str, revision: str, config: str | None,
+                       data_dir: str | None) -> list[str]:
+    from huggingface_hub import HfApi
+    if repo == "HuggingFaceFW/fineweb-edu":
+        path = "sample/100BT" if config == "sample-100BT" else ""
+    elif repo == "open-web-math/open-web-math":
+        path = "data"
+    elif repo == "bigcode/starcoderdata":
+        path = data_dir or ""
+    else:
+        path = ""
+    tree = HfApi().list_repo_tree(repo, repo_type="dataset", revision=revision,
+                                  path_in_repo=path or None, recursive=False)
+    files = [x.path for x in tree if getattr(x, "path", "").endswith(".parquet")]
+    return sorted(files)
+
+
+def _load_iter(spec: dict, revision: str, data_dir: str | None, *,
+               seed: int | None = None, shuffle_files: bool = True,
+               label: str = ""):
     from datasets import load_dataset
     kwargs = dict(split=spec["split"], streaming=True, revision=revision)
     if spec.get("config"):
         kwargs["name"] = spec["config"]
     if data_dir:
         kwargs["data_dir"] = data_dir
+    if shuffle_files:
+        files = _list_source_files(spec["repo"], revision, spec.get("config"), data_dir)
+        if not files:
+            raise RuntimeError(f"no parquet files found for {spec['repo']} ({label})")
+        random.Random(seed).shuffle(files)
+        kwargs["data_files"] = files
+        # data_files are repo-relative full paths; data_dir would double-prefix.
+        kwargs.pop("data_dir", None)
+        print(f"  [{label}] using {len(files)} parquet files in seeded shuffled order",
+              flush=True)
     ds = load_dataset(spec["repo"], **kwargs)
     return iter(ds)
 
@@ -316,6 +345,8 @@ def main():
     ap.add_argument("--min_chars", type=int, default=50)
     ap.add_argument("--batch_docs", type=int, default=256)
     ap.add_argument("--seed", type=int, default=1337)
+    ap.add_argument("--no_shuffle_files", action="store_true",
+                    help="iterate source parquet files in repo order instead of seeded shuffle")
     ap.add_argument("--hf_repo_id", default=None,
                     help="if set, create a dataset repo and upload shards as they close")
     ap.add_argument("--public", action="store_true",
@@ -403,10 +434,13 @@ def main():
     tmp.mkdir(parents=True, exist_ok=True)
     t_all = time.time()
     manifest_sources = {}
-    for s, tr, va in zip(streams, train_quota, val_quota):
+    for stream_idx, (s, tr, va) in enumerate(zip(streams, train_quota, val_quota)):
         print(f"\n=== tokenizing {s['name']} (train={tr:,}, val={va:,}) ===", flush=True)
         try:
-            it = _load_iter(s, s["revision"], s["data_dir"])
+            it = _load_iter(s, s["revision"], s["data_dir"],
+                            seed=args.seed + 1009 * stream_idx,
+                            shuffle_files=not args.no_shuffle_files,
+                            label=s["name"])
         except Exception as e:
             raise SystemExit(f"failed to open streaming dataset {s['repo']} ({s['name']}): {e}\n"
                              "For StarCoderData, accept its Terms on Hugging Face and set HF_TOKEN.")
