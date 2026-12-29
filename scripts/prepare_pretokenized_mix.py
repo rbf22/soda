@@ -121,11 +121,18 @@ def _fill_stream(it, text_fields, out_path: Path, target_tokens: int, tokenizer,
             nonlocal n
             if not buf:
                 return
-            encs = tokenizer.encode_batch(buf, add_special_tokens=False)
-            flat = []
-            for ids in encs:
-                flat.extend(ids)
-                flat.append(EOS_ID)
+            if hasattr(tokenizer, "backend_tokenizer"):
+                encs = tokenizer.backend_tokenizer.encode_batch(buf, add_special_tokens=False)
+                flat = []
+                for enc in encs:
+                    flat.extend(enc.ids)
+                    flat.append(EOS_ID)
+            else:
+                encs = tokenizer(buf, add_special_tokens=False)["input_ids"]
+                flat = []
+                for ids in encs:
+                    flat.extend(ids)
+                    flat.append(EOS_ID)
             arr = np.asarray(flat, dtype=np.uint16)
             remaining = target_tokens - n
             if len(arr) > remaining:
