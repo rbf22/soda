@@ -314,6 +314,8 @@ def main():
         t = (step - warmup) / max(1, args.max_steps - warmup)
         return min_lr + 0.5 * (args.lr - min_lr) * (1 + math.cos(math.pi * t))
 
+    if device_type == "cuda":
+        torch.cuda.reset_peak_memory_stats()
     t0 = time.time()
     tokens_seen = 0
     skipped_steps = 0
@@ -377,6 +379,8 @@ def main():
                 "tokens_s": tok_s,
                 "tokens_seen": tokens_seen,
                 "wall_s": dt,
+                "peak_vram_gb": (torch.cuda.max_memory_allocated() / 1e9
+                                  if device_type == "cuda" else None),
             }
             with open(log_path, "a") as f:
                 f.write(json.dumps(rec) + "\n")
@@ -418,6 +422,8 @@ def main():
             "dtype": args.dtype,
             "seed": args.seed,
             "skipped_steps": skipped_steps,
+            "peak_vram_gb": (torch.cuda.max_memory_allocated() / 1e9
+                              if device_type == "cuda" else None),
             "args": vars(args),
         },
         open(summary_path, "w"),
