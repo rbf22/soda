@@ -27,7 +27,7 @@ quota: currently 100 GB; confirm in account settings):
 
 | Repo | Type | Contents | Approx size |
 |---|---|---|---:|
-| `<user>/soda-pretrain-v1` | dataset | mixed uint16 shards + `manifest.json` + checksums | ~40.2 GB |
+| `rbkiwi/soda-pretrain-v1` ✅ | dataset | mixed uint16 shards + `manifest.json` + checksums (public, gated `auto`) | 40.2 GB |
 | `<user>/soda-stage1-v1` | dataset | Stage-1 model-only `best.pt`s, configs, logs, eval JSONs | ~10–15 GB |
 | `<user>/soda-1b-v1` | model | final 1B model-only weights (Model A/B), configs, logs, evals | ~8 GB fp32 (or 4 GB bf16 exports) |
 
@@ -103,16 +103,19 @@ Done locally (no token needed):
 - [x] public Hugging Face download/list (`hf-internal-testing/tiny-random-gpt2`) works;
 - [x] full test suite passes.
 
-To run once the HF write token is configured:
-1. `python -c "from huggingface_hub import HfApi; print(HfApi().whoami())"`
-2. Create a tiny temp folder, upload to `<user>/soda-hf-test` (dataset repo):
-   `python scripts/hf_sync.py upload --repo-id <user>/soda-hf-test --repo-type dataset --local-dir /tmp/hf_test --path-in-repo smoke`
-3. `list` and `download` it back to a second temp folder; `sha256sum`/checksum compare;
-   delete the test repo/files afterward.
-4. Upload/download a small real tokenized slice or a real Stage-1 `best.pt` + logs
-   and verify a local `eval_loss_by_position.py` load from the downloaded checkpoint.
+Verified Dec 29 2026:
+- [x] HF token (`rbkiwi`) and Lambda API key auth both work; secrets live outside
+      the repo in `~/.config/soda/secrets.env` (chmod 600).
+- [x] `hf_sync.py` upload/list/download tested against a disposable private repo
+      and deleted; `bigcode/starcoderdata` gated access accepted and verified.
+- [x] Official 60/25/15 pretokenized dataset built, verified, uploaded, and
+      published: https://huggingface.co/datasets/rbkiwi/soda-pretrain-v1
+      (revision `c08cf367b0e4ca5532c86ea92b7f0489183375aa`, public, gated `auto`,
+      20B train + 100M val tokens, 40.2 GB; local + remote SHA-256 verified).
+      Prep A6000 instance terminated.
+- [x] Shard-aware `TokenStore` loader wired into train/eval; full test suite passes.
 
-Next infrastructure task before Lambda: **reuse `juliannunezb/crisp-128b`** (GPT-2
-BPE pre-tokenized shards; see `docs/dataset_plan.md` §0) and implement a shard-aware
-memmap loader plus a small preflight/download helper for the selected Crisp shards.
-No custom full-corpus tokenization is needed.
+Next infrastructure task: download the published dataset shards to a Lambda GH200
+for the short Stage-1 throughput/VRAM pilot, then run Stage-1 arms. Read-only HF
+token is sufficient for training instances (accept StarCoderData terms once on the
+account that owns the token).

@@ -1,7 +1,8 @@
 # Pretokenized dataset plan for Lambda Stage 1 and the two 1B runs
 
-**Status:** updated Dec 29 2026 — official-source 60/25/15 mix building now and
-uploading to `rbkiwi/soda-pretrain-v1` (gated under StarCoderData terms).  
+**Status:** published Dec 29 2026 — official-source 60/25/15 mix live at
+`rbkiwi/soda-pretrain-v1` (revision `c08cf367b0e4ca5532c86ea92b7f0489183375aa`,
+public, gated `auto` under StarCoderData terms).  
 **Token budget:** one shared mixed corpus for Stage 1 and the 1B models.
 
 ---
@@ -29,9 +30,18 @@ instance and uploaded to `rbkiwi/soda-pretrain-v1`:
   streaming so validation and train draw from files across each corpus, not only
   the first dump; val uses held-out leading documents from each stream and train
   continues from the same iterator without reusing them.
-- **Status:** full 20B-token build running on Lambda A6000 (expected ~4–6 h,
-  ~$5–7 compute), then checksum verification, upload, and publish (`gated: auto`);
-  pin the resulting repo commit SHA in run manifests.
+- **Published:** https://huggingface.co/datasets/rbkiwi/soda-pretrain-v1 at
+  revision **`c08cf367b0e4ca5532c86ea92b7f0489183375aa`** (public, `gated: auto`;
+  users need an HF account and must accept the StarCoderData Terms of Use to
+  download). 25 files: 20 train shards, 1 val shard, `manifest.json`,
+  `verification.json`, `README.md`, `.gitattributes`.
+- **Verification:** local checks passed for all 21 shards (exact token counts,
+  bytes, SHA-256, max token ID ≤ 50,256, EOS present; 20,000,000,000 train and
+  100,000,000 val tokens), and remote sizes + LFS SHA-256 match `manifest.json`.
+  `verification.json` is committed in the repo.
+- **Build cost:** ~3 h 43 min tokenization/mixing + ~3 min publish on one Lambda
+  A6000 (~4 h total instance lifetime, ~$4.4 at $1.09/hr). Pin the repo revision
+  SHA above in run manifests.
 - **Loader:** `gtcausal.data.TokenStore` / `load_token_store` supports legacy
   single-file `train.bin`/`val.bin`, manifest-ordered `train/*.bin`/`val/*.bin`,
   and sorted shard directories; wired into `train.py`, `eval_loss_by_position.py`,
@@ -232,14 +242,15 @@ Raw text is larger than token storage; plan disk/transfer for the raw stream plu
 40 GB of token shards. Example raw text is roughly 3–4 bytes/token depending on
 domain, so 20B tokens corresponds to ~60–90 GB streamed raw text.
 
-Pre-tokenization must be parallelized:
-- Use the Rust `tokenizers`/`GPT2TokenizerFast` batch encoder with multiprocessing
-  workers (e.g. 16–32 workers on a Lambda CPU instance) and resumable output shards.
-- Stream source datasets directly from Hugging Face (`datasets` streaming or parquet
-  URLs) rather than the slow rows API used by `scripts/prepare_data.py`.
-- Persist shards + manifest to durable storage before launching GPU training; do not
-  pre-tokenize on the GPU node while paying for idle GPU time.
-- Record upstream dataset revisions so reruns reproduce the exact corpus.
+Implemented in `scripts/prepare_pretokenized_mix.py`:
+- Stream parquet source shards directly from Hugging Face via `datasets` streaming
+  (seeded-shuffled file order per source), tokenize with the Rust
+  `tokenizers`/`GPT2TokenizerFast` batch encoder, append EOS, write per-source temp
+  files, then block-shuffle/mix into 1B-token shards with SHA-256 checksums.
+- The v1 build ran single-process on a 14-vCPU Lambda A6000 prep instance at
+  ~1.2–1.8M tokens/s (~3 h 43 min total), then verified and uploaded 40.2 GB with
+  `scripts/publish_pretokenized_dataset.py` (`upload_large_folder`, ~2 min at
+  ~2.4 GB/s). Upstream dataset revisions and mixing seed are pinned in the manifest.
 
 ---
 
