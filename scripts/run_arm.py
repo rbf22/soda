@@ -43,7 +43,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 DEFAULTS = dict(
     d_model=512, n_layers=16, ctx=2048, batch_size=1, grad_accum=16,
-    max_steps=20000, eval_interval=100, eval_iters=20, lr=6e-4, wd=0.1,
+    max_steps=20000, eval_interval=100, ckpt_interval=0, eval_iters=20, lr=6e-4, wd=0.1,
     seed=0,
 )
 SMOKE = dict(
@@ -102,6 +102,7 @@ def _common_train_args(a) -> list[str]:
         "--grad_accum", str(a.grad_accum),
         "--max_steps", str(a.max_steps),
         "--eval_interval", str(a.eval_interval),
+        "--ckpt_interval", str(a.ckpt_interval),
         "--eval_iters", str(a.eval_iters),
         "--lr", str(a.lr),
         "--wd", str(a.wd),

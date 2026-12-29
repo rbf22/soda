@@ -145,6 +145,8 @@ def main():
     ap.add_argument("--grad_accum", type=int, default=1)
     ap.add_argument("--max_steps", type=int, default=2000)
     ap.add_argument("--eval_interval", type=int, default=100)
+    ap.add_argument("--ckpt_interval", type=int, default=0,
+                    help="save full optimizer ckpt.pt every N steps (0 = every eval interval)")
     ap.add_argument("--eval_iters", type=int, default=20)
     ap.add_argument("--lr", type=float, default=6e-4)
     ap.add_argument("--wd", type=float, default=0.1)
@@ -207,6 +209,13 @@ def main():
 
     device = args.device or ("cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu"))  # Kaggle/CUDA first; NOT silent-CPU
     device_type = device.type if isinstance(device, torch.device) else device.split(":")[0]
+    if args.ckpt_interval < 0:
+        raise ValueError("--ckpt_interval must be >= 0")
+    if (args.ckpt_interval > 0 and args.eval_interval > 0
+            and args.ckpt_interval % args.eval_interval != 0):
+        print(f"warning: ckpt_interval={args.ckpt_interval} is not a multiple of "
+              f"eval_interval={args.eval_interval}; checkpoints save only on matching eval steps",
+              flush=True)
     dtype = getattr(torch, args.dtype)
     amp_dtype = getattr(torch, args.amp_dtype)
     amp_enabled = bool(args.amp)
@@ -348,14 +357,22 @@ def main():
             is_best = val_loss < best_val
             if is_best:
                 best_val = val_loss
-            save_checkpoint(
-                os.path.join(args.out_dir, "ckpt.pt"), model, opt, step=step, best_val=best_val,
-                extra=ckpt_extra,
+            save_full = (
+                args.ckpt_interval <= 0
+                or step % args.ckpt_interval == 0
+                or step == args.max_steps
             )
-            if is_best:
+            if save_full:
                 save_checkpoint(
-                    os.path.join(args.out_dir, "best.pt"), model, opt, step=step, best_val=best_val,
+                    os.path.join(args.out_dir, "ckpt.pt"), model, opt, step=step, best_val=best_val,
                     extra=ckpt_extra,
+                )
+            if is_best:
+                # Best model is exported without optimizer state: enough for evaluation,
+                # generation, and release; resume still uses the full ckpt.pt above.
+                save_checkpoint(
+                    os.path.join(args.out_dir, "best.pt"), model, optimizer=None,
+                    step=step, best_val=best_val, extra=ckpt_extra,
                 )
 
     json.dump(

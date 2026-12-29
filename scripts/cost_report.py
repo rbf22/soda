@@ -49,7 +49,7 @@ def _parse_arm_args(argv):
         ap.add_argument(f"--{name}", default=None)
     for name in ("d_model", "n_layers", "n_heads", "ctx", "window", "leaf_mlp_hidden",
                  "gate_mlp_hidden", "batch_size", "grad_accum", "max_steps", "eval_interval",
-                 "eval_iters", "lr", "wd", "seed", "associative_mem_state",
+                 "ckpt_interval", "eval_iters", "lr", "wd", "seed", "associative_mem_state",
                  "associative_mem_heads", "associative_mem_chunk_size",
                  "associative_mem_decay_half_life_min", "associative_mem_decay_half_life_max",
                  "sliding_attn_window", "sliding_attn_heads", "node_channels",

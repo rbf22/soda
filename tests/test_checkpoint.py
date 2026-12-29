@@ -43,3 +43,22 @@ def test_checkpoint_resume(tmp_path):
     for (n1, p1), (n2, p2) in zip(m.named_parameters(), m2.named_parameters()):
         assert n1 == n2
         assert torch.equal(p1, p2), n1
+
+
+def test_model_only_best_checkpoint_roundtrip(tmp_path):
+    """best.pt is saved without optimizer state but loads cleanly for eval."""
+    torch.manual_seed(0)
+    m = _tiny()
+    opt = torch.optim.AdamW(m.parameters(), lr=1e-3)
+    x = torch.randint(0, 64, (2, 16))
+    _step(m, opt, x)
+    path = os.path.join(tmp_path, "best.pt")
+    save_checkpoint(path, m, optimizer=None, step=3, best_val=2.5)
+    raw = torch.load(path, map_location="cpu", weights_only=False)
+    assert "optimizer" not in raw and raw["step"] == 3 and raw["best_val"] == 2.5
+    m2 = _tiny()
+    opt2 = torch.optim.AdamW(m2.parameters(), lr=1e-3)
+    ckpt = load_checkpoint(path, m2, opt2)
+    assert ckpt["step"] == 3
+    for (n1, p1), (n2, p2) in zip(m.named_parameters(), m2.named_parameters()):
+        assert torch.equal(p1, p2), n1

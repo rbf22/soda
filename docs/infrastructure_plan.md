@@ -1,0 +1,117 @@
+# Lambda run infrastructure, storage, and verification checklist
+
+_Last updated: 29 December 2026._
+
+## 1. Hardware and billing choices
+
+- **No Lambda spot/preemptible tier**; on-demand instances are billed per minute with no
+  pause/stop. Terminate from the console/API when done.
+- Primary workhorse: **1× GH200 96 GB at $2.59/GPU-hr** (64 vCPU, 432 GiB RAM, 4 TiB
+  local SSD). It fits 1B fp32-master AMP training comfortably and is the best value
+  for our workload. Fallbacks: H100 PCIe ($3.79), H100 SXM ($4.59–$4.89), B200
+  ($7.69–$7.99). Avoid 1-Click Clusters (16+ GPUs, weekly commitments, higher
+  $/GPU-hr than on-demand 8×) and sales-led reserved capacity.
+- **Local instance SSD is ephemeral**; it disappears on termination. Keep only active
+  working data/checkpoints there; sync artifacts off-instance regularly.
+- **Persistent Lambda filesystems** are billed per GiB-month in hourly increments
+  (docs give an illustrative $0.20/GiB-month; confirm live console price) and keep
+  billing while unmounted. Use only a small active working filesystem if needed;
+  delete it when finished. Lambda has no egress fees.
+- Do **not** leave instances running while idle or while tokenizing. Do not run
+  `shutdown` inside an instance (billing continues); terminate from console/API.
+
+## 2. Canonical off-Lambda storage (free tier)
+
+Use **Hugging Face Hub private repos** as canonical storage (free account private
+quota: currently 100 GB; confirm in account settings):
+
+| Repo | Type | Contents | Approx size |
+|---|---|---|---:|
+| `<user>/soda-pretrain-v1` | dataset | mixed uint16 shards + `manifest.json` + checksums | ~40.2 GB |
+| `<user>/soda-stage1-v1` | dataset | Stage-1 model-only `best.pt`s, configs, logs, eval JSONs | ~10–15 GB |
+| `<user>/soda-1b-v1` | model | final 1B model-only weights (Model A/B), configs, logs, evals | ~8 GB fp32 (or 4 GB bf16 exports) |
+
+Total ~60 GB, leaving headroom under the 100 GB free private quota. Only upload
+**model-only `best.pt`/final weights**; do **not** upload full optimizer `ckpt.pt`
+files (a 1B full checkpoint is ~12 GB each). HF counts repository history too, so
+avoid overwriting huge files repeatedly; upload completed artifacts once and prune
+stale revisions if needed. R2/B2 free tiers (10 GB each) are useful for final
+weight/log mirrors; local workstation backup for selected final weights is
+recommended.
+
+Credentials:
+- Read token for dataset downloads (public sources often need none).
+- Write token for uploading to private repos; stored via `hf auth login` /
+  `~/.cache/huggingface/token` or `HF_TOKEN`; never commit or log it.
+- Lambda cloud-init `user_data` can pass a read-only token/bootstrap script at launch
+  (plain text; write-only in API; not a secrets vault). Keep the Lambda API key local
+  unless an instance truly needs to self-terminate.
+
+## 3. Checkpoint policy and code changes
+
+`scripts/train.py` now behaves as follows:
+- `best.pt` is **model-only** (no optimizer state): enough for evaluation, generation,
+  and release. Size: ~4 bytes/param (~0.77 GB at 190M, ~4 GB at 1B) instead of
+  ~12 bytes/param (~2.3 GB / ~12 GB) when optimizer state was included.
+- `ckpt.pt` is the full resumable checkpoint (model + optimizer + step + RNG).
+- `--ckpt_interval N` controls how often full `ckpt.pt` is written (`0` = every
+  eval interval, legacy behavior). Effective condition: save at eval steps where
+  `step % ckpt_interval == 0` or at the final step; `ckpt_interval` should be a
+  multiple of `eval_interval`.
+- Loss accumulation now uses one `.item()`/finiteness sync per optimizer step.
+
+Suggested run settings:
+- **Stage 1 (190M, 1B tokens):** `--eval_interval 100 --ckpt_interval 500`;
+  archive model-only `best.pt`, config, logs, eval JSONs externally after each arm.
+- **1B runs (20B tokens):** `--eval_interval 200 --ckpt_interval 1000` (full 12 GB
+  ckpt every 1000 steps rather than every eval; best model-only saved on improvement);
+  sync `best.pt`/logs to HF periodically (e.g., hourly/after eval), keep full
+  `ckpt.pt` on Lambda only for resume, archive/delete after completion unless
+  continuation is planned.
+
+## 4. `scripts/hf_sync.py`
+
+Local tool for off-Lambda sync:
+```bash
+# Write/verify local checksums
+python scripts/hf_sync.py checksum --local-dir results/arms/memv3_delta
+python scripts/hf_sync.py checksum --local-dir results/arms/memv3_delta --verify
+
+# Dry-run upload (shows files; excludes ckpt.pt by default)
+python scripts/hf_sync.py upload --repo-id <user>/soda-stage1-v1 --repo-type dataset \
+  --local-dir results/arms/memv3_delta --path-in-repo memv3_delta/seed0 --dry-run
+# Real upload (auto-creates private repo; uses HF_TOKEN/cached login)
+python scripts/hf_sync.py upload --repo-id <user>/soda-stage1-v1 --repo-type dataset \
+  --local-dir results/arms/memv3_delta --path-in-repo memv3_delta/seed0
+
+# Download a repo/subdir or list contents
+python scripts/hf_sync.py download --repo-id <user>/soda-pretrain-v1 --repo-type dataset \
+  --local-dir data/pretokenized/v1 --path-in-repo v1
+python scripts/hf_sync.py list --repo-id <user>/soda-stage1-v1 --repo-type dataset
+```
+Default ignore list: `ckpt.pt`, `**/ckpt.pt`, `__pycache__`, `*.pyc`, `.git`, `*.tmp`,
+`.DS_Store`. Use `--include-full-ckpt` only when deliberately archiving an optimizer
+checkpoint. `--public` makes a repo public (for the final open release).
+
+## 5. Verification checklist
+
+Done locally (no token needed):
+- [x] `best.pt` is model-only and loads for eval/generate;
+- [x] full `ckpt.pt` saves/resumes; `--ckpt_interval` behavior tested;
+- [x] `hf_sync.py` dry-run excludes `ckpt.pt` and includes `best.pt`/logs/manifest;
+- [x] `hf_sync.py checksum` writes and verifies SHA256SUMS;
+- [x] public Hugging Face download/list (`hf-internal-testing/tiny-random-gpt2`) works;
+- [x] full test suite passes.
+
+To run once the HF write token is configured:
+1. `python -c "from huggingface_hub import HfApi; print(HfApi().whoami())"`
+2. Create a tiny temp folder, upload to `<user>/soda-hf-test` (dataset repo):
+   `python scripts/hf_sync.py upload --repo-id <user>/soda-hf-test --repo-type dataset --local-dir /tmp/hf_test --path-in-repo smoke`
+3. `list` and `download` it back to a second temp folder; `sha256sum`/checksum compare;
+   delete the test repo/files afterward.
+4. Upload/download a small real tokenized slice or a real Stage-1 `best.pt` + logs
+   and verify a local `eval_loss_by_position.py` load from the downloaded checkpoint.
+
+Next infrastructure task before Lambda: implement the streaming multi-source
+pretokenizer (`scripts/prepare_pretokenized_mix.py`) and shard-aware memmap loader as
+specified in `docs/dataset_plan.md`.
