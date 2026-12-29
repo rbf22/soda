@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from gtcausal import GTCausalConfig, GTCausalLM  # noqa: E402
 from gtcausal.checkpoint import load_checkpoint, save_checkpoint  # noqa: E402
+from gtcausal.data import TokenStore, load_token_store  # noqa: E402
 from baselines import LinearAttentionLM, SlidingWindowLM, TransformerLM  # noqa: E402
 
 VOCAB = 50304
@@ -88,6 +89,8 @@ def build_model(args):
 
 
 def get_batch(data, ctx, batch_size, generator=None):
+    if isinstance(data, TokenStore):
+        return data.get_batch(ctx, batch_size, generator=generator)
     ix = torch.randint(0, len(data) - ctx - 1, (batch_size,), generator=generator)
     xs = torch.stack([torch.from_numpy(data[i : i + ctx].astype(np.int64)) for i in ix])
     ys = torch.stack([torch.from_numpy(data[i + 1 : i + 1 + ctx].astype(np.int64)) for i in ix])
@@ -234,9 +237,10 @@ def main():
     n_params = count_params(model)
     print(f"params={n_params:,}", flush=True)
 
-    train_data = np.fromfile(os.path.join(args.data_dir, "train.bin"), dtype=np.uint16)
-    val_data = np.fromfile(os.path.join(args.data_dir, "val.bin"), dtype=np.uint16)
-    print(f"train_tokens={len(train_data):,} val_tokens={len(val_data):,}", flush=True)
+    train_data = load_token_store(args.data_dir, "train")
+    val_data = load_token_store(args.data_dir, "val")
+    print(f"train_tokens={len(train_data):,} val_tokens={len(val_data):,} "
+          f"train_shards={len(train_data.paths)} val_shards={len(val_data.paths)}", flush=True)
 
     os.makedirs(args.out_dir, exist_ok=True)
     log_path = os.path.join(args.out_dir, "train_log.jsonl")

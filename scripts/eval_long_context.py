@@ -118,10 +118,11 @@ def load_docs(a):
             if a.max_docs and len(docs) >= a.max_docs:
                 break
     else:
-        data = np.fromfile(os.path.join(a.data_dir, "val.bin"), dtype=np.uint16).astype(np.int64)
+        from gtcausal.data import load_token_store
+        data = load_token_store(a.data_dir, "val")
         step = a.doc_len
         for i in range(0, len(data) - step + 1, step):
-            docs.append((f"val_bin@{i}", data[i:i + step]))
+            docs.append((f"val_bin@{i}", data.slice_np(i, step).astype(np.int64)))
             if a.max_docs and len(docs) >= a.max_docs:
                 break
     if not docs:
