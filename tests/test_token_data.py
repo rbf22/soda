@@ -66,6 +66,25 @@ def test_get_batch_matches_single_array(tmp_path):
     assert torch.equal(x, xs) and torch.equal(y, ys)
 
 
+def test_max_shards_allows_partial_download(tmp_path):
+    (tmp_path / "train").mkdir()
+    a = np.arange(0, 20, dtype=np.uint16)
+    a.tofile(tmp_path / "train" / "train_000000.bin")
+    manifest = {
+        "train": {"shards": [
+            {"file": "train/train_000000.bin"},
+            {"file": "train/train_000001.bin"},  # not downloaded yet
+        ]},
+        "val": {"shards": []},
+    }
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    tr = load_token_store(str(tmp_path), "train", max_shards=1)
+    assert len(tr) == 20
+    np.testing.assert_array_equal(tr.slice_np(0, 20), a)
+    with pytest.raises(FileNotFoundError):
+        load_token_store(str(tmp_path), "train")
+
+
 def test_missing_split_raises(tmp_path):
     with pytest.raises(FileNotFoundError):
         load_token_store(str(tmp_path), "train")

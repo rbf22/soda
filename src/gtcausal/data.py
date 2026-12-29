@@ -76,8 +76,16 @@ class TokenStore:
         return seq[:, :-1], seq[:, 1:]
 
 
-def load_token_store(data_dir: str, split: str = "train") -> TokenStore:
-    """Load ``split`` (``train`` or ``val``) from a single file or sharded directory."""
+def load_token_store(data_dir: str, split: str = "train",
+                     max_shards: int | None = None) -> TokenStore:
+    """Load ``split`` (``train`` or ``val``) from a single file or sharded directory.
+
+    ``max_shards`` limits how many leading shards are used (e.g. Stage 1 uses only
+    the first 1B-token shard). With a manifest, only those shards need to exist
+    locally; the rest of the manifest is ignored.
+    """
+    if max_shards is not None and max_shards <= 0:
+        max_shards = None
     manifest_path = os.path.join(data_dir, "manifest.json")
     if os.path.isfile(manifest_path):
         try:
@@ -87,6 +95,8 @@ def load_token_store(data_dir: str, split: str = "train") -> TokenStore:
         entry = manifest.get(split)
         shards = entry.get("shards") if isinstance(entry, dict) else None
         if shards:
+            if max_shards is not None:
+                shards = shards[:max_shards]
             paths = []
             for s in shards:
                 rel = s.get("file", s) if isinstance(s, dict) else s
@@ -102,6 +112,8 @@ def load_token_store(data_dir: str, split: str = "train") -> TokenStore:
     shard_dir = os.path.join(data_dir, split)
     if os.path.isdir(shard_dir):
         files = sorted(glob.glob(os.path.join(shard_dir, "*.bin")))
+        if max_shards is not None:
+            files = files[:max_shards]
         if files:
             return TokenStore(files)
     raise FileNotFoundError(

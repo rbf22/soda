@@ -7,18 +7,28 @@ built on top of ``scripts/train.py``. All GT arms share the tree token pathway
 differ only in the context pathway switches:
 
   memv3_delta             tree + small memory (state 64, 1 head) RWKV-7 delta-rule (chunked)
+  memv3_delta_s512        tree + delta-rule state 512 (8x64)
+  memv3_delta_s1024       tree + delta-rule state 1024 (16x64)
+  memv3_delta_s1024_w512  tree + delta state 1024 + sliding window 512
+  memv3_delta_s1024_w1024 tree + delta state 1024 + sliding window 1024
   looped_memv3            half the unique layers looped twice (weight-tied) + per-LI heads
   looped_memv3_delta      looped_memv3 with delta-rule memory
   tree_only               tree, no associative memory
-  mem_only_small          no tree + small memory
+  mem_only_small          no tree + small additive memory (legacy reference)
+  mem_only_small_delta    no tree + small delta-rule memory (tree-off decomposition)
   mem_only_large          no tree + large memory (state=d_model, 8 heads, decay, chunked)
   mem_only_large_delta    no tree + large delta-rule memory (chunked)
-  tree_mem_large          tree + large memory
-  sliding_mem_large       no tree + sliding window + large memory
-  sliding_tree_mem_large  tree + sliding window + large memory
-  sliding_mem_small       no tree + sliding window + small memory
-  sliding_transformer     sliding-window transformer control (baseline b2)
+  tree_mem_large          tree + large decayed additive memory
+  tree_mem_large_delta    tree + large delta-rule memory
+  sliding_mem_large       no tree + sliding window + large decayed additive memory
+  sliding_tree_mem_large  tree + sliding window + large decayed additive memory
+  sliding_tree_mem_large_delta       tree + sliding window 512 + large delta memory
+  sliding_tree_mem_large_delta_w1024 tree + sliding window 1024 + large delta memory
+  sliding_mem_small       no tree + sliding window + small additive memory
+  sliding_transformer     sliding-window transformer control at d512 (baseline b2)
+  sliding_transformer_768 parameter-matched sliding-window control at d768
   gla_512                 gated linear attention control at d512 (baseline b3, 8 heads)
+  gla_768                 parameter-matched GLA control at d768 (12 heads)
   transformer_512         full transformer control at d512 (baseline b1)
   transformer_768         full transformer control at d768 (baseline b1, prior scaling control)
 
@@ -43,7 +53,8 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 DEFAULTS = dict(
     d_model=512, n_layers=16, ctx=2048, batch_size=1, grad_accum=16,
-    max_steps=20000, eval_interval=100, ckpt_interval=0, eval_iters=20, lr=6e-4, wd=0.1,
+    # 1B tokens at bs1 * ga16 * ctx2048 = 30,518 steps. Override for pilots/smoke.
+    max_steps=30518, eval_interval=100, ckpt_interval=0, eval_iters=20, lr=6e-4, wd=0.1,
     seed=0,
 )
 SMOKE = dict(
@@ -65,18 +76,28 @@ MEM_COMMON = [
 
 ARMS = [
     "memv3_delta",
+    "memv3_delta_s512",
+    "memv3_delta_s1024",
+    "memv3_delta_s1024_w512",
+    "memv3_delta_s1024_w1024",
     "looped_memv3",
     "looped_memv3_delta",
     "tree_only",
     "mem_only_small",
+    "mem_only_small_delta",
     "mem_only_large",
     "mem_only_large_delta",
     "tree_mem_large",
+    "tree_mem_large_delta",
     "sliding_mem_large",
     "sliding_tree_mem_large",
+    "sliding_tree_mem_large_delta",
+    "sliding_tree_mem_large_delta_w1024",
     "sliding_mem_small",
     "sliding_transformer",
+    "sliding_transformer_768",
     "gla_512",
+    "gla_768",
     "transformer_512",
     "transformer_768",
 ]
@@ -109,7 +130,9 @@ def _common_train_args(a) -> list[str]:
         "--seed", str(a.seed),
         "--dtype", a.dtype,
         "--amp_dtype", a.amp_dtype,
-    ] + (["--amp"] if getattr(a, "amp", False) else []) \
+    ] + (["--max_train_shards", str(a.max_train_shards)]
+         if getattr(a, "max_train_shards", 0) else []) \
+      + (["--amp"] if getattr(a, "amp", False) else []) \
       + (["--device", a.device] if a.device else [])
 
 
@@ -127,19 +150,30 @@ def _large_mem_args(a, delta: bool = False) -> list[str]:
     return args
 
 
-def _delta_small_mem_args(a) -> list[str]:
+def _delta_state_args(a, state: int, heads: int) -> list[str]:
+    if a.smoke:
+        state = min(state, a.d_model)
+        heads = 1 if state <= 64 else max(1, state // 32)
     return (
-        ["--associative_mem_state", str(min(64, a.d_model) if a.smoke else 64),
-         "--associative_mem_heads", "1"]
+        ["--associative_mem_state", str(state), "--associative_mem_heads", str(heads)]
         + MEM_COMMON
-        + ["--associative_mem_rule", "delta", "--associative_mem_chunk_size", str(a.chunk_size)]
+        + ["--associative_mem_rule", "delta",
+           "--associative_mem_chunk_size", str(a.chunk_size)]
     )
 
 
+def _delta_small_mem_args(a) -> list[str]:
+    return _delta_state_args(a, 64, 1)
+
+
+def _sliding_args_window(a, window: int) -> list[str]:
+    w = a.sliding_window if a.smoke else window
+    heads = 8 if a.d_model % 8 == 0 else 4
+    return ["--sliding_attn_window", str(w), "--sliding_attn_heads", str(heads)]
+
+
 def _sliding_args(a) -> list[str]:
-    add = ["--sliding_attn_window", str(a.sliding_window), "--sliding_attn_heads", "8"]
-    return add if a.d_model % 8 == 0 else ["--sliding_attn_window", str(a.sliding_window),
-                                          "--sliding_attn_heads", "4"]
+    return _sliding_args_window(a, a.sliding_window)
 
 
 def build_arm_args(arm: str, a) -> list[str]:
@@ -155,8 +189,8 @@ def build_arm_args(arm: str, a) -> list[str]:
             ]
             + _common_train_args(a)
         )
-    if arm == "sliding_transformer":
-        d = a.d_model if a.smoke else 512
+    if arm in ("sliding_transformer", "sliding_transformer_768"):
+        d = a.d_model if a.smoke else (512 if arm == "sliding_transformer" else 768)
         heads = max(1, d // (32 if a.smoke else 64))
         return (
             [
@@ -167,8 +201,8 @@ def build_arm_args(arm: str, a) -> list[str]:
             ]
             + _common_train_args(a)
         )
-    if arm == "gla_512":
-        d = a.d_model if a.smoke else 512
+    if arm in ("gla_512", "gla_768"):
+        d = a.d_model if a.smoke else (512 if arm == "gla_512" else 768)
         heads = max(1, d // (32 if a.smoke else 64))
         return (
             [
@@ -186,6 +220,14 @@ def build_arm_args(arm: str, a) -> list[str]:
     tree_off = ["--no-tree_context"]
     if arm == "memv3_delta":
         args += _delta_small_mem_args(a)
+    elif arm == "memv3_delta_s512":
+        args += _delta_state_args(a, 512, 8)
+    elif arm == "memv3_delta_s1024":
+        args += _delta_state_args(a, 1024, 16)
+    elif arm == "memv3_delta_s1024_w512":
+        args += _delta_state_args(a, 1024, 16) + _sliding_args_window(a, 512)
+    elif arm == "memv3_delta_s1024_w1024":
+        args += _delta_state_args(a, 1024, 16) + _sliding_args_window(a, 1024)
     elif arm == "looped_memv3":
         args += _small_mem_args(a) + loop_args
     elif arm == "looped_memv3_delta":
@@ -194,16 +236,24 @@ def build_arm_args(arm: str, a) -> list[str]:
         args += ["--associative_mem_state", "0"]
     elif arm == "mem_only_small":
         args += tree_off + _small_mem_args(a)
+    elif arm == "mem_only_small_delta":
+        args += tree_off + _delta_small_mem_args(a)
     elif arm == "mem_only_large":
         args += tree_off + _large_mem_args(a)
     elif arm == "mem_only_large_delta":
         args += tree_off + _large_mem_args(a, delta=True)
     elif arm == "tree_mem_large":
         args += _large_mem_args(a)
+    elif arm == "tree_mem_large_delta":
+        args += _large_mem_args(a, delta=True)
     elif arm == "sliding_mem_large":
         args += tree_off + _sliding_args(a) + _large_mem_args(a)
     elif arm == "sliding_tree_mem_large":
         args += _sliding_args(a) + _large_mem_args(a)
+    elif arm == "sliding_tree_mem_large_delta":
+        args += _sliding_args_window(a, 512) + _large_mem_args(a, delta=True)
+    elif arm == "sliding_tree_mem_large_delta_w1024":
+        args += _sliding_args_window(a, 1024) + _large_mem_args(a, delta=True)
     elif arm == "sliding_mem_small":
         args += tree_off + _sliding_args(a) + _small_mem_args(a)
     else:
@@ -228,6 +278,8 @@ def parse_args(argv=None):
         ap.add_argument(f"--{k}", type=type(v), default=v)
     ap.add_argument("--sliding_window", type=int, default=256)
     ap.add_argument("--chunk_size", type=int, default=256)
+    ap.add_argument("--max_train_shards", type=int, default=0,
+                    help="use only the first N train shards (0 = all; Stage 1 uses 1)")
     a = ap.parse_args(argv)
     if a.list:
         print("\n".join(ARMS))

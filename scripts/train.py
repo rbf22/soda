@@ -139,6 +139,8 @@ def main():
     ap.add_argument("--model", required=True, choices=["gt", "b1", "b2", "b3"])
     ap.add_argument("--out_dir", required=True)
     ap.add_argument("--data_dir", default="data/smoke")
+    ap.add_argument("--max_train_shards", type=int, default=0,
+                    help="use only the first N train shards (0 = all; Stage 1 uses 1)")
     ap.add_argument("--d_model", type=int, default=96)
     ap.add_argument("--n_layers", type=int, default=2)
     ap.add_argument("--n_heads", type=int, default=6)
@@ -237,7 +239,8 @@ def main():
     n_params = count_params(model)
     print(f"params={n_params:,}", flush=True)
 
-    train_data = load_token_store(args.data_dir, "train")
+    train_data = load_token_store(args.data_dir, "train",
+                                  max_shards=args.max_train_shards or None)
     val_data = load_token_store(args.data_dir, "val")
     print(f"train_tokens={len(train_data):,} val_tokens={len(val_data):,} "
           f"train_shards={len(train_data.paths)} val_shards={len(val_data.paths)}", flush=True)
