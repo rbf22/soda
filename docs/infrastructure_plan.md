@@ -60,8 +60,15 @@ Credentials:
   multiple of `eval_interval`.
 - Loss accumulation now uses one `.item()`/finiteness sync per optimizer step.
 
-Suggested run settings:
-- **Stage 1 (190M, 1B tokens):** `--eval_interval 100 --ckpt_interval 500`;
+Suggested run settings (updated after the 29 Dec GH200 Wave-0 pilot; see
+`docs/stage1_plan.md`):
+- **GH200 throughput:** `bs1×ga16` is kernel-launch bound on the tree pathway
+  (~2.7k tok/s). Use `--batch_size 16 --grad_accum 1 --compile --target_tokens
+  1000000000` (~32,768 tokens/step, identical effective batch) with
+  `--eval_interval 1000 --ckpt_interval 5000 --eval_iters 20`; measured steady
+  throughput 104k tok/s (`memv3_delta`), 160k (`transformer_768`), 218k
+  (`gla_512`), 46k (`sliding_tree_mem_large_delta`), all ≤55 GB VRAM.
+- **Stage 1 (190M, 1B tokens):** `--eval_interval 1000 --ckpt_interval 5000`;
   archive model-only `best.pt`, config, logs, eval JSONs externally after each arm.
 - **1B runs (20B tokens):** `--eval_interval 200 --ckpt_interval 1000` (full 12 GB
   ckpt every 1000 steps rather than every eval; best model-only saved on improvement);
