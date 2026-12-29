@@ -112,6 +112,7 @@ To run once the HF write token is configured:
 4. Upload/download a small real tokenized slice or a real Stage-1 `best.pt` + logs
    and verify a local `eval_loss_by_position.py` load from the downloaded checkpoint.
 
-Next infrastructure task before Lambda: implement the streaming multi-source
-pretokenizer (`scripts/prepare_pretokenized_mix.py`) and shard-aware memmap loader as
-specified in `docs/dataset_plan.md`.
+Next infrastructure task before Lambda: **reuse `juliannunezb/crisp-128b`** (GPT-2
+BPE pre-tokenized shards; see `docs/dataset_plan.md` §0) and implement a shard-aware
+memmap loader plus a small preflight/download helper for the selected Crisp shards.
+No custom full-corpus tokenization is needed.

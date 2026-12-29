@@ -1,7 +1,62 @@
 # Pretokenized dataset plan for Lambda Stage 1 and the two 1B runs
 
-**Status:** proposal to lock before pre-tokenization starts.  
+**Status:** updated Dec 29 2026 — reuse an existing GPT-2 pre-tokenized corpus
+(no custom tokenization needed).  
 **Token budget:** one shared mixed corpus for Stage 1 and the 1B models.
+
+---
+
+## 0. Reuse existing pre-tokenized shards (recommended)
+
+We checked Hugging Face and found a ready-made corpus matching our format and
+tokenizer requirements:
+
+**`juliannunezb/crisp-128b`** (dataset revision `03c2532f0ca90e7a908447d11e521181d2ac49a0`)
+- **Tokenization:** GPT-2 BPE (`tiktoken` `gpt2`, vocab 50,257; padded 50,304),
+  `uint16` little-endian, headerless.
+- **Document boundaries:** real `<|endoftext|>` (50256) terminates every document.
+- **Format:** 129 train shards (`train_0000.bin` … `train_0128.bin`), each ~1B tokens
+  (2.0 GB), plus `val.bin` (~129M held-out tokens), `blocks_index.json`,
+  `manifest.json`.
+- **Nested sampling:** blocks of 10M tokens round-robin across sources; **any prefix
+  preserves the corpus mixture**. First 1 shard ≈ 1B tokens (Stage 1); first 20
+  shards ≈ 20B tokens (both 1B runs).
+- **Achieved mixture (~66% English/text/science, 19% code, 15% math):**
+  FineWeb-Edu 34.4%, StarCoderData (9 code languages) 19.0%, FineWeb 10.3%,
+  peS2o v2 9.9%, Open-Web-Math 8.3%, Cosmopedia v2 7.0%, FineMath-3plus 6.9%,
+  PG19 2.3%, Wikipedia 1.9%. It includes the sources we wanted (English/code/math),
+  is deduplicated and 13-gram decontaminated, and is ODC-BY (upstream component
+  licenses, including StarCoderData terms, apply).
+- **Storage advantage:** the 40 GB of token shards stay on the public Hub; we do not
+  need to re-tokenize them or duplicate them in our private 100 GB HF quota. Pin the
+  revision SHA above in run manifests; download only the selected shards to Lambda's
+  local SSD for each run.
+- **Token/quality preflight before training:**
+  - verify `train_0000.bin` length == 1,000,000,000 tokens (2,000,000,000 bytes);
+  - verify max token ID < 50,257 and presence of EOS 50,256;
+  - compare `tiktoken gpt2` encoding with `GPT2TokenizerFast` on sample English/code/math
+    and long-doc eval texts (both should produce identical IDs; if not, use tiktoken
+    for long-doc eval tokenization);
+  - record `blocks_index.json` per-block source counts and confirm per-shard source mix.
+
+**Fallback pre-tokenized sources** if we need a different mixture:
+- `alexkstern/fineweb-gpt2bpe-20B` — 20B English FineWeb-Edu GPT-2 tokens, 40 GB
+  single `train.bin` + 54.8M val (no code/math).
+- `karpathy/fineweb-edu-100B-gpt2-token-shards` — 100B English FineWeb-Edu tokens,
+  1000×200MB shards (200 GB), GPT-2/llm.c format.
+- `naixxxx7/fineweb-edu_10b_gpt2tokenizer` — 9.95B English tokens single 19.9GB bin.
+- `juliannunezb/mixed-pretrain-10b-gpt2` — 10B mixed GPT-2 BPE with English/code/math,
+  100M-token llm.c shards with a 1024-byte int32 header (loader must skip header).
+
+**Implication:** we can skip building `prepare_pretokenized_mix.py` for the base
+corpus. The remaining data engineering is:
+1. a shard-aware `np.memmap` loader in `train.py` (accept a shard list/manifest and
+   keep single-file `data/smoke` compatibility);
+2. a small preflight/download helper for the selected Crisp shards + `val.bin` on
+   Lambda; Stage 1 can use `train_0000.bin` directly as a 1B-token `train.bin`.
+3. Optionally, if we insist on exactly 60/25/15 weights, tokenize only additional
+   code/math shards with GPT-2 BPE and combine with Crisp prefixes; default
+   recommendation is to accept Crisp's ~66/19/15 mix and document it in the paper.
 
 ---
 
