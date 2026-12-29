@@ -132,6 +132,9 @@ def _common_train_args(a) -> list[str]:
         "--amp_dtype", a.amp_dtype,
     ] + (["--max_train_shards", str(a.max_train_shards)]
          if getattr(a, "max_train_shards", 0) else []) \
+      + (["--target_tokens", str(a.target_tokens)]
+         if getattr(a, "target_tokens", 0) else []) \
+      + (["--compile"] if getattr(a, "compile", False) else []) \
       + (["--amp"] if getattr(a, "amp", False) else []) \
       + (["--device", a.device] if a.device else [])
 
@@ -280,6 +283,10 @@ def parse_args(argv=None):
     ap.add_argument("--chunk_size", type=int, default=256)
     ap.add_argument("--max_train_shards", type=int, default=0,
                     help="use only the first N train shards (0 = all; Stage 1 uses 1)")
+    ap.add_argument("--target_tokens", type=int, default=0,
+                    help="if >0, override max_steps from bs*grad_accum*ctx to reach this token budget")
+    ap.add_argument("--compile", action="store_true",
+                    help="enable torch.compile on CUDA (large speedup for tree arms)")
     a = ap.parse_args(argv)
     if a.list:
         print("\n".join(ARMS))

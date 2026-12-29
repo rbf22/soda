@@ -134,7 +134,7 @@ def generate(model, tok, prompt, max_new, ctx, device, temperature=0.9,
     return tok.decode(ids, skip_special_tokens=False)
 
 
-def main():
+def build_parser():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True, choices=["gt", "b1", "b2", "b3"])
     ap.add_argument("--out_dir", required=True)
@@ -149,6 +149,8 @@ def main():
     ap.add_argument("--batch_size", type=int, default=16)
     ap.add_argument("--grad_accum", type=int, default=1)
     ap.add_argument("--max_steps", type=int, default=2000)
+    ap.add_argument("--target_tokens", type=int, default=0,
+                    help="if >0, set max_steps so bs*grad_accum*ctx*steps >= target_tokens")
     ap.add_argument("--eval_interval", type=int, default=100)
     ap.add_argument("--ckpt_interval", type=int, default=0,
                     help="save full optimizer ckpt.pt every N steps (0 = every eval interval)")
@@ -203,11 +205,22 @@ def main():
     ap.add_argument("--amp", action="store_true",
                     help="mixed precision autocast with fp32 master weights/optimizer")
     ap.add_argument("--amp_dtype", default="bfloat16", choices=["bfloat16", "float16"])
+    ap.add_argument("--compile", action="store_true",
+                    help="torch.compile the model for training/eval (CUDA only; large speedup for the tree pathway)")
     ap.add_argument("--resume", default=None, help="checkpoint to resume (model+optimizer+step+RNG)")
     ap.add_argument("--samples", type=int, default=2)
     ap.add_argument("--sample_len", type=int, default=80)
     ap.add_argument("--prompt", default="Once upon a time")
-    args = ap.parse_args()
+    return ap
+
+
+def main():
+    args = build_parser().parse_args()
+    if args.target_tokens > 0:
+        tokens_per_step = args.batch_size * args.grad_accum * args.ctx
+        args.max_steps = math.ceil(args.target_tokens / tokens_per_step)
+        print(f"target_tokens={args.target_tokens:,} -> max_steps={args.max_steps:,} "
+              f"({tokens_per_step:,} tokens/step)", flush=True)
 
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
@@ -283,6 +296,14 @@ def main():
         if "numpy_rng" in extra:
             np.random.set_state(extra["numpy_rng"])
         print(f"resumed from {args.resume} at step {start_step}", flush=True)
+
+    raw_model = model
+    if args.compile:
+        if device_type == "cuda":
+            model = torch.compile(raw_model)
+            print("torch.compile enabled", flush=True)
+        else:
+            print(f"warning: --compile only supported on cuda, ignoring on {device_type}", flush=True)
 
     warmup = max(1, int(args.warmup_frac * args.max_steps))
     min_lr = args.lr * args.min_lr_frac
@@ -371,14 +392,14 @@ def main():
             )
             if save_full:
                 save_checkpoint(
-                    os.path.join(args.out_dir, "ckpt.pt"), model, opt, step=step, best_val=best_val,
+                    os.path.join(args.out_dir, "ckpt.pt"), raw_model, opt, step=step, best_val=best_val,
                     extra=ckpt_extra,
                 )
             if is_best:
                 # Best model is exported without optimizer state: enough for evaluation,
                 # generation, and release; resume still uses the full ckpt.pt above.
                 save_checkpoint(
-                    os.path.join(args.out_dir, "best.pt"), model, optimizer=None,
+                    os.path.join(args.out_dir, "best.pt"), raw_model, optimizer=None,
                     step=step, best_val=best_val, extra=ckpt_extra,
                 )
 
@@ -406,15 +427,18 @@ def main():
 
     # optional text samples (load tokenizer once at the end)
     if args.samples > 0:
-        from transformers import GPT2TokenizerFast
-
-        tok = GPT2TokenizerFast.from_pretrained("gpt2")
+        try:
+            from transformers import GPT2TokenizerFast
+            tok = GPT2TokenizerFast.from_pretrained("gpt2")
+        except Exception as exc:  # sampling is optional; don't fail a finished run
+            print(f"skipping samples ({type(exc).__name__}: {exc})", flush=True)
+            return
         tok.model_max_length = 10 ** 9
         samples_path = os.path.join(args.out_dir, "samples.txt")
-        load_checkpoint(os.path.join(args.out_dir, "best.pt"), model, map_location=device)
+        load_checkpoint(os.path.join(args.out_dir, "best.pt"), raw_model, map_location=device)
         with open(samples_path, "w") as f:
             for i in range(args.samples):
-                text = generate(model, tok, args.prompt, args.sample_len, args.ctx, device,
+                text = generate(raw_model, tok, args.prompt, args.sample_len, args.ctx, device,
                                 amp_ctx_factory=amp_ctx_factory)
                 f.write(f"--- sample {i} ---\n{text}\n\n")
                 print(f"sample {i}: {text[:120]}...", flush=True)
