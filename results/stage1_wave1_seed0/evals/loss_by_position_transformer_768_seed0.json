@@ -1,0 +1,46 @@
+{
+  "model": "b1",
+  "ctx": 2048,
+  "overall_loss": 2.8622958790122843,
+  "d_model": 768,
+  "n_layers": 16,
+  "associative_mem_state": 0,
+  "checkpoint": "/home/ubuntu/results/stage1/wave1_seed0_transformer_768/transformer_768/best.pt",
+  "buckets": [
+    {
+      "start": 0,
+      "end": 1,
+      "loss": 6.425936873753866
+    },
+    {
+      "start": 1,
+      "end": 4,
+      "loss": 4.595939275953505
+    },
+    {
+      "start": 4,
+      "end": 16,
+      "loss": 3.891731834411621
+    },
+    {
+      "start": 16,
+      "end": 64,
+      "loss": 3.2716899236043293
+    },
+    {
+      "start": 64,
+      "end": 256,
+      "loss": 2.881020572450426
+    },
+    {
+      "start": 256,
+      "end": 1024,
+      "loss": 2.8416160583496093
+    },
+    {
+      "start": 1024,
+      "end": 2048,
+      "loss": 2.834481664498647
+    }
+  ]
+}

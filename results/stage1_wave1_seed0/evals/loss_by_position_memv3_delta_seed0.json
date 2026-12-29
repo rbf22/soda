@@ -1,0 +1,46 @@
+{
+  "model": "gt",
+  "ctx": 2048,
+  "overall_loss": 2.9735931205175197,
+  "d_model": 512,
+  "n_layers": 16,
+  "associative_mem_state": 64,
+  "checkpoint": "/home/ubuntu/results/stage1/wave1_seed0_memv3_delta/memv3_delta/best.pt",
+  "buckets": [
+    {
+      "start": 0,
+      "end": 1,
+      "loss": 5.992390092213949
+    },
+    {
+      "start": 1,
+      "end": 4,
+      "loss": 4.794771644804213
+    },
+    {
+      "start": 4,
+      "end": 16,
+      "loss": 3.988937579260932
+    },
+    {
+      "start": 16,
+      "end": 64,
+      "loss": 3.4196202172173393
+    },
+    {
+      "start": 64,
+      "end": 256,
+      "loss": 3.1206188254886205
+    },
+    {
+      "start": 256,
+      "end": 1024,
+      "loss": 2.966111410988702
+    },
+    {
+      "start": 1024,
+      "end": 2048,
+      "loss": 2.9105474670728047
+    }
+  ]
+}

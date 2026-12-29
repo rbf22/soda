@@ -102,3 +102,66 @@ cd ~/soda && PYTHONPATH=src python3 scripts/run_arm.py --arm memv3_delta \
   --eval_interval 1000 --ckpt_interval 5000 --eval_iters 20 \
   --seed 0 --compile
 ```
+
+## 4. Wave 1 seed-0 results (1B tokens, 29 Dec 2026)
+
+All three arms completed 1,000,013,824 training tokens with 0 skipped steps;
+logs and eval JSONs are under `results/stage1_wave1_seed0/`; model-only
+`best.pt` + logs uploaded to `rbkiwi/soda-stage1-v1` at
+`stage1/wave1_seed0/<arm>/`.
+
+| Arm | Params | tok/s | Wall | Peak VRAM | Best val NLL | Final val NLL | Gap vs transformer |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `transformer_768` | 189.7M | 203.8k | 1.36 h | 42.1 GB | **2.7055** | 2.7570 | — |
+| `memv3_delta` | 192.6M | 139.5k | 1.99 h | 54.0 GB | 2.8891 | 2.9469 | **+0.1836** |
+| `gla_512` | 92.9M | 283.2k | 0.98 h | 46.0 GB | 3.0000 | 3.0570 | +0.2945 |
+
+Validation learning curve (val NLL at matched training tokens):
+
+| Tokens | `transformer_768` | `memv3_delta` | `gla_512` |
+|---:|---:|---:|---:|
+| 32.8M | 4.4914 | 4.6859 | 5.2781 |
+| 163.8M | 3.3906 | 3.6445 | 3.9414 |
+| 327.7M | 3.0883 | 3.3055 | 3.4742 |
+| 655.4M | 3.0086 | 3.2016 | 3.3234 |
+| 983.0M | 2.7055 | 2.8891 | 3.0000 |
+
+Loss-by-position (val, best checkpoints, 30 × 4 windows × 2048 ctx):
+
+| Position bucket | `transformer_768` | `memv3_delta` | Gap |
+|---|---:|---:|---:|
+| 0–1 | 6.426 | 5.992 | −0.434 (mem better) |
+| 1–4 | 4.596 | 4.795 | +0.199 |
+| 4–16 | 3.892 | 3.989 | +0.097 |
+| 16–64 | 3.272 | 3.420 | +0.148 |
+| 64–256 | 2.881 | 3.121 | +0.240 |
+| 256–1024 | 2.842 | 2.966 | +0.124 |
+| 1024–2048 | 2.834 | 2.911 | +0.077 |
+| Overall | 2.862 | 2.974 | +0.111 |
+
+Analytic cost accounting (`scripts/cost_report.py`, ctx 2048):
+
+| Arm | Params | Context-mixing frac | Decode state @2K (fp32) |
+|---|---:|---:|---:|
+| `transformer_768` | 189.7M | 19.9% | 201.3 MB |
+| `memv3_delta` | 192.6M | 10.4% | 0.66 MB |
+| `gla_512` | 92.9M | 18.1% | 2.10 MB |
+| `sliding_tree_mem_large_delta` | 231.4M | 25.4% | 36.0 MB |
+| `sliding_transformer_768` | 189.7M | 19.9% | 25.1 MB |
+
+Interpretation and decision:
+- `memv3_delta` is **+0.184 nats behind** the parameter-matched `transformer_768`
+  across the whole learning curve; `gla_512` is further behind (+0.295) despite
+  being 2× smaller and fastest per token.
+- Per the Wave-1 gate this is "clearly behind", so instead of sweeping
+  decomposition arms (Wave 2), the next run is the early full-hybrid arm
+  `sliding_tree_mem_large_delta` seed 0 (`bs8 × ga2`, 231.4M, state 512 / 8 heads,
+  sliding window 512), launched 2026-12-29T21:29Z after the pilot showed
+  ~46k tok/s steady (est. ~6.0 h). It tests whether adding sliding-window
+  attention plus a larger delta memory closes the gap.
+- `memv3_delta`'s advantage at positions 0–1 (−0.43 nats) confirms its strong
+  local token-shift pathway, but it loses 0.10–0.24 nats in every longer bucket
+  (the context-mixing bottleneck persists at 1B tokens).
+- After the hybrid arm, the queue is seed-1 replication of the anchor trio
+  (`transformer_768`, `memv3_delta`, `gla_512`), then Wave 2 only for arms that
+  remain decision-relevant.
