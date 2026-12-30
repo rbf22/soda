@@ -346,3 +346,48 @@ attention. Next controls: recipe sweep (100M tokens, lr 3e-4..2e-3), then
 token pathway), `transformer_512` (width control), and window-1024 retrain
 (`sliding_tree_mem_large_delta_w1024`); `sliding_mem_large_delta` enables tree-off GT
 streaming eval >2K.
+
+## 9. Recipe sweep and architecture controls (Dec 30 2026, in progress)
+
+100M-token screening runs (`--target_tokens 100000000`, bs16×ga1 for b1/b2/memv3,
+bs8×ga2 for hybrid, seed 0 unless noted, lr cosine, fixed-val = `eval_fixed_val.py`
+100×4×2048 seed1234). Raw summaries under `results/stage1_sweep/` and
+`results/stage1_controls/` after syncing from the instance.
+
+### Recipe sweep (lr sensitivity)
+
+| Arm | lr 3e-4 | lr 6e-4 | lr 1e-3 | lr 2e-3 |
+|---|---:|---:|---:|---:|
+| `memv3_delta` | 4.3099 | **4.0495** | 4.0987 | 5.1293 |
+| `transformer_768` | — | 3.7345 | **3.7243** | 4.0450 |
+| `sliding_tree_mem_large_delta` | 4.2875 | 3.8977 | **3.6432** | skipped |
+
+- `memv3_delta` and `transformer_768` are near-optimal at lr 6e-4–1e-3 and diverge at
+  2e-3. The **hybrid is strongly lr-sensitive**: lr 1e-3 improves it by **0.25 nats**
+  over the Wave-1 lr 6e-4 and, at 100M tokens, **beats `transformer_768` at its best lr
+  by 0.081 nats** (3.6432 vs 3.7243). The Wave-1 lr 6e-4 recipe was under-tuned for the
+  hybrid; single seed, confirmation running.
+
+### Controls at lr 6e-4 (100M tokens)
+
+| Arm | Active params | Window | Fixed-val |
+|---|---:|---:|---:|
+| `transformer_512` | 92.9M | full | 3.9684 |
+| `sliding_transformer` d512 | 92.9M | 512 | 3.9202 |
+| `sliding_transformer_768` | 189.7M | 512 | 3.7631 |
+| `transformer_768` (lr 1e-3) | 189.7M | full | 3.7243 |
+| `sliding_tree_mem_large_delta_w1024` | 231.4M | 1024 | 3.8876 |
+| `sliding_tree_mem_large_delta` | 231.4M | 512 | 3.8977 |
+| **`sliding_only`** (tree-off, no memory, GT token path + sliding) | **189.5M active** | 512 | **3.6341** |
+
+- **`sliding_only` beats full-attention `transformer_768` by ~0.10 nats at matched active
+  params and tokens** (3.6341 vs 3.7345) with a constant ~34 MB decode state (window 512).
+  It also beats `sliding_transformer_768` (same window, plain transformer token path) by
+  0.13 nats → the GT token pathway (leaf-shift + gated token output) contributes real
+  gains when decoupled from tree/memory.
+- Longer window alone (`w1024` hybrid at lr 6e-4) gives only ~0.01 nats.
+- `sliding_only` has 206.2M total state-dict params but 16.8M are unused tree merge
+  params (tree off): 189.5M active.
+- Follow-up queue (running): hybrid lr 1.5e-3/2e-3 seed0, hybrid lr 1e-3 seed1,
+  `sliding_transformer_768`/d512 lr 1e-3, `sliding_only` lr 1e-3; then seed-1
+  replication of the winner and a 1B-token confirmation vs `transformer_768`.
