@@ -290,3 +290,59 @@ Resume steps:
    that closes the gap at 190M or document the negative result and decide
    whether Model A is still worth training as a long-context/state-efficiency
    alternative rather than an NLL winner.
+
+## 8. Diagnostic wave (Dec 30 2026) — eval-only forensics
+
+Goal: explain the Wave-1 gap to `transformer_768` before spending on more 1B-token
+arms. Script: `scripts/eval_ablation.py` (paired fixed-val windows, seed 1234,
+819,200 tokens: base + component zero-ablations + branch RMS ratios + sliding/attention
+diagnostics). Results in `results/stage1_diag/` (summary: `summary.json`).
+
+**Corrected gap shape (paired fixed-val buckets, seed mean).** Earlier 120-window LBP
+had suggested a short-range deficit; on the larger paired fixed-val set that was
+sampling noise. The hybrid is *better* than the transformer at positions 0–4 and
+essentially tied at 4–16, and the gap grows monotonically with position:
+
+| Bucket | `transformer_768` | hybrid | gap |
+|---|---:|---:|---:|
+| 0–1 | 6.176 | 5.995 | −0.181 |
+| 1–4 | 4.732 | 4.717 | −0.016 |
+| 4–16 | 3.857 | 3.885 | +0.029 |
+| 16–64 | 3.246 | 3.294 | +0.048 |
+| 64–256 | 2.918 | 2.971 | +0.052 |
+| 256–1024 | 2.812 | 2.875 | +0.063 |
+| 1024–2048 | 2.743 | 2.837 | +0.093 |
+| Overall | 2.8086 | 2.8849 | +0.076 |
+
+The gap is therefore **long-context** (context compression / memory quality / window),
+not local token modeling or token-pathway width.
+
+**Component zero-ablation (seed-mean ΔNLL vs full model; positive = component matters).**
+
+| Arm | sliding | tree | memory | all |
+|---|---:|---:|---:|---:|
+| hybrid | +0.880 | +2.065 | +1.731 | +3.131 |
+| memv3_delta | — | +1.039 | +7.825 | +2.379 |
+
+- No dead component: all three hybrid branches are used heavily. Sliding ablation hurts
+  progressively more with position (+0.13 at 0–1 → +0.95 at 1024–2048); memory ablation
+  also grows with position (+0.42 at 1–4 → +1.80 at 1024–2048), and in `memv3_delta`
+  removing memory is catastrophic at long positions (+9.5 at 1024–2048).
+- Branch output RMS / residual RMS (later layers, seed1): transformer attn ~0.16–0.33,
+  MLP ~0.24–0.68; hybrid sliding ~0.05–0.24, memory ~0.05–0.37, tok_out ~0.06–0.63,
+  SwiGLU ~0.21–0.43. Branch usage is comparable; sliding is the weakest branch.
+- Attention sharing: transformer full attention has mean max weight 0.247, normalized
+  entropy 0.531, mean attended distance 191 tokens; hybrid sliding (window 512) has
+  0.186, 0.677, 132 tokens — the sliding branch is more diffuse, but the window is
+  already matched to its training distribution: evaluating the hybrid checkpoint with
+  window 64/128/256/512/1024/2048 gives 3.141/3.016/2.938/**2.888**/2.909/2.944, so the
+  loss rises for both smaller and larger windows at eval (softmax shift over unseen
+  distances — a retrain with a larger window would be needed to test wider attention).
+
+Interpretation: the hybrid has closed local modeling; remaining loss is at long
+positions where the 512-window + compressed memory/tree cannot match exact 2048-token
+attention. Next controls: recipe sweep (100M tokens, lr 3e-4..2e-3), then
+`sliding_transformer_768` (window 512 control), `sliding_only` (tree-off/mem-off GT
+token pathway), `transformer_512` (width control), and window-1024 retrain
+(`sliding_tree_mem_large_delta_w1024`); `sliding_mem_large_delta` enables tree-off GT
+streaming eval >2K.
