@@ -233,3 +233,60 @@ finishes, archive all four seed-1 model-only `best.pt` + logs/evals to
 confirm zero active Lambda instances so nothing bills during the multi-day
 pause. Resume later from the published dataset + HF artifacts (no local data
 needed beyond the repo).
+
+## 6. Wave 1 seed-1 replication (30 Dec 2026)
+
+Seed-1 queue completed 2026-12-30T13:18Z (all four arms, 1B tokens each, 0
+skipped steps; logs/eval JSONs under `results/stage1_wave1_seed1/`; model-only
+`best.pt` + logs uploaded to `rbkiwi/soda-stage1-v1/stage1/wave1_seed1/<arm>/`).
+
+| Arm | Params | Seed-0 robust | Seed-1 robust | Mean robust NLL | Gap vs transformer (mean) | Seed-0/1 train-eval best |
+|---|---:|---:|---:|---:|---:|---:|
+| `transformer_768` | 189.7M | 2.8116 | 2.8056 | **2.8086** | — | 2.7055 / 2.7055 |
+| `sliding_tree_mem_large_delta` | 231.4M | 2.8711 | 2.8986 | 2.8849 | **+0.0763** | 2.8359 / 2.8836 |
+| `memv3_delta` | 192.6M | 3.0060 | 3.0016 | 3.0038 | +0.1952 | 2.8891 / 2.9125 |
+| `gla_512` | 92.9M | 3.1115 | 3.0950 | 3.1032 | +0.2946 | 3.0000 / 3.0055 |
+
+Robust metric = `scripts/eval_fixed_val.py` on the same fixed 819,200-token
+validation windows (100 × 4 × 2048, seed 1234). Seed-1 walls: transformer
+1.36 h, hybrid 5.45 h, memv3_delta 2.12 h, gla_512 0.97 h.
+
+Findings:
+- Ordering is stable across seeds: transformer < hybrid < memv3_delta < gla_512.
+- Hybrid seed variance is small (seed0 2.8711, seed1 2.8986); the mean gap to
+  the matched transformer is **+0.076 nats** (not within the 0.02–0.05 band),
+  and it uses +22% params / 4.3× wall time / 2.9× forward FLOPs. It does retain
+  the ~358× smaller 128K decode state.
+- Compared to its base `memv3_delta`, hybrid is consistently **~0.12 nats
+  better** — the sliding + large-delta combination helps, but not enough on its
+  own to beat all-attention transformer at this scale/recipe.
+- The transformer train-eval best being identical (2.70546875) for seeds 0/1
+  was coincidental quantisation; checkpoints differ (md5) and robust vals differ
+  (2.8116 vs 2.8056).
+
+## 7. Pause state and resume checklist (30 Dec 2026)
+
+Paused for a few days after Wave 1 seed 0+1. GH200 instance
+`993b5e1eb47e4720bcb4bc5da9933258` terminated; zero Lambda instances remain.
+All artifacts are off-instance: dataset at `rbkiwi/soda-pretrain-v1` rev
+`c08cf367b0e4ca5532c86ea92b7f0489183375aa`; seed-0/seed-1 model-only `best.pt`,
+logs and summaries at `rbkiwi/soda-stage1-v1` (`stage1/wave1_seed0/` and
+`stage1/wave1_seed1/`); eval JSONs and train logs also committed in `results/`.
+
+Resume steps:
+1. Launch a GH200 (or fallback) and recreate `~/.soda_secrets.env`; clone
+   `https://github.com/rbf22/soda.git`.
+2. Download `manifest.json`, `train/train_000000.bin`, `val/val_000000.bin` from
+   `rbkiwi/soda-pretrain-v1` (revision above; `max_train_shards=1` uses shard 0).
+3. Pull `best.pt` artifacts from `rbkiwi/soda-stage1-v1` if needed for evals;
+   download `scripts/eval_fixed_val.py` from the repo (commit `bcaf899`+).
+4. Next experiments (decision needed): hybrid mechanism decomposition —
+   `sliding_tree_mem_large` (same 223M w/ additive decayed memory),
+   `mem_only_small_delta`/`tree_only` decomposition, `sliding_transformer_768`
+   (matched sliding-window transformer control, 189.7M), and a tree-off
+   sliding+large-delta variant if added to `run_arm.py` — plus threshold
+   decision: the matched transformer still wins val NLL by 0.076 nats, so
+   before committing to 1B-parameter Model A vs B runs, either find a variant
+   that closes the gap at 190M or document the negative result and decide
+   whether Model A is still worth training as a long-context/state-efficiency
+   alternative rather than an NLL winner.

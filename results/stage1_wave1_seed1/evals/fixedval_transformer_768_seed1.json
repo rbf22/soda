@@ -1,0 +1,11 @@
+{
+  "arm": "transformer_768",
+  "checkpoint": "/home/ubuntu/results/stage1/wave1_seed1_transformer_768/transformer_768/best.pt",
+  "ctx": 2048,
+  "batch": 4,
+  "iters": 100,
+  "seed": 1234,
+  "tokens": 819200,
+  "loss_mean": 2.8055620121955873,
+  "loss_std": 0.49321845964204336
+}
