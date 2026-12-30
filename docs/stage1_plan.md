@@ -225,3 +225,11 @@ the same GH200): `transformer_768` (bs16×ga1, ~1.4 h),
 hybrid variants/decomposition (e.g. `sliding_tree_mem_large` additive-memory
 control, tree-off hybrid, sliding-transformer control) and whether the +0.06
 gap is stable.
+
+**Pause after seed-1 (user directive, 30 Dec 2026):** once the seed-1 queue
+finishes, archive all four seed-1 model-only `best.pt` + logs/evals to
+`rbkiwi/soda-stage1-v1`, record results in this file and the repo, then
+**terminate the GH200 instance** (`993b5e1eb47e4720bcb4bc5da9933258`) and
+confirm zero active Lambda instances so nothing bills during the multi-day
+pause. Resume later from the published dataset + HF artifacts (no local data
+needed beyond the repo).
