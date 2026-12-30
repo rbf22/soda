@@ -363,6 +363,7 @@ def main():
     p.add_argument("--ablate", default="sliding,tree,memory,all",
                    help="comma list of configs: none,sliding,tree,memory,all")
     p.add_argument("--stats", action="store_true")
+    p.add_argument("--window_override", default="", help="comma list of sliding windows to try at eval")
     p.add_argument("--amp", action="store_true")
     p.add_argument("--out", required=True)
     a = p.parse_args()
@@ -398,6 +399,23 @@ def main():
             results[cfg] = {"total": res["total"], "buckets": res["buckets"],
                             **paired_delta(base_res, res, buckets)}
         print(f"{a.arm} cfg={cfg:<8} val={res['total']:.4f}", flush=True)
+    if a.window_override:
+        wins = [int(x) for x in a.window_override.split(",") if x.strip()]
+        for W in wins:
+            saved = []
+            for layer in gt_layers(model):
+                sa = getattr(layer, "sliding_attn", None)
+                if sa is not None:
+                    saved.append((sa, sa.window))
+                    sa.window = W
+            try:
+                res = eval_config(model, batches, device, buckets, amp=a.amp)
+            finally:
+                for sa, old_w in saved:
+                    sa.window = old_w
+            results[f"window_{W}"] = {"total": res["total"], "buckets": res["buckets"],
+                                      **paired_delta(base_res, res, buckets)}
+            print(f"{a.arm} window={W:<5} val={res['total']:.4f} delta={results[f'window_{W}']['delta_total']:+.4f}", flush=True)
     out = {
         "arm": a.arm, "checkpoint": a.checkpoint, "device": device,
         "ctx": a.ctx, "batch": a.batch, "iters": a.iters, "seed": a.seed,
