@@ -21,6 +21,7 @@ differ only in the context pathway switches:
   tree_mem_large          tree + large decayed additive memory
   tree_mem_large_delta    tree + large delta-rule memory
   sliding_mem_large       no tree + sliding window + large decayed additive memory
+  sliding_mem_large_delta no tree + sliding window 512 + large delta-rule memory
   sliding_tree_mem_large  tree + sliding window + large decayed additive memory
   sliding_tree_mem_large_delta       tree + sliding window 512 + large delta memory
   sliding_tree_mem_large_delta_w1024 tree + sliding window 1024 + large delta memory
@@ -91,6 +92,7 @@ ARMS = [
     "tree_mem_large",
     "tree_mem_large_delta",
     "sliding_mem_large",
+    "sliding_mem_large_delta",
     "sliding_tree_mem_large",
     "sliding_tree_mem_large_delta",
     "sliding_tree_mem_large_delta_w1024",
@@ -256,6 +258,8 @@ def build_arm_args(arm: str, a) -> list[str]:
         args += tree_off + _sliding_args(a) + _large_mem_args(a)
     elif arm == "sliding_tree_mem_large":
         args += _sliding_args(a) + _large_mem_args(a)
+    elif arm == "sliding_mem_large_delta":
+        args += tree_off + _sliding_args_window(a, 512) + _large_mem_args(a, delta=True)
     elif arm == "sliding_tree_mem_large_delta":
         args += _sliding_args_window(a, 512) + _large_mem_args(a, delta=True)
     elif arm == "sliding_tree_mem_large_delta_w1024":

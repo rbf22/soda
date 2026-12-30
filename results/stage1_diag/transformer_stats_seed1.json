@@ -1,0 +1,312 @@
+{
+  "arm": "transformer_768",
+  "checkpoint": "/home/ubuntu/ckpts/stage1/wave1_seed1/transformer_768/transformer_768/best.pt",
+  "device": "cuda",
+  "ctx": 2048,
+  "batch": 4,
+  "iters": 4,
+  "seed": 1234,
+  "tokens": 32768,
+  "buckets": [
+    0,
+    1,
+    4,
+    16,
+    64,
+    256,
+    1024,
+    2048
+  ],
+  "configs": {
+    "none": {
+      "total": 3.251256078016013,
+      "buckets": [
+        6.52447509765625,
+        5.147358258565267,
+        4.410463174184163,
+        3.557459751764933,
+        3.4302315711975098,
+        3.2326345443725586,
+        3.1949750781059265
+      ]
+    }
+  },
+  "stats": {
+    "branches": [
+      {
+        "layer_input_rms": 0.0300960261374712,
+        "attn_rms": 0.5077168345451355,
+        "attn_ratio": 16.869896119375053,
+        "mlp_rms": 0.4267366826534271,
+        "mlp_ratio": 14.179170389612223
+      },
+      {
+        "layer_input_rms": 0.7486845254898071,
+        "attn_rms": 0.17377880215644836,
+        "attn_ratio": 0.2321121864282665,
+        "mlp_rms": 0.1794327050447464,
+        "mlp_ratio": 0.23966396918295763
+      },
+      {
+        "layer_input_rms": 0.8110671043395996,
+        "attn_rms": 0.13218334317207336,
+        "attn_ratio": 0.16297460772953165,
+        "mlp_rms": 0.25928112864494324,
+        "mlp_ratio": 0.3196790096129708
+      },
+      {
+        "layer_input_rms": 0.9021777510643005,
+        "attn_rms": 0.174305722117424,
+        "attn_ratio": 0.1932055206546551,
+        "mlp_rms": 0.28530585765838623,
+        "mlp_ratio": 0.31624129205337914
+      },
+      {
+        "layer_input_rms": 1.0143641233444214,
+        "attn_rms": 0.25262215733528137,
+        "attn_ratio": 0.24904484644268615,
+        "mlp_rms": 0.3341170847415924,
+        "mlp_ratio": 0.3293857472403378
+      },
+      {
+        "layer_input_rms": 1.145707368850708,
+        "attn_rms": 0.2522819936275482,
+        "attn_ratio": 0.2201975831582715,
+        "mlp_rms": 0.35517826676368713,
+        "mlp_ratio": 0.3100078400647599
+      },
+      {
+        "layer_input_rms": 1.2837802171707153,
+        "attn_rms": 0.2868632674217224,
+        "attn_ratio": 0.2234520080500475,
+        "mlp_rms": 0.40191650390625,
+        "mlp_ratio": 0.3130726728224725
+      },
+      {
+        "layer_input_rms": 1.431437611579895,
+        "attn_rms": 0.46235257387161255,
+        "attn_ratio": 0.32299876021932133,
+        "mlp_rms": 0.6411213874816895,
+        "mlp_ratio": 0.447886364236354
+      },
+      {
+        "layer_input_rms": 1.6947746276855469,
+        "attn_rms": 0.40715545415878296,
+        "attn_ratio": 0.24024165072308817,
+        "mlp_rms": 0.48891890048980713,
+        "mlp_ratio": 0.2884860868831242
+      },
+      {
+        "layer_input_rms": 1.817004919052124,
+        "attn_rms": 0.420707643032074,
+        "attn_ratio": 0.23153907764407392,
+        "mlp_rms": 0.5264779925346375,
+        "mlp_ratio": 0.2897504497727419
+      },
+      {
+        "layer_input_rms": 1.9774999618530273,
+        "attn_rms": 0.6445088386535645,
+        "attn_ratio": 0.32592103721186616,
+        "mlp_rms": 0.521563708782196,
+        "mlp_ratio": 0.2637490360775845
+      },
+      {
+        "layer_input_rms": 2.2481513023376465,
+        "attn_rms": 0.5385082364082336,
+        "attn_ratio": 0.239533805330757,
+        "mlp_rms": 0.7107343077659607,
+        "mlp_ratio": 0.3161416702812365
+      },
+      {
+        "layer_input_rms": 2.5029456615448,
+        "attn_rms": 0.6481578350067139,
+        "attn_ratio": 0.2589580129385132,
+        "mlp_rms": 0.8589775562286377,
+        "mlp_ratio": 0.3431866577952328
+      },
+      {
+        "layer_input_rms": 2.861833095550537,
+        "attn_rms": 0.8553413152694702,
+        "attn_ratio": 0.29887882581249076,
+        "mlp_rms": 1.2228310108184814,
+        "mlp_ratio": 0.4272894225451826
+      },
+      {
+        "layer_input_rms": 3.5398340225219727,
+        "attn_rms": 1.041197657585144,
+        "attn_ratio": 0.29413742309966767,
+        "mlp_rms": 2.3939146995544434,
+        "mlp_ratio": 0.676278798475666
+      },
+      {
+        "layer_input_rms": 4.78814697265625,
+        "attn_rms": 0.8251568675041199,
+        "attn_ratio": 0.17233323709910262,
+        "mlp_rms": 2.8468704223632812,
+        "mlp_ratio": 0.5945662149931803
+      }
+    ],
+    "sliding_diag": [
+      {
+        "layer": 0,
+        "window": 2048,
+        "entropy_nats": 4.339822928110759,
+        "entropy_frac_logW": 0.569185546974692,
+        "self_attn_mass": 0.02696572802233277,
+        "mean_attended_distance": 217.90002346038818,
+        "mean_max_weight": 0.2101285383105278,
+        "mean_argmax_distance": 35.15833536783854
+      },
+      {
+        "layer": 1,
+        "window": 2048,
+        "entropy_nats": 4.7479177713394165,
+        "entropy_frac_logW": 0.622708856659996,
+        "self_attn_mass": 0.007398364024993498,
+        "mean_attended_distance": 203.88832887013754,
+        "mean_max_weight": 0.1663790171345075,
+        "mean_argmax_distance": 53.002685546875
+      },
+      {
+        "layer": 2,
+        "window": 2048,
+        "entropy_nats": 5.627658208211263,
+        "entropy_frac_logW": 0.7380904171640417,
+        "self_attn_mass": 0.005636505886892944,
+        "mean_attended_distance": 318.5599988301595,
+        "mean_max_weight": 0.06569789039591949,
+        "mean_argmax_distance": 86.2684326171875
+      },
+      {
+        "layer": 3,
+        "window": 2048,
+        "entropy_nats": 5.038669308026631,
+        "entropy_frac_logW": 0.6608421112154041,
+        "self_attn_mass": 0.007203469790207843,
+        "mean_attended_distance": 211.4522304534912,
+        "mean_max_weight": 0.11641751850644748,
+        "mean_argmax_distance": 40.41644287109375
+      },
+      {
+        "layer": 4,
+        "window": 2048,
+        "entropy_nats": 4.498144666353862,
+        "entropy_frac_logW": 0.5899500912136234,
+        "self_attn_mass": 0.006460491199201594,
+        "mean_attended_distance": 175.78847726186117,
+        "mean_max_weight": 0.20179523527622223,
+        "mean_argmax_distance": 20.369639078776043
+      },
+      {
+        "layer": 5,
+        "window": 2048,
+        "entropy_nats": 4.4718377987543745,
+        "entropy_frac_logW": 0.5864998378111594,
+        "self_attn_mass": 0.00632584892931239,
+        "mean_attended_distance": 171.4890079498291,
+        "mean_max_weight": 0.19666537394126257,
+        "mean_argmax_distance": 51.6793212890625
+      },
+      {
+        "layer": 6,
+        "window": 2048,
+        "entropy_nats": 4.297770063082377,
+        "entropy_frac_logW": 0.5636701415354539,
+        "self_attn_mass": 0.00650427443421601,
+        "mean_attended_distance": 173.39358711242676,
+        "mean_max_weight": 0.23252673943837485,
+        "mean_argmax_distance": 83.80233764648438
+      },
+      {
+        "layer": 7,
+        "window": 2048,
+        "entropy_nats": 3.2737870812416077,
+        "entropy_frac_logW": 0.42937058063942013,
+        "self_attn_mass": 0.009954312694389955,
+        "mean_attended_distance": 103.1509952545166,
+        "mean_max_weight": 0.36304904520511627,
+        "mean_argmax_distance": 39.85020955403646
+      },
+      {
+        "layer": 8,
+        "window": 2048,
+        "entropy_nats": 3.929560899734497,
+        "entropy_frac_logW": 0.5153780020834665,
+        "self_attn_mass": 0.0041482158497577375,
+        "mean_attended_distance": 195.2346394856771,
+        "mean_max_weight": 0.26267066101233166,
+        "mean_argmax_distance": 156.58016967773438
+      },
+      {
+        "layer": 9,
+        "window": 2048,
+        "entropy_nats": 3.8191924691200256,
+        "entropy_frac_logW": 0.5009027304909033,
+        "self_attn_mass": 0.007065037899640932,
+        "mean_attended_distance": 153.8263053894043,
+        "mean_max_weight": 0.27719752738873166,
+        "mean_argmax_distance": 104.7313232421875
+      },
+      {
+        "layer": 10,
+        "window": 2048,
+        "entropy_nats": 3.3191330432891846,
+        "entropy_frac_logW": 0.43531788923672726,
+        "self_attn_mass": 0.007393462283895739,
+        "mean_attended_distance": 101.58934847513835,
+        "mean_max_weight": 0.32609804968039197,
+        "mean_argmax_distance": 57.44829305013021
+      },
+      {
+        "layer": 11,
+        "window": 2048,
+        "entropy_nats": 3.2960286140441895,
+        "entropy_frac_logW": 0.4322876487372432,
+        "self_attn_mass": 0.005160512162547093,
+        "mean_attended_distance": 244.92246945699057,
+        "mean_max_weight": 0.32919485370318097,
+        "mean_argmax_distance": 224.73894246419272
+      },
+      {
+        "layer": 12,
+        "window": 2048,
+        "entropy_nats": 3.400411367416382,
+        "entropy_frac_logW": 0.4459778742503703,
+        "self_attn_mass": 0.005113510795733116,
+        "mean_attended_distance": 227.89479064941406,
+        "mean_max_weight": 0.3161200334628423,
+        "mean_argmax_distance": 208.48190307617188
+      },
+      {
+        "layer": 13,
+        "window": 2048,
+        "entropy_nats": 3.0468592246373496,
+        "entropy_frac_logW": 0.39960806306100877,
+        "self_attn_mass": 0.011636005649052095,
+        "mean_attended_distance": 197.85327657063803,
+        "mean_max_weight": 0.37485160926977795,
+        "mean_argmax_distance": 197.21528116861978
+      },
+      {
+        "layer": 14,
+        "window": 2048,
+        "entropy_nats": 3.908889651298523,
+        "entropy_frac_logW": 0.5126668832100517,
+        "self_attn_mass": 0.005965424951379343,
+        "mean_attended_distance": 222.28457005818686,
+        "mean_max_weight": 0.250317024687926,
+        "mean_argmax_distance": 183.99111938476562
+      },
+      {
+        "layer": 15,
+        "window": 2048,
+        "entropy_nats": 3.7372986475626626,
+        "entropy_frac_logW": 0.4901620204690621,
+        "self_attn_mass": 0.016060524601319532,
+        "mean_attended_distance": 137.12874221801758,
+        "mean_max_weight": 0.2679840177297592,
+        "mean_argmax_distance": 51.062215169270836
+      }
+    ]
+  }
+}

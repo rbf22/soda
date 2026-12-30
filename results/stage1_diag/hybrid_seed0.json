@@ -1,0 +1,468 @@
+{
+  "arm": "sliding_tree_mem_large_delta",
+  "checkpoint": "/home/ubuntu/ckpts/stage1/wave1_hybrid_seed0/sliding_tree_mem_large_delta/sliding_tree_mem_large_delta/best.pt",
+  "device": "cuda",
+  "ctx": 2048,
+  "batch": 4,
+  "iters": 100,
+  "seed": 1234,
+  "tokens": 819200,
+  "buckets": [
+    0,
+    1,
+    4,
+    16,
+    64,
+    256,
+    1024,
+    2048
+  ],
+  "configs": {
+    "none": {
+      "total": 2.871114568063058,
+      "buckets": [
+        5.9916015625,
+        4.715215323766072,
+        3.876034213701884,
+        3.2823846435546873,
+        2.961378847757975,
+        2.861864585876465,
+        2.821622825860977
+      ]
+    },
+    "sliding": {
+      "total": 3.8078945150412618,
+      "buckets": [
+        6.15171875,
+        4.929070472717285,
+        4.155153980255127,
+        3.805831823348999,
+        3.708592627843221,
+        3.729072397549947,
+        3.876083862781525
+      ],
+      "delta_total": 0.9367799389362337,
+      "se_total": 0.028567127611635684,
+      "delta_buckets": [
+        0.16011718750000004,
+        0.21385514895121283,
+        0.2791197665532432,
+        0.5234471797943119,
+        0.7472137800852456,
+        0.8672078116734823,
+        1.0544610369205478
+      ]
+    },
+    "tree": {
+      "total": 4.973860488124192,
+      "buckets": [
+        5.9916015625,
+        5.522616780598958,
+        5.256882661183675,
+        5.077283070882161,
+        4.982917493184408,
+        4.992394851048787,
+        4.947495355606079
+      ],
+      "delta_total": 2.102745915651321,
+      "se_total": 0.019418529278728235,
+      "delta_buckets": [
+        0.0,
+        0.8074014568328858,
+        1.380848447481791,
+        1.7948984273274737,
+        2.0215386454264324,
+        2.130530265172322,
+        2.1258725297451018
+      ]
+    },
+    "memory": {
+      "total": 4.689422224247828,
+      "buckets": [
+        5.9916015625,
+        5.146757411956787,
+        4.899838790893555,
+        4.561115732192993,
+        4.492677501042684,
+        4.677886282602946,
+        4.735900855064392
+      ],
+      "delta_total": 1.818307658433914,
+      "se_total": 0.019320162670720467,
+      "delta_buckets": [
+        0.0,
+        0.4315420881907146,
+        1.023804577191671,
+        1.278731088638306,
+        1.531298653284709,
+        1.8160216967264815,
+        1.9142780292034147
+      ]
+    },
+    "all": {
+      "total": 6.132141258865595,
+      "buckets": [
+        6.15171875,
+        6.081373291015625,
+        6.142990951538086,
+        6.150636723836263,
+        6.151960105895996,
+        6.157128009796143,
+        6.108820657730103
+      ],
+      "delta_total": 3.2610267174243925,
+      "se_total": 0.03138306811810253,
+      "delta_buckets": [
+        0.16011718750000004,
+        1.3661579672495527,
+        2.266956737836202,
+        2.868252080281576,
+        3.1905812581380206,
+        3.295263423919678,
+        3.287197831869126
+      ]
+    }
+  },
+  "stats": {
+    "branches": [
+      {
+        "layer_input_rms": 0.03608096390962601,
+        "tok_out_rms": 0.4947960674762726,
+        "tok_out_ratio": 13.713493595005271,
+        "memory_rms": 0.6319505572319031,
+        "memory_ratio": 17.514791423388374,
+        "sliding_rms": 0.11634501814842224,
+        "sliding_ratio": 3.2245540457244455,
+        "swiglu_rms": 0.40258586406707764,
+        "swiglu_ratio": 11.15784669931371
+      },
+      {
+        "layer_input_rms": 1.0520848035812378,
+        "tok_out_rms": 0.2866747975349426,
+        "tok_out_ratio": 0.2724825950903555,
+        "memory_rms": 0.13324974477291107,
+        "memory_ratio": 0.12665304576145991,
+        "sliding_rms": 0.22651366889476776,
+        "sliding_ratio": 0.21529982005607143,
+        "swiglu_rms": 0.4299304485321045,
+        "swiglu_ratio": 0.40864619189313
+      },
+      {
+        "layer_input_rms": 1.2659894227981567,
+        "tok_out_rms": 0.3580317795276642,
+        "tok_out_ratio": 0.28280787586386263,
+        "memory_rms": 0.4049001932144165,
+        "memory_ratio": 0.31982904906068227,
+        "sliding_rms": 0.19860732555389404,
+        "sliding_ratio": 0.15687913498907569,
+        "swiglu_rms": 0.4020693302154541,
+        "swiglu_ratio": 0.31759296165901546
+      },
+      {
+        "layer_input_rms": 1.4875845909118652,
+        "tok_out_rms": 0.4465404152870178,
+        "tok_out_ratio": 0.3001781666838158,
+        "memory_rms": 0.3843497335910797,
+        "memory_ratio": 0.2583716824839383,
+        "sliding_rms": 0.21192537248134613,
+        "sliding_ratio": 0.1424627370947956,
+        "swiglu_rms": 0.41644254326820374,
+        "swiglu_ratio": 0.27994545373243696
+      },
+      {
+        "layer_input_rms": 1.7041417360305786,
+        "tok_out_rms": 0.7872678637504578,
+        "tok_out_ratio": 0.46197323092633374,
+        "memory_rms": 0.28286758065223694,
+        "memory_ratio": 0.16598829467736317,
+        "sliding_rms": 0.35959210991859436,
+        "sliding_ratio": 0.2110106819848123,
+        "swiglu_rms": 0.5076689124107361,
+        "swiglu_ratio": 0.29790298639902957
+      },
+      {
+        "layer_input_rms": 2.1653950214385986,
+        "tok_out_rms": 0.3783925175666809,
+        "tok_out_ratio": 0.1747452607124277,
+        "memory_rms": 0.5180876851081848,
+        "memory_ratio": 0.23925781669341276,
+        "sliding_rms": 0.30833250284194946,
+        "sliding_ratio": 0.14239088008852357,
+        "swiglu_rms": 0.5648305416107178,
+        "swiglu_ratio": 0.2608441120528059
+      },
+      {
+        "layer_input_rms": 2.4135098457336426,
+        "tok_out_rms": 0.4450235366821289,
+        "tok_out_ratio": 0.18438853169329153,
+        "memory_rms": 0.5448166131973267,
+        "memory_ratio": 0.22573622981501323,
+        "sliding_rms": 0.35980555415153503,
+        "sliding_ratio": 0.1490797954636741,
+        "swiglu_rms": 0.6254557967185974,
+        "swiglu_ratio": 0.259147812396214
+      },
+      {
+        "layer_input_rms": 2.690706253051758,
+        "tok_out_rms": 0.40585848689079285,
+        "tok_out_ratio": 0.15083715899142627,
+        "memory_rms": 0.2817535102367401,
+        "memory_ratio": 0.10471358957046299,
+        "sliding_rms": 0.3808760941028595,
+        "sliding_ratio": 0.14155246180101438,
+        "swiglu_rms": 0.6607292294502258,
+        "swiglu_ratio": 0.24555977773524584
+      },
+      {
+        "layer_input_rms": 2.9288880825042725,
+        "tok_out_rms": 0.3791401982307434,
+        "tok_out_ratio": 0.12944850999788599,
+        "memory_rms": 0.5483459234237671,
+        "memory_ratio": 0.18721982813181365,
+        "sliding_rms": 0.5688764452934265,
+        "sliding_ratio": 0.1942294923085702,
+        "swiglu_rms": 0.7523526549339294,
+        "swiglu_ratio": 0.25687313196708056
+      },
+      {
+        "layer_input_rms": 3.340723752975464,
+        "tok_out_rms": 0.7157984972000122,
+        "tok_out_ratio": 0.2142644977940711,
+        "memory_rms": 0.7485072612762451,
+        "memory_ratio": 0.22405541931133224,
+        "sliding_rms": 0.44308754801750183,
+        "sliding_ratio": 0.13263220211574198,
+        "swiglu_rms": 0.863803505897522,
+        "swiglu_ratio": 0.2585677744614959
+      },
+      {
+        "layer_input_rms": 3.7470550537109375,
+        "tok_out_rms": 0.4757425785064697,
+        "tok_out_ratio": 0.12696439515488644,
+        "memory_rms": 0.7218015789985657,
+        "memory_ratio": 0.19263169840104738,
+        "sliding_rms": 0.5437368750572205,
+        "sliding_ratio": 0.14511045801654945,
+        "swiglu_rms": 1.0136139392852783,
+        "swiglu_ratio": 0.2705094867184923
+      },
+      {
+        "layer_input_rms": 4.314122200012207,
+        "tok_out_rms": 0.45565077662467957,
+        "tok_out_ratio": 0.10561842143075834,
+        "memory_rms": 0.863925039768219,
+        "memory_ratio": 0.20025511557502346,
+        "sliding_rms": 0.4651952385902405,
+        "sliding_ratio": 0.10783079778985495,
+        "swiglu_rms": 1.22024667263031,
+        "swiglu_ratio": 0.2828493529058721
+      },
+      {
+        "layer_input_rms": 5.020228862762451,
+        "tok_out_rms": 0.45889878273010254,
+        "tok_out_ratio": 0.0914099327490793,
+        "memory_rms": 0.47360578179359436,
+        "memory_ratio": 0.09433948027879074,
+        "sliding_rms": 0.4372462332248688,
+        "sliding_ratio": 0.08709687250877003,
+        "swiglu_rms": 1.487215280532837,
+        "swiglu_ratio": 0.2962445181661451
+      },
+      {
+        "layer_input_rms": 5.696594715118408,
+        "tok_out_rms": 0.48275619745254517,
+        "tok_out_ratio": 0.08474469777029077,
+        "memory_rms": 0.690005362033844,
+        "memory_ratio": 0.12112593514904837,
+        "sliding_rms": 0.35077106952667236,
+        "sliding_ratio": 0.06157557050631454,
+        "swiglu_rms": 1.8505831956863403,
+        "swiglu_ratio": 0.32485779456541075
+      },
+      {
+        "layer_input_rms": 6.505893230438232,
+        "tok_out_rms": 0.45084986090660095,
+        "tok_out_ratio": 0.06929868734968957,
+        "memory_rms": 0.4277585446834564,
+        "memory_ratio": 0.06574939513027374,
+        "sliding_rms": 0.36669689416885376,
+        "sliding_ratio": 0.056363804504697246,
+        "swiglu_rms": 2.4646055698394775,
+        "swiglu_ratio": 0.37882662419184265
+      },
+      {
+        "layer_input_rms": 7.63442325592041,
+        "tok_out_rms": 0.5388607978820801,
+        "tok_out_ratio": 0.0705830394541198,
+        "memory_rms": 0.47991323471069336,
+        "memory_ratio": 0.06286175374656179,
+        "sliding_rms": 0.39373958110809326,
+        "sliding_ratio": 0.05157424050372798,
+        "swiglu_rms": 1.770817756652832,
+        "swiglu_ratio": 0.23195173980949807
+      }
+    ],
+    "sliding_diag": [
+      {
+        "layer": 0,
+        "window": 512,
+        "entropy_nats": 4.9801695346832275,
+        "entropy_frac_logW": 0.7983184322748654,
+        "self_attn_mass": 0.006440082710469142,
+        "mean_attended_distance": 133.2473602294922,
+        "mean_max_weight": 0.10535384342074394,
+        "mean_argmax_distance": 53.801513671875
+      },
+      {
+        "layer": 1,
+        "window": 512,
+        "entropy_nats": 4.627732872962952,
+        "entropy_frac_logW": 0.741823029598054,
+        "self_attn_mass": 0.011268570553511381,
+        "mean_attended_distance": 137.3030242919922,
+        "mean_max_weight": 0.11435304209589958,
+        "mean_argmax_distance": 68.03829956054688
+      },
+      {
+        "layer": 2,
+        "window": 512,
+        "entropy_nats": 4.438013434410095,
+        "entropy_frac_logW": 0.7114111081357823,
+        "self_attn_mass": 0.019229907673434354,
+        "mean_attended_distance": 106.71401786804199,
+        "mean_max_weight": 0.1512303687632084,
+        "mean_argmax_distance": 35.42724609375
+      },
+      {
+        "layer": 3,
+        "window": 512,
+        "entropy_nats": 3.973749279975891,
+        "entropy_frac_logW": 0.6369898199952564,
+        "self_attn_mass": 0.0142394125869032,
+        "mean_attended_distance": 170.2750129699707,
+        "mean_max_weight": 0.21510517597198486,
+        "mean_argmax_distance": 141.52706909179688
+      },
+      {
+        "layer": 4,
+        "window": 512,
+        "entropy_nats": 3.0356743931770325,
+        "entropy_frac_logW": 0.48661693253223537,
+        "self_attn_mass": 0.004802901326911524,
+        "mean_attended_distance": 171.35701751708984,
+        "mean_max_weight": 0.34543126821517944,
+        "mean_argmax_distance": 164.00953674316406
+      },
+      {
+        "layer": 5,
+        "window": 512,
+        "entropy_nats": 3.4300325512886047,
+        "entropy_frac_logW": 0.5498323279813099,
+        "self_attn_mass": 0.01380986938602291,
+        "mean_attended_distance": 151.51656341552734,
+        "mean_max_weight": 0.2953221946954727,
+        "mean_argmax_distance": 131.7550048828125
+      },
+      {
+        "layer": 6,
+        "window": 512,
+        "entropy_nats": 3.351868152618408,
+        "entropy_frac_logW": 0.5373026179440255,
+        "self_attn_mass": 0.02625615608121734,
+        "mean_attended_distance": 133.33710098266602,
+        "mean_max_weight": 0.31200945749878883,
+        "mean_argmax_distance": 109.13316345214844
+      },
+      {
+        "layer": 7,
+        "window": 512,
+        "entropy_nats": 4.014445424079895,
+        "entropy_frac_logW": 0.6435133894710507,
+        "self_attn_mass": 0.010498825227841735,
+        "mean_attended_distance": 127.04587936401367,
+        "mean_max_weight": 0.21324149146676064,
+        "mean_argmax_distance": 87.88887023925781
+      },
+      {
+        "layer": 8,
+        "window": 512,
+        "entropy_nats": 3.6985108852386475,
+        "entropy_frac_logW": 0.5928692569786275,
+        "self_attn_mass": 0.012854479369707406,
+        "mean_attended_distance": 132.48065567016602,
+        "mean_max_weight": 0.25019001960754395,
+        "mean_argmax_distance": 103.46199035644531
+      },
+      {
+        "layer": 9,
+        "window": 512,
+        "entropy_nats": 4.0974730253219604,
+        "entropy_frac_logW": 0.6568226682009212,
+        "self_attn_mass": 0.014977232771343552,
+        "mean_attended_distance": 114.25850486755371,
+        "mean_max_weight": 0.20084024965763092,
+        "mean_argmax_distance": 63.237518310546875
+      },
+      {
+        "layer": 10,
+        "window": 512,
+        "entropy_nats": 4.14418089389801,
+        "entropy_frac_logW": 0.6643099137970501,
+        "self_attn_mass": 0.011422935029258952,
+        "mean_attended_distance": 129.2689323425293,
+        "mean_max_weight": 0.18031613528728485,
+        "mean_argmax_distance": 84.9708251953125
+      },
+      {
+        "layer": 11,
+        "window": 512,
+        "entropy_nats": 4.376605987548828,
+        "entropy_frac_logW": 0.7015675282401821,
+        "self_attn_mass": 0.012021541508147493,
+        "mean_attended_distance": 127.25871467590332,
+        "mean_max_weight": 0.1582511141896248,
+        "mean_argmax_distance": 77.14259338378906
+      },
+      {
+        "layer": 12,
+        "window": 512,
+        "entropy_nats": 4.437406897544861,
+        "entropy_frac_logW": 0.7113138806104946,
+        "self_attn_mass": 0.010958586586639285,
+        "mean_attended_distance": 121.29914474487305,
+        "mean_max_weight": 0.14909953624010086,
+        "mean_argmax_distance": 66.75958251953125
+      },
+      {
+        "layer": 13,
+        "window": 512,
+        "entropy_nats": 4.812464475631714,
+        "entropy_frac_logW": 0.7714354037164644,
+        "self_attn_mass": 0.009341468918137252,
+        "mean_attended_distance": 134.71425437927246,
+        "mean_max_weight": 0.10782638192176819,
+        "mean_argmax_distance": 61.98579406738281
+      },
+      {
+        "layer": 14,
+        "window": 512,
+        "entropy_nats": 4.514648199081421,
+        "entropy_frac_logW": 0.723695618685895,
+        "self_attn_mass": 0.009111329447478056,
+        "mean_attended_distance": 124.62280654907227,
+        "mean_max_weight": 0.13988648355007172,
+        "mean_argmax_distance": 68.02259826660156
+      },
+      {
+        "layer": 15,
+        "window": 512,
+        "entropy_nats": 4.663065433502197,
+        "entropy_frac_logW": 0.7474868195838182,
+        "self_attn_mass": 0.024447194387903437,
+        "mean_attended_distance": 122.57603073120117,
+        "mean_max_weight": 0.15245378017425537,
+        "mean_argmax_distance": 44.25785827636719
+      }
+    ]
+  }
+}
