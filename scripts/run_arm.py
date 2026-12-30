@@ -25,6 +25,7 @@ differ only in the context pathway switches:
   sliding_tree_mem_large_delta       tree + sliding window 512 + large delta memory
   sliding_tree_mem_large_delta_w1024 tree + sliding window 1024 + large delta memory
   sliding_mem_small       no tree + sliding window + small additive memory
+  sliding_only            no tree + no memory + sliding window 512 (GT token pathway control)
   sliding_transformer     sliding-window transformer control at d512 (baseline b2)
   sliding_transformer_768 parameter-matched sliding-window control at d768
   gla_512                 gated linear attention control at d512 (baseline b3, 8 heads)
@@ -94,6 +95,7 @@ ARMS = [
     "sliding_tree_mem_large_delta",
     "sliding_tree_mem_large_delta_w1024",
     "sliding_mem_small",
+    "sliding_only",
     "sliding_transformer",
     "sliding_transformer_768",
     "gla_512",
@@ -260,6 +262,8 @@ def build_arm_args(arm: str, a) -> list[str]:
         args += _sliding_args_window(a, 1024) + _large_mem_args(a, delta=True)
     elif arm == "sliding_mem_small":
         args += tree_off + _sliding_args(a) + _small_mem_args(a)
+    elif arm == "sliding_only":
+        args += tree_off + ["--associative_mem_state", "0"] + _sliding_args_window(a, 512)
     else:
         raise SystemExit(f"unknown arm: {arm} (choices: {', '.join(ARMS)})")
     return args + _common_train_args(a)

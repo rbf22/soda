@@ -128,7 +128,7 @@ def branch_stats(model, x_batch, buckets):
     """Per-layer branch output RMS / residual RMS + sliding attention statistics."""
     layers = gt_layers(model)
     if not layers:
-        return None
+        return transformer_stats(model, x_batch)
     x = x_batch
     # We re-run the model layer-by-layer manually via forward hooks on the full model is
     # awkward because TreeMixerLayer hides the residual add; instead run the full forward
@@ -254,6 +254,100 @@ def branch_stats(model, x_batch, buckets):
     # free stash
     stash.clear()
     return {"branches": cur_stats, "sliding_diag": diag}
+
+
+
+@torch.no_grad()
+def transformer_stats(model, x_batch):
+    """Branch RMS ratios and causal attention statistics for baseline TransformerLM."""
+    blocks = getattr(model, "blocks", None)
+    if blocks is None:
+        return None
+    blocks = list(blocks)
+    B, T = x_batch.shape
+    T_use = min(T, 2048)
+    x_batch = x_batch[:, :T_use]
+    layer_in, br, stash = {}, {}, {}
+
+    def mk_io(i):
+        def h(mod, inp, out):
+            t = inp[0] if isinstance(inp, (tuple, list)) else inp
+            layer_in[i] = float(t.detach().float().pow(2).mean().sqrt().item())
+        return h
+
+    def mk_out(i, name):
+        def h(mod, inp, out):
+            t = out[0] if isinstance(out, (tuple, list)) else out
+            br.setdefault(i, {})[name] = float(t.detach().float().pow(2).mean().sqrt().item())
+        return h
+
+    def mk_pre(i):
+        def h(mod, inp):
+            stash[i] = inp[0].detach()
+        return h
+
+    hs = []
+    for i, blk in enumerate(blocks):
+        hs.append(blk.register_forward_hook(mk_io(i)))
+        hs.append(blk.attn.register_forward_hook(mk_out(i, "attn")))
+        hs.append(blk.mlp.register_forward_hook(mk_out(i, "mlp")))
+        hs.append(blk.attn.register_forward_pre_hook(mk_pre(i)))
+    model(x_batch)
+    for h in hs:
+        h.remove()
+
+    branches = []
+    for i in range(len(blocks)):
+        d = {"layer_input_rms": layer_in.get(i)}
+        for name, v in br.get(i, {}).items():
+            d[f"{name}_rms"] = v
+            if d["layer_input_rms"]:
+                d[f"{name}_ratio"] = v / max(d["layer_input_rms"], 1e-8)
+        branches.append(d)
+
+    diag = []
+    for i, blk in enumerate(blocks):
+        attn = blk.attn
+        inp = stash[i]
+        Tx = inp.shape[1]
+        pos = torch.arange(0, Tx, device=inp.device)
+        qkv = attn.qkv(inp).reshape(B, Tx, 3, attn.n_heads, attn.head_dim).permute(2, 0, 3, 1, 4)
+        q = attn._rope(qkv[0], pos)
+        k = attn._rope(qkv[1], pos)
+        scale = 1.0 / (attn.head_dim ** 0.5)
+        ent_acc = self_acc = dist_acc = max_acc = arg_acc = 0.0
+        n_tok = 0
+        step = 256
+        for s0 in range(0, Tx, step):
+            s1 = min(Tx, s0 + step)
+            qs = q[:, :, s0:s1].float()
+            ks = k[:, :, :s1].float()
+            scores = torch.einsum("bhid,bhjd->bhij", qs, ks) * scale
+            qpos = pos[s0:s1]
+            allowed = pos[:s1][None, :] <= qpos[:, None]
+            scores = scores.masked_fill(~allowed[None, None], float("-inf"))
+            probs = torch.softmax(scores, dim=-1)
+            logp = torch.log(probs.clamp_min(1e-12))
+            ent_acc += (-(probs * logp).sum(-1)).sum().item()
+            self_acc += probs.diagonal(dim1=-2, dim2=-1).sum().item()
+            dist = (qpos[:, None] - pos[:s1][None, :]).float()
+            dist_acc += (probs * dist[None, None]).sum(-1).sum().item()
+            max_acc += probs.max(-1).values.sum().item()
+            argmax_idx = probs.argmax(-1)
+            arg_dist = dist.unsqueeze(0).unsqueeze(0).expand_as(probs).gather(-1, argmax_idx[..., None])
+            arg_acc += arg_dist.float().sum().item()
+            n_tok += probs.shape[0] * probs.shape[1] * (s1 - s0)
+        diag.append({
+            "layer": i,
+            "window": Tx,
+            "entropy_nats": ent_acc / n_tok,
+            "entropy_frac_logW": (ent_acc / n_tok) / np.log(max(Tx, 2)),
+            "self_attn_mass": self_acc / n_tok,
+            "mean_attended_distance": dist_acc / n_tok,
+            "mean_max_weight": max_acc / n_tok,
+            "mean_argmax_distance": arg_acc / n_tok,
+        })
+    return {"branches": branches, "sliding_diag": diag}
 
 
 def main():
