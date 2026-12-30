@@ -165,3 +165,63 @@ Interpretation and decision:
 - After the hybrid arm, the queue is seed-1 replication of the anchor trio
   (`transformer_768`, `memv3_delta`, `gla_512`), then Wave 2 only for arms that
   remain decision-relevant.
+
+## 5. Wave 1 hybrid seed-0 result (30 Dec 2026)
+
+`sliding_tree_mem_large_delta` (tree + PNA + delta memory state 512 / 8 heads +
+sliding window 512; 231.4M params; `bs8 × ga2`; 1,000,013,824 tokens, 0 skips;
+wall 5.81 h = 20,901 s; 47.85k tok/s; peak 43.1 GB VRAM) completed at
+2026-12-30T03:17Z. `best.pt` + logs uploaded to
+`rbkiwi/soda-stage1-v1/stage1/wave1_hybrid_seed0/sliding_tree_mem_large_delta/`.
+
+**Robust fixed-window comparison** (best.pt checkpoints, identical 100 × 4 ×
+2048 = 819,200-token fixed validation set, seed 1234; `scripts/eval_fixed_val.py`):
+
+| Arm | Params | Fixed-val NLL | Gap vs transformer | Train-eval best | Wall | tok/s |
+|---|---:|---:|---:|---:|---:|---:|
+| `transformer_768` | 189.7M | **2.8116** | — | 2.7055 | 1.36 h | 203.8k |
+| `sliding_tree_mem_large_delta` | 231.4M | 2.8711 | **+0.0595** | 2.8359 | 5.81 h | 47.9k |
+| `memv3_delta` | 192.6M | 3.0060 | +0.1943 | 2.8891 | 1.99 h | 139.5k |
+| `gla_512` | 92.9M | 3.1115 | +0.2999 | 3.0000 | 0.98 h | 283.2k |
+
+Hybrid loss-by-position (val, best checkpoint, seed-matched 120 windows):
+
+| Bucket | `transformer_768` | `sliding_tree_mem_large_delta` | `memv3_delta` |
+|---|---:|---:|---:|
+| 0–1 | 6.426 | 5.789 | 5.992 |
+| 1–4 | 4.596 | 4.796 | 4.795 |
+| 4–16 | 3.892 | 3.997 | 3.989 |
+| 16–64 | 3.272 | 3.401 | 3.420 |
+| 64–256 | 2.881 | 3.093 | 3.121 |
+| 256–1024 | 2.842 | 2.981 | 2.966 |
+| 1024–2048 | 2.834 | 2.906 | 2.911 |
+| Overall | 2.862 | 2.974 | 2.974 |
+
+Cost / state at 128K (`scripts/cost_report.py --context_len 131072`):
+
+| Arm | Params | State @128K (fp32) | Fwd FLOPs/tok |
+|---|---:|---:|---:|
+| `transformer_768` | 189.7M | 12,885 MB | 6.82 GFLOPs |
+| `sliding_tree_mem_large_delta` | 231.4M | **36.0 MB** (358× smaller) | 0.43 GFLOPs |
+| `memv3_delta` | 192.6M | 0.66 MB | 0.33 GFLOPs |
+| `gla_512` | 92.9M | 2.10 MB | 0.20 GFLOPs |
+
+Interpretation:
+- Adding sliding attention + larger delta memory improves on `memv3_delta` by
+  **0.135 nats** on the robust eval and closes most of the transformer gap
+  (from +0.194 to **+0.060 nats**), but does not yet match the transformer.
+- It costs +22% parameters, 4.3× wall time/token and ~2.9× the forward FLOPs of
+  the 189.7M transformer arm (though with a 358× smaller 128K decode state).
+  Single seed; the +0.06 gap is just outside the pre-registered 0.02–0.05
+  "close enough" band.
+- Loss-by-position: hybrid is best at positions 0–1 (5.79) and roughly matches
+  `memv3_delta` elsewhere; the long-context (64–2048) gap vs the transformer is
+  still ~0.07–0.21 nats.
+
+Next: seed-1 replication queue launched at 2026-12-30T03:23Z (sequentially on
+the same GH200): `transformer_768` (bs16×ga1, ~1.4 h),
+`sliding_tree_mem_large_delta` (bs8×ga2, ~5.8 h), `memv3_delta` (~2 h),
+`gla_512` (~1 h); est. ~10.2 h total (~$26). After seed-1, decide between
+hybrid variants/decomposition (e.g. `sliding_tree_mem_large` additive-memory
+control, tree-off hybrid, sliding-transformer control) and whether the +0.06
+gap is stable.

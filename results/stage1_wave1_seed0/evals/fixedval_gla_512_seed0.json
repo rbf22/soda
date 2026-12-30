@@ -1,0 +1,11 @@
+{
+  "arm": "gla_512",
+  "checkpoint": "/home/ubuntu/results/stage1/wave1_seed0_gla_512/gla_512/best.pt",
+  "ctx": 2048,
+  "batch": 4,
+  "iters": 100,
+  "seed": 1234,
+  "tokens": 819200,
+  "loss_mean": 3.1114796125888824,
+  "loss_std": 0.5028388044612974
+}

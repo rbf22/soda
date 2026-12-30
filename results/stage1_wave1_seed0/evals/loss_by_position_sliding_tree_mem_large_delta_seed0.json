@@ -1,0 +1,46 @@
+{
+  "model": "gt",
+  "ctx": 2048,
+  "overall_loss": 2.973724814298718,
+  "d_model": 512,
+  "n_layers": 16,
+  "associative_mem_state": 512,
+  "checkpoint": "/home/ubuntu/results/stage1/wave1_hybrid_seed0_sliding_tree_mem_large_delta/sliding_tree_mem_large_delta/best.pt",
+  "buckets": [
+    {
+      "start": 0,
+      "end": 1,
+      "loss": 5.788553198178609
+    },
+    {
+      "start": 1,
+      "end": 4,
+      "loss": 4.7963409423828125
+    },
+    {
+      "start": 4,
+      "end": 16,
+      "loss": 3.997263696458605
+    },
+    {
+      "start": 16,
+      "end": 64,
+      "loss": 3.4011360698276096
+    },
+    {
+      "start": 64,
+      "end": 256,
+      "loss": 3.093014695909288
+    },
+    {
+      "start": 256,
+      "end": 1024,
+      "loss": 2.981238751941257
+    },
+    {
+      "start": 1024,
+      "end": 2048,
+      "loss": 2.9056044578552247
+    }
+  ]
+}
