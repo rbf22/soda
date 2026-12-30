@@ -1,0 +1,33 @@
+$ /usr/bin/python3 /home/ubuntu/soda/scripts/train.py --model b1 --out_dir /home/ubuntu/results/sweep/transformer_768_lr6e-4/transformer_768 --d_model 768 --n_layers 16 --n_heads 12 --ctx 2048 --data_dir /home/ubuntu/data/soda-pretrain-v1 --batch_size 16 --grad_accum 1 --max_steps 30518 --eval_interval 500 --ckpt_interval 0 --eval_iters 20 --lr 0.0006 --wd 0.1 --seed 0 --dtype float32 --amp_dtype bfloat16 --max_train_shards 1 --target_tokens 100000000 --compile --amp
+target_tokens=100,000,000 -> max_steps=3,052 (32,768 tokens/step)
+device=cuda dtype=float32 amp=on:bfloat16 model=b1
+params=189,653,760
+train_tokens=1,000,000,000 val_tokens=100,000,000 train_shards=1 val_shards=1
+torch.compile enabled
+W1230 17:29:18.338000 13137 torch/_dynamo/variables/tensor.py:913] [0/0] Graph break from `Tensor.item()`, consider setting:
+W1230 17:29:18.338000 13137 torch/_dynamo/variables/tensor.py:913] [0/0]     torch._dynamo.config.capture_scalar_outputs = True
+W1230 17:29:18.338000 13137 torch/_dynamo/variables/tensor.py:913] [0/0] or:
+W1230 17:29:18.338000 13137 torch/_dynamo/variables/tensor.py:913] [0/0]     env TORCHDYNAMO_CAPTURE_SCALAR_OUTPUTS=1
+W1230 17:29:18.338000 13137 torch/_dynamo/variables/tensor.py:913] [0/0] to include these operations in the captured graph.
+W1230 17:29:18.338000 13137 torch/_dynamo/variables/tensor.py:913] [0/0] 
+W1230 17:29:18.338000 13137 torch/_dynamo/variables/tensor.py:913] [0/0] Graph break: from user code at:
+W1230 17:29:18.338000 13137 torch/_dynamo/variables/tensor.py:913] [0/0]   File "/home/ubuntu/soda/scripts/../src/baselines/transformer_pp.py", line 148, in forward
+W1230 17:29:18.338000 13137 torch/_dynamo/variables/tensor.py:913] [0/0]     x = block(x)
+W1230 17:29:18.338000 13137 torch/_dynamo/variables/tensor.py:913] [0/0]   File "/home/ubuntu/soda/scripts/../src/baselines/transformer_pp.py", line 114, in forward
+W1230 17:29:18.338000 13137 torch/_dynamo/variables/tensor.py:913] [0/0]     x = x + self.attn(self.norm1(x))
+W1230 17:29:18.338000 13137 torch/_dynamo/variables/tensor.py:913] [0/0]   File "/home/ubuntu/soda/scripts/../src/baselines/transformer_pp.py", line 52, in forward
+W1230 17:29:18.338000 13137 torch/_dynamo/variables/tensor.py:913] [0/0]     q = self._rope(q, pos)
+W1230 17:29:18.338000 13137 torch/_dynamo/variables/tensor.py:913] [0/0]   File "/home/ubuntu/soda/scripts/../src/baselines/transformer_pp.py", line 36, in _rope
+W1230 17:29:18.338000 13137 torch/_dynamo/variables/tensor.py:913] [0/0]     if int(positions.max().item()) < self.cos.shape[0]:
+W1230 17:29:18.338000 13137 torch/_dynamo/variables/tensor.py:913] [0/0] 
+W1230 17:29:18.338000 13137 torch/_dynamo/variables/tensor.py:913] [0/0] 
+step 500/3052 | loss 5.1752 val 5.2578 | 182823 tok/s | 90s
+step 1000/3052 | loss 4.5678 val 4.6328 | 191890 tok/s | 171s
+step 1500/3052 | loss 4.4283 val 4.1898 | 194633 tok/s | 253s
+step 2000/3052 | loss 4.0361 val 4.0195 | 196110 tok/s | 334s
+step 2500/3052 | loss 3.6936 val 3.7750 | 196968 tok/s | 416s
+step 3000/3052 | loss 3.5206 val 3.7578 | 197479 tok/s | 498s
+step 3052/3052 | loss 3.4412 val 3.8602 | 196582 tok/s | 509s
+done. best_val_loss=3.7578
+skipping samples (ModuleNotFoundError: No module named 'transformers')
+[ok] transformer_768

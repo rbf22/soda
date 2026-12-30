@@ -1,0 +1,1 @@
+{"arm": "sliding_tree_mem_large_delta", "checkpoint": "/home/ubuntu/results/sweep/sliding_tree_mem_large_delta_lr3e-4/sliding_tree_mem_large_delta/best.pt", "ctx": 2048, "batch": 4, "iters": 100, "seed": 1234, "tokens": 819200, "loss_mean": 4.28753972530365, "loss_std": 0.5590302528824137}

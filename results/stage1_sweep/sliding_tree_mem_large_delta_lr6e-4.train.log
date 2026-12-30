@@ -1,0 +1,39 @@
+$ /usr/bin/python3 /home/ubuntu/soda/scripts/train.py --model gt --out_dir /home/ubuntu/results/sweep/sliding_tree_mem_large_delta_lr6e-4/sliding_tree_mem_large_delta --d_model 512 --n_layers 16 --ctx 2048 --gate_form pna --leaf_mlp_hidden 1024 --gate_mlp_hidden 1024 --sliding_attn_window 512 --sliding_attn_heads 8 --associative_mem_state 512 --associative_mem_heads 8 --associative_mem_mode global --associative_mem_qk_norm --associative_mem_value_norm --associative_mem_count --associative_mem_count_mode unit --associative_mem_count_readout saturating --associative_mem_rule delta --associative_mem_chunk_size 256 --data_dir /home/ubuntu/data/soda-pretrain-v1 --batch_size 8 --grad_accum 2 --max_steps 30518 --eval_interval 500 --ckpt_interval 0 --eval_iters 20 --lr 0.0006 --wd 0.1 --seed 0 --dtype float32 --amp_dtype bfloat16 --max_train_shards 1 --target_tokens 100000000 --compile --amp
+target_tokens=100,000,000 -> max_steps=3,052 (32,768 tokens/step)
+device=cuda dtype=float32 amp=on:bfloat16 model=gt
+params=231,427,600
+train_tokens=1,000,000,000 val_tokens=100,000,000 train_shards=1 val_shards=1
+torch.compile enabled
+W1230 18:29:30.211000 22038 torch/_dynamo/variables/tensor.py:913] [0/0] Graph break from `Tensor.item()`, consider setting:
+W1230 18:29:30.211000 22038 torch/_dynamo/variables/tensor.py:913] [0/0]     torch._dynamo.config.capture_scalar_outputs = True
+W1230 18:29:30.211000 22038 torch/_dynamo/variables/tensor.py:913] [0/0] or:
+W1230 18:29:30.211000 22038 torch/_dynamo/variables/tensor.py:913] [0/0]     env TORCHDYNAMO_CAPTURE_SCALAR_OUTPUTS=1
+W1230 18:29:30.211000 22038 torch/_dynamo/variables/tensor.py:913] [0/0] to include these operations in the captured graph.
+W1230 18:29:30.211000 22038 torch/_dynamo/variables/tensor.py:913] [0/0] 
+W1230 18:29:30.211000 22038 torch/_dynamo/variables/tensor.py:913] [0/0] Graph break: from user code at:
+W1230 18:29:30.211000 22038 torch/_dynamo/variables/tensor.py:913] [0/0]   File "/home/ubuntu/soda/scripts/../src/gtcausal/model.py", line 378, in forward
+W1230 18:29:30.211000 22038 torch/_dynamo/variables/tensor.py:913] [0/0]     logits, _ = self._loop_forward_impl(input_ids, collect=False)
+W1230 18:29:30.211000 22038 torch/_dynamo/variables/tensor.py:913] [0/0]   File "/home/ubuntu/soda/scripts/../src/gtcausal/model.py", line 360, in _loop_forward_impl
+W1230 18:29:30.211000 22038 torch/_dynamo/variables/tensor.py:913] [0/0]     x = layer(x)
+W1230 18:29:30.211000 22038 torch/_dynamo/variables/tensor.py:913] [0/0]   File "/home/ubuntu/soda/scripts/../src/gtcausal/model.py", line 238, in forward
+W1230 18:29:30.211000 22038 torch/_dynamo/variables/tensor.py:913] [0/0]     x = x + self.sliding_attn(self.norm_sliding(x))
+W1230 18:29:30.211000 22038 torch/_dynamo/variables/tensor.py:913] [0/0]   File "/home/ubuntu/soda/scripts/../src/gtcausal/local_attention.py", line 136, in forward
+W1230 18:29:30.211000 22038 torch/_dynamo/variables/tensor.py:913] [0/0]     return self.forward_chunk(x, None, 0)[0]
+W1230 18:29:30.211000 22038 torch/_dynamo/variables/tensor.py:913] [0/0]   File "/home/ubuntu/soda/scripts/../src/gtcausal/local_attention.py", line 105, in forward_chunk
+W1230 18:29:30.211000 22038 torch/_dynamo/variables/tensor.py:913] [0/0]     q, k, v = self.qkv_heads(x, pos)                                       # [B, H, T, hd]
+W1230 18:29:30.211000 22038 torch/_dynamo/variables/tensor.py:913] [0/0]   File "/home/ubuntu/soda/scripts/../src/gtcausal/local_attention.py", line 93, in qkv_heads
+W1230 18:29:30.211000 22038 torch/_dynamo/variables/tensor.py:913] [0/0]     return self._rope(qkv[0], positions), self._rope(qkv[1], positions), qkv[2]
+W1230 18:29:30.211000 22038 torch/_dynamo/variables/tensor.py:913] [0/0]   File "/home/ubuntu/soda/scripts/../src/gtcausal/local_attention.py", line 78, in _rope
+W1230 18:29:30.211000 22038 torch/_dynamo/variables/tensor.py:913] [0/0]     if int(positions.max().item()) < self.cos.shape[0]:
+W1230 18:29:30.211000 22038 torch/_dynamo/variables/tensor.py:913] [0/0] 
+W1230 18:29:30.211000 22038 torch/_dynamo/variables/tensor.py:913] [0/0] 
+step 500/3052 | loss 4.9754 val 5.0672 | 51977 tok/s | 315s
+step 1000/3052 | loss 4.4487 val 4.3516 | 52712 tok/s | 622s
+step 1500/3052 | loss 4.4938 val 4.2430 | 52900 tok/s | 929s
+step 2000/3052 | loss 4.1052 val 3.9992 | 52979 tok/s | 1237s
+step 2500/3052 | loss 3.8189 val 3.8773 | 53030 tok/s | 1545s
+step 3000/3052 | loss 3.6196 val 3.9109 | 53063 tok/s | 1853s
+step 3052/3052 | loss 3.5414 val 3.9469 | 52962 tok/s | 1888s
+done. best_val_loss=3.8773
+skipping samples (ModuleNotFoundError: No module named 'transformers')
+[ok] sliding_tree_mem_large_delta

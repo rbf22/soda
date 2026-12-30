@@ -1,0 +1,11 @@
+{
+  "arm": "transformer_512",
+  "checkpoint": "/home/ubuntu/results/controls/transformer_512_base/transformer_512/best.pt",
+  "ctx": 2048,
+  "batch": 4,
+  "iters": 100,
+  "seed": 1234,
+  "tokens": 819200,
+  "loss_mean": 3.9683972573280335,
+  "loss_std": 0.571728219109215
+}

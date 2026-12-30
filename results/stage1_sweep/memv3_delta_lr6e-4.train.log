@@ -1,0 +1,16 @@
+$ /usr/bin/python3 /home/ubuntu/soda/scripts/train.py --model gt --out_dir /home/ubuntu/results/sweep/memv3_delta_lr6e-4/memv3_delta --d_model 512 --n_layers 16 --ctx 2048 --gate_form pna --leaf_mlp_hidden 1024 --gate_mlp_hidden 1024 --associative_mem_state 64 --associative_mem_heads 1 --associative_mem_mode global --associative_mem_qk_norm --associative_mem_value_norm --associative_mem_count --associative_mem_count_mode unit --associative_mem_count_readout saturating --associative_mem_rule delta --associative_mem_chunk_size 256 --data_dir /home/ubuntu/data/soda-pretrain-v1 --batch_size 16 --grad_accum 1 --max_steps 30518 --eval_interval 500 --ckpt_interval 0 --eval_iters 20 --lr 0.0006 --wd 0.1 --seed 0 --dtype float32 --amp_dtype bfloat16 --max_train_shards 1 --target_tokens 100000000 --compile --amp
+target_tokens=100,000,000 -> max_steps=3,052 (32,768 tokens/step)
+device=cuda dtype=float32 amp=on:bfloat16 model=gt
+params=192,614,928
+train_tokens=1,000,000,000 val_tokens=100,000,000 train_shards=1 val_shards=1
+torch.compile enabled
+step 500/3052 | loss 5.1053 val 5.1797 | 110673 tok/s | 148s
+step 1000/3052 | loss 4.6926 val 4.7750 | 121823 tok/s | 269s
+step 1500/3052 | loss 4.7383 val 4.4781 | 125765 tok/s | 391s
+step 2000/3052 | loss 4.3407 val 4.3305 | 127779 tok/s | 513s
+step 2500/3052 | loss 4.0205 val 4.0953 | 128940 tok/s | 635s
+step 3000/3052 | loss 3.8335 val 4.0781 | 129862 tok/s | 757s
+step 3052/3052 | loss 3.7545 val 4.1758 | 129353 tok/s | 773s
+done. best_val_loss=4.0781
+skipping samples (ModuleNotFoundError: No module named 'transformers')
+[ok] memv3_delta

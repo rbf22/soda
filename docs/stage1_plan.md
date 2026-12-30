@@ -391,3 +391,53 @@ bs8×ga2 for hybrid, seed 0 unless noted, lr cosine, fixed-val = `eval_fixed_val
 - Follow-up queue (running): hybrid lr 1.5e-3/2e-3 seed0, hybrid lr 1e-3 seed1,
   `sliding_transformer_768`/d512 lr 1e-3, `sliding_only` lr 1e-3; then seed-1
   replication of the winner and a 1B-token confirmation vs `transformer_768`.
+
+### Follow-up queue results (Dec 30 2026, completed 23:00 UTC)
+
+| Arm | lr | seed 0 | seed 1 | Fixed-val |
+|---|---:|---:|---:|---:|
+| `transformer_768` | 6e-4 / 1e-3 | 3.7345 / **3.7243** | — | 3.7243 |
+| `sliding_tree_mem_large_delta` | 1e-3 | 3.6432 | **3.5797** | **3.6115** (mean) |
+| `sliding_only` | 1e-3 | **3.5883** | — | 3.5883 |
+| `sliding_only` | 6e-4 | 3.6341 | — | 3.6341 |
+| `sliding_transformer_768` (w512) | 1e-3 | 3.7347 | — | 3.7347 |
+| `sliding_transformer` d512 (w512) | 1e-3 | 3.8823 | — | 3.8823 |
+| `transformer_512` | 6e-4 | 3.9684 | — | 3.9684 |
+| `memv3_delta` | 6e-4 | 4.0495 | — | 4.0495 |
+| hybrid lr 1.5e-3 / 2e-3 | 1.5e-3, 2e-3 | 5.1155 / 5.1146 | — | unstable (lloss ~4.8/5.1) |
+
+Headline findings (100M tokens, all lr sweep):
+- **Recipe was the main culprit for the hybrid.** At lr 6e-4 the hybrid was 0.16 nats behind
+  `transformer_768`; at lr 1e-3 it is **0.11 nats ahead** (seed mean 3.6115 vs 3.7243), and
+  the effect replicates (seed 0 3.6432, seed 1 3.5797). lr 1.5e-3/2e-3 are unstable (val ~5.1).
+- **`sliding_only` (GT token pathway + sliding window 512, no tree/memory) is the best
+  single-seed arm** (3.5883 at lr 1e-3, 3.6341 at 6e-4), matching/edging the tuned hybrid
+  with far less machinery and a constant 34 MB decode state (vs 201 MB full KV at 2K,
+  12.9 GB at 128K for the transformer).
+- **Sliding attention alone explains most of the transformer gap:** same-window
+  `sliding_transformer_768` is 3.7347 (only 0.01 behind full attention `transformer_768`),
+  while window-512 `sliding_only` is 3.5883. The GT token pathway clearly helps beyond
+  plain transformer blocks. `memv3_delta` (no sliding) is 4.05 — far behind.
+- The tree and large delta memory do **not** add value at this scale/recipe when sliding
+  attention is present (hybrid 3.6115 vs `sliding_only` 3.5883; the difference is within
+  one-seed noise but the hybrid costs +22% params and 3.1× wall time).
+
+**Instance terminated** at ~23:05 UTC 2026-12-30; zero active Lambda instances (confirmed
+via API). Total diagnostic spend ~7 h on 1×GH200 ≈ $18. Results synced to
+`results/stage1_sweep/`, `results/stage1_controls/`, `results/stage1_followup/` and
+`results/stage1_diag/`.
+
+### Proposed next step (after the pause)
+
+Run the **1B-token, 2-seed confirmation of the two winners** at lr 1e-3 vs the existing
+`transformer_768` Wave-1 anchor:
+1. `sliding_only` (189.5M active params, window 512) at lr 1e-3, seed 0+1 (~0.9 h/seed).
+2. `sliding_tree_mem_large_delta` at lr 1e-3, seed 0+1 (~5.8 h/seed; only if the memory/
+   tree path is worth keeping for long-context promises, otherwise deprioritise).
+3. Confirm `transformer_768` at lr 1e-3 (1B tokens) if the recipe is changed for all arms —
+   the Wave-1 transformer anchor used lr 6e-4 (2.8116/2.8056 robust).
+
+If the 100M ordering holds at 1B, SODA finally has a configuration that beats the matched
+transformer on val NLL while retaining the long-context state advantage, and the next
+question becomes whether `sliding_only` or the tuned hybrid is the better long-context
+base (eval_long_context on >2K docs).

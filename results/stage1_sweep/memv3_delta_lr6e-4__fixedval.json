@@ -1,0 +1,11 @@
+{
+  "arm": "memv3_delta",
+  "checkpoint": "/home/ubuntu/results/sweep/memv3_delta_lr6e-4/memv3_delta/best.pt",
+  "ctx": 2048,
+  "batch": 4,
+  "iters": 100,
+  "seed": 1234,
+  "tokens": 819200,
+  "loss_mean": 4.0495228719711305,
+  "loss_std": 0.5369491936349142
+}

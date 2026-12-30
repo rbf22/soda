@@ -1,0 +1,11 @@
+{
+  "arm": "sliding_transformer",
+  "checkpoint": "/home/ubuntu/results/controls/sliding_transformer_w512/sliding_transformer/best.pt",
+  "ctx": 2048,
+  "batch": 4,
+  "iters": 100,
+  "seed": 1234,
+  "tokens": 819200,
+  "loss_mean": 3.9202135372161866,
+  "loss_std": 0.5555148121137655
+}
